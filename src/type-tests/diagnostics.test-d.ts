@@ -107,6 +107,7 @@ describe('explainSpy', () => {
     expectTypeOf(explainSpy({}, 'load')).toEqualTypeOf<string>();
     expectTypeOf(explainSpy(undefined)).toEqualTypeOf<string>();
     expectTypeOf(explainSpy(null, 'load')).toEqualTypeOf<string>();
+    expectTypeOf(explainSpy({}, Symbol('load'))).toEqualTypeOf<string>();
   });
 
   it('asks for the double, and names at most one member', () => {

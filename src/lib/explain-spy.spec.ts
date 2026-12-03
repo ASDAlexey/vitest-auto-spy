@@ -214,4 +214,95 @@ describe('explainSpy', () => {
     expect(explainSpy(fake)).toContain('nothing to explain');
     expect(explainSpy(halfBag)).toContain('nothing to explain');
   });
+
+  describe('symbol-keyed methods', () => {
+    const refresh = Symbol('refresh');
+    const firstToken = Symbol('token');
+    const secondToken = Symbol('token');
+
+    class Cache {
+      load(_id: number): string {
+        return '';
+      }
+
+      [refresh](_id: number): void {}
+
+      [firstToken](): string {
+        return '';
+      }
+
+      [secondToken](): string {
+        return '';
+      }
+
+      [Symbol.iterator](): Iterator<string> {
+        return [''][Symbol.iterator]();
+      }
+    }
+
+    it('lists them in computed-key form, after the named methods', () => {
+      const cache = createSpyFromClass(Cache, { lazySpies: false });
+      cache[refresh].calledWith(1).mockReturnValue(undefined);
+
+      cache[refresh](2);
+      cache.load(1);
+
+      const report = explainSpy(cache);
+
+      expect(report).toContain(
+        [
+          '[Symbol(refresh)] — 1 call, 1 configured, none matched',
+          '  configured:',
+          '    #1 calledWith(1)',
+          '  calls:',
+          '    #1 [Symbol(refresh)](2) -> no configured arguments matched; the default value was used',
+        ].join('\n'),
+      );
+      expect(report.indexOf('load —')).toBeLessThan(report.indexOf('[Symbol(refresh)]'));
+    });
+
+    it('numbers two symbols that share a description, in own-key order', () => {
+      const cache = createSpyFromClass(Cache, { lazySpies: false });
+
+      cache[secondToken]();
+
+      const report = explainSpy(cache);
+
+      expect(report).toContain('[Symbol(token) 1 of 2] — never called, nothing configured');
+      expect(report).toContain('[Symbol(token) 2 of 2] — 1 call, nothing configured');
+      expect(report).toContain('#1 [Symbol(token) 2 of 2]()');
+    });
+
+    it('lists a lazily built symbol method only once it has been used, like a named one', () => {
+      const cache = createSpyFromClass(Cache);
+
+      expect(explainSpy(cache)).not.toContain('Symbol(refresh)');
+
+      cache[refresh](1);
+
+      expect(explainSpy(cache)).toContain('[Symbol(refresh)] — 1 call, nothing configured');
+    });
+
+    it('skips symbol members that are not spies and the protocol symbols the factory leaves alone', () => {
+      const cache = createSpyFromClass(Cache, { lazySpies: false });
+      const tagged = Object.assign(cache, { [Symbol('note')]: 'plain value' });
+      const hidden: object = Object.create(Object.prototype, { [Symbol('hidden')]: { value: createFunctionSpy('hidden') } });
+
+      const report = explainSpy(tagged);
+
+      expect(explainSpy(hidden)).toContain('nothing to explain');
+      expect(report).not.toContain('Symbol(note)');
+      expect(report).not.toContain('Symbol.iterator');
+      expect(report).not.toContain('Symbol.dispose');
+    });
+
+    it('answers a symbol passed as the member, and names it in the not-a-double report', () => {
+      const cache = createSpyFromClass(Cache);
+      cache[firstToken]();
+
+      expect(explainSpy(cache, firstToken)).toContain('[Symbol(token)] — 1 call, nothing configured');
+      expect(explainSpy({ [refresh]: 1 }, refresh)).toContain('[Symbol(refresh)] is number 1, not a spy');
+      expect(explainSpy(cache[firstToken], refresh)).toContain('[Symbol(refresh)] — 1 call, nothing configured');
+    });
+  });
 });

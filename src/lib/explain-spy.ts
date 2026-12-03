@@ -58,8 +58,10 @@ function nextStep(value: unknown, name: string): string {
   return typeof mock === 'object' && mock !== null ? `\`adoptMock(${name})\` gives it the library's helpers.` : `${PASS_A_DOUBLE}.`;
 }
 
-function notADouble(method: string, value: unknown): string {
-  return `${method} is ${describeValue(value)}, not a spy created by vitest-auto-spy, so it has no configured arguments to read. ${nextStep(value, method)}`;
+function notADouble(method: string | symbol, value: unknown): string {
+  const name = keyName(method);
+
+  return `${name} is ${describeValue(value)}, not a spy created by vitest-auto-spy, so it has no configured arguments to read. ${nextStep(value, name)}`;
 }
 
 function nothingFound(spy: unknown): string {
@@ -73,7 +75,7 @@ interface SpiedMember {
   /** How the member is printed — `load`, or `get name` for the getter half of an accessor spy. */
   readonly name: string;
   /** The property it belongs to, which is what a caller names in `explainSpy(spy, 'name')`. */
-  readonly property: string;
+  readonly property: PropertyKey;
   readonly mock: MockFn;
 }
 
@@ -92,6 +94,18 @@ function isObject(value: unknown): value is object {
 /** `1,'a'` — an argument list without the brackets the serializer wraps it in, so it reads as a call. */
 function bareArgs(bracketed: string): string {
   return bracketed.substring(1, bracketed.length - 1);
+}
+
+/**
+ * `[Symbol(refresh)]` — a symbol key as the computed key a spec writes, rendered like a symbol argument.
+ * Symbols sharing a description are numbered, since the description is all a symbol prints.
+ */
+function keyName(key: PropertyKey, ordinal?: { readonly index: number; readonly of: number }): string {
+  if (typeof key !== 'symbol') {
+    return String(key);
+  }
+
+  return ordinal && ordinal.of > 1 ? `[${key.toString()} ${ordinal.index} of ${ordinal.of}]` : `[${key.toString()}]`;
 }
 
 /** `load(1,'a')` — one call in the shape the spec wrote it. */
@@ -232,23 +246,43 @@ function bagHalf(bag: object, half: 'getters' | 'setters', label: string): Spied
  * looked at, and an un-materialised lazy method would be built only to report that it has nothing.
  */
 function collectMembers(spy: object): SpiedMember[] {
-  const found: SpiedMember[] = [];
+  const found: { key: PropertyKey; mock: MockFn }[] = [];
 
-  for (const key of Object.keys(spy)) {
+  for (const key of Reflect.ownKeys(spy)) {
     const descriptor = Object.getOwnPropertyDescriptor(spy, key);
 
-    if (!descriptor || descriptor.get || descriptor.set) {
+    if (!descriptor?.enumerable || descriptor.get || descriptor.set) {
       continue;
     }
 
     const { value } = descriptor;
 
     if (isMarkedMock(value)) {
-      found.push({ name: key, property: key, mock: value });
+      found.push({ key, mock: value });
     }
   }
 
-  return [...found, ...accessorMembers(spy)];
+  return [...numberSymbolKeys(found), ...accessorMembers(spy)];
+}
+
+function numberSymbolKeys(found: readonly { key: PropertyKey; mock: MockFn }[]): SpiedMember[] {
+  const totals = new Map<string, number>();
+  const seen = new Map<string, number>();
+
+  for (const { key } of found) {
+    if (typeof key === 'symbol') {
+      totals.set(key.toString(), (totals.get(key.toString()) ?? 0) + 1);
+    }
+  }
+
+  return found.map(({ key, mock }) => {
+    const printed = typeof key === 'symbol' ? key.toString() : '';
+    const index = (seen.get(printed) ?? 0) + 1;
+
+    seen.set(printed, index);
+
+    return { name: keyName(key, { index, of: totals.get(printed) ?? 0 }), property: key, mock };
+  });
 }
 
 /**
@@ -258,7 +292,7 @@ function collectMembers(spy: object): SpiedMember[] {
  * than by invoking it. Everything else is an ordinary property read, which is what materialises a
  * lazy method or an untouched `createAutoMock` key — neither records a call.
  */
-function membersNamed(spy: object, property: string): SpiedMember[] {
+function membersNamed(spy: object, property: string | symbol): SpiedMember[] {
   const accessors = accessorMembers(spy).filter((member) => member.property === property);
 
   if (accessors.length > 0) {
@@ -267,10 +301,10 @@ function membersNamed(spy: object, property: string): SpiedMember[] {
 
   const value: unknown = Reflect.get(spy, property);
 
-  return isMarkedMock(value) ? [{ name: property, property, mock: value }] : [];
+  return isMarkedMock(value) ? [{ name: keyName(property), property, mock: value }] : [];
 }
 
-function sections(spy: object | null | undefined, method: string | undefined): string[] {
+function sections(spy: object | null | undefined, method: string | symbol | undefined): string[] {
   // A spec that is already red usually hands over a double that was never wired up.
   if (!isObject(spy) && typeof spy !== 'function') {
     return [nothingFound(spy)];
@@ -285,7 +319,7 @@ function sections(spy: object | null | undefined, method: string | undefined): s
   // Reached last, because a `mockDeep` node is a spy *and* a container: `explainSpy(api.repo, 'find')`
   // asks about the child, not about the node printed under the child's name.
   if (isMarkedMock(spy)) {
-    return [explainMember({ name: method ?? mockNameOf(spy), property: method ?? '', mock: spy })];
+    return [explainMember({ name: method === undefined ? mockNameOf(spy) : keyName(method), property: method ?? '', mock: spy })];
   }
 
   return [method === undefined ? nothingFound(spy) : notADouble(method, Reflect.get(spy, method))];
@@ -316,9 +350,9 @@ function sections(spy: object | null | undefined, method: string | undefined): s
  * ```
  *
  * @param spy A double, or a single function spy off one. `null`, `undefined` or a primitive is reported, not thrown on.
- * @param method Restrict the report to one member.
+ * @param method Restrict the report to one member; a symbol key is accepted as well as a name.
  * @returns A human-readable report; never throws, whatever it was handed.
  */
-export function explainSpy(spy: object | null | undefined, method?: string): string {
+export function explainSpy(spy: object | null | undefined, method?: string | symbol): string {
   return `${HEADER}\n\n${sections(spy, method).join('\n\n')}`;
 }
