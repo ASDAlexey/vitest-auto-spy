@@ -253,11 +253,12 @@ let warnedAboutConcurrency = false;
 /** Exported for its spec. */
 export function describeConcurrentTest(test: string | undefined): string {
   return withDocs(
-    `[vitest-auto-spy] ${test === undefined ? 'A test' : `"${test}"`} runs as test.concurrent, and setupAutoSpy()'s per-test ` +
-      'guards judge one test at a time: a console or document finding can land on the other test in flight, ' +
-      'or be cleared before it is seen.\n' +
-      "Run this file's tests sequentially, or give the files that keep test.concurrent a setup with strayConsole: 'off' " +
-      "and documentPollution: 'off'. Said once per worker.",
+    `[vitest-auto-spy] ${test === undefined ? 'A test' : `"${test}"`} runs as test.concurrent, and setupAutoSpy()'s document ` +
+      'guard judges one test at a time (the console guard too, in Vitest browser mode or on a runner without suite hooks): a finding can land on the other ' +
+      'test in flight, or be cleared before it is seen.\n' +
+      "Run this file's tests sequentially, or give the files that keep test.concurrent a setup with documentPollution: 'off' " +
+      "(and strayConsole: 'off' where console records are shared). " +
+      'Said once per worker.',
     DOCS_LINKS.setupConcurrent,
   );
 }
