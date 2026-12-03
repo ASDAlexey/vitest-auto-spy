@@ -43,6 +43,8 @@ declare module 'bun:test' {
   export function beforeAll(body: () => Promise<void> | void): void;
   export function beforeEach(body: () => Promise<void> | void): void;
   export function afterEach(body: () => Promise<void> | void): void;
+  export function afterAll(body: () => Promise<void> | void): void;
+  export const jest: { useFakeTimers(): void; useRealTimers(): void };
   /** Absent before the Bun release that added it, hence read off the namespace. */
   export const onTestFinished: ((body: () => Promise<void> | void) => void) | undefined;
 }
