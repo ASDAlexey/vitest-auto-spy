@@ -654,11 +654,10 @@ export function describeStrayTimers(host: SchedulerHost = defaultHost()): StrayT
  * reporting. The legacy string form of `setTimeout` is not counted at all — its handler cannot be
  * wrapped, so nothing reports when it fired; {@link cancelStrayTimers} still clears it.
  *
- * **It cannot see a timer scheduled while fake timers are installed.** `vi.useFakeTimers()` assigns
- * its own `setTimeout` over the wrapper, so everything the fake clock hands out bypasses the
- * tracking entirely — which makes `expect(countStrayTimers()).toBe(0)` vacuous for any file running
- * on a frozen clock, `setupAutoSpy({ strayTimers: true, globalFakeTimers: true })` included. Read
- * `vi.getTimerCount()` for the fake clock's own backlog; the two do not compose.
+ * **It counts what the real schedulers hold, never the fake clock's queue.** `vi.useFakeTimers()`
+ * assigns its own `setTimeout` over the wrapper, so what the fake clock hands out is not counted; a
+ * real timer scheduled before the fakes still is, and is still cancelled. The fake queue cannot
+ * outlive the file, because `vi.useRealTimers()` discards it; read it with `vi.getTimerCount()`.
  *
  * @example
  * ```ts

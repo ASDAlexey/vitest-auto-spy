@@ -800,6 +800,46 @@ describe('timers left alone', () => {
   });
 });
 
+describe('a fake clock over the tracking', () => {
+  let stop: (() => void) | undefined;
+
+  afterEach(() => {
+    vi.useRealTimers();
+    stop?.();
+    stop = undefined;
+  });
+
+  it("counts what the real scheduler holds, while the fake queue stays the clock's and goes with it", () => {
+    stop = trackStrayTimers();
+    setTimeout(() => undefined, 1_000);
+    vi.useFakeTimers();
+    setTimeout(() => undefined, 1_000);
+
+    expect([countStrayTimers(), vi.getTimerCount()]).toEqual([1, 1]);
+
+    vi.useRealTimers();
+
+    expect(countStrayTimers()).toBe(1);
+  });
+
+  it('still cancels a real timer when the sweep runs with fakes installed', async () => {
+    stop = trackStrayTimers();
+
+    const callback = vi.fn();
+
+    setTimeout(callback, 5);
+    vi.useFakeTimers();
+
+    expect(cancelStrayTimers()).toBe(1);
+
+    vi.useRealTimers();
+    // eslint-disable-next-line vitest-auto-spy/no-real-wait-in-test -- only the real clock shows the real timer no longer fires
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    expect(callback).not.toHaveBeenCalled();
+  });
+});
+
 describe('flushUnhandledObservableErrors', () => {
   const stops: (() => void)[] = [];
 
