@@ -4,18 +4,22 @@ name: Mutation testing
 # it breaking. Stryker changes the code one mutant at a time and checks that some test fails; the
 # modules it mutates are listed in `stryker.config.mjs`.
 #
-# Paused because full runs are slow. Remove the job's `if: false` to allow manual runs again.
-# Every local release audit runs mutation testing through the audit-kit profile.
+# Weekly and manual only. Runs on every push to master were cancelled by the next push before they
+# finished, and a run that never finished never saved its incremental result, so each one started
+# over (Nov 2026: 956 changed mutants, about 2.5 hours here). A run that hits the time budget below
+# is interrupted, Stryker writes the mutants it got through, and the next run continues from there.
 on:
   workflow_dispatch:
+  # Not on the hour: GitHub delays scheduled runs under load at the top of every hour.
+  schedule:
+    - cron: '41 3 * * 1'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 jobs:
   mutation:
-    if: false
     name: Mutation testing (spy core)
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -32,17 +36,26 @@ jobs:
       # Node 24 bundles npm 11, the version the lockfile is generated with.
       - run: npm ci --no-audit --no-fund
 
-      # Keyed by commit and restored by prefix: a pull request starts from the newest result on the
-      # default branch, and every run saves its own for the next one.
+      # Restored by prefix: every run starts from the newest result, partial or complete.
       - name: Restore the incremental result
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: reports/mutation/stryker-incremental.json
-          key: stryker-incremental-${{ github.sha }}
+          key: stryker-incremental-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: stryker-incremental-
 
+      # `npm run test:mutation` without npm in between, so SIGINT reaches Stryker and it saves a
+      # partial result before the job timeout kills everything.
       - name: Run Stryker
-        run: npm run test:mutation
+        run: timeout --signal=INT --kill-after=5m 165m ./node_modules/.bin/stryker run --incremental
+
+      # Saved after a failed, interrupted or cancelled run too: that progress is what the next run reuses.
+      - name: Save the incremental result
+        if: ${{ always() && hashFiles('reports/mutation/stryker-incremental.json') != '' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: reports/mutation/stryker-incremental.json
+          key: stryker-incremental-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
