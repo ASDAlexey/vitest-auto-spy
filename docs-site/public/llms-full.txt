@@ -8030,7 +8030,7 @@ That is also the one key `Object.keys(spy)` and `{ ...spy }` show; a `vi.fn()` s
 - [Spec patterns](https://asdalexey.github.io/vitest-auto-spy/recipes) — conventions for large Angular test suites; most apply to stories too.
 
 ::: details Older versions
-In vitest-auto-spy 5.71.0 and earlier, a spy has no own enumerable keys. Storybook's `expect` then
+In vitest-auto-spy 5.72.0 and earlier, a spy has no own enumerable keys. Storybook's `expect` then
 fails with:
 
 ```text
@@ -29141,7 +29141,7 @@ The instrumenter wraps every function argument of an instrumented call in a new 
 unless the function has its own enumerable keys. This library's spies keep their `mock*` methods on
 a shared prototype, which is where their memory saving comes from, so each spy carries one own
 enumerable key, `_isMockFunction`, as an accessor shared by every spy. The instrumenter sees it and
-hands the spy itself to the matcher. Up to 5.71.0 that key was missing, and the matcher received the
+hands the spy itself to the matcher. Up to 5.72.0 that key was missing, and the matcher received the
 wrapper and failed with `TypeError: [Function] is not a spy or a call to a spy!`; the workarounds
 for those versions are on [Storybook with Angular](https://asdalexey.github.io/vitest-auto-spy/guides/storybook-angular#why-expect-comes-from-vitest).
 
