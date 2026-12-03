@@ -112,6 +112,10 @@ const FIRST_HANDLE = 2 ** 30;
  * installed, such as Angular's zoneless scheduler racing a frame against a timer — is passed on to
  * the `cancelAnimationFrame` it replaced, so that native frame is cancelled for real.
  *
+ * Zoneless Angular requests a frame from inside the signal write that dirties an effect, so in
+ * `'immediate'` mode its change detection runs inside that write and Angular throws; that throw is
+ * reported with the fix, which is `'queued'` mode.
+ *
  * A callback that throws stops the rest of that `flush()` (or, in `'immediate'` mode, propagates out
  * of `requestAnimationFrame` itself) — pass `onError` to intercept it instead, e.g. to tolerate one
  * specific, expected error and rethrow everything else.
@@ -142,7 +146,7 @@ export function stubAnimationFrame(options: AnimationFrameStubOptions = {}): Ani
     lastId += 1;
 
     if (immediate && !running) {
-      run(callback, performance.now());
+      runImmediately(() => run(callback, performance.now()));
     } else {
       queue.set(lastId, callback);
     }
@@ -215,6 +219,30 @@ function flushUntilIdle(queue: ReadonlyMap<number, FrameRequestCallback>, flush:
     }
 
     flush();
+  }
+}
+
+/** Angular's refusal to run an effect while a signal write is still notifying its consumers. */
+const ANGULAR_NOTIFICATION_REENTRY = 'Schedulers cannot synchronously execute watches while scheduling';
+
+/**
+ * Zoneless Angular requests a frame from inside a signal write that dirtied an effect, and running that
+ * frame on the spot runs the whole tick inside the write, where Angular throws.
+ */
+function runImmediately(frame: () => void): void {
+  try {
+    frame();
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes(ANGULAR_NOTIFICATION_REENTRY)) {
+      throw error;
+    }
+
+    throw new Error(
+      '[vitest-auto-spy] stubAnimationFrame() ran a frame on the spot inside an Angular signal write, and Angular refused to run an effect there: ' +
+        `"${error.message}" Zoneless Angular requests a frame whenever a write marks an effect dirty, and mode 'immediate' runs its whole ` +
+        "change detection before the write returns. Use stubAnimationFrame({ mode: 'queued' }) and call flush() after the change.",
+      { cause: error },
+    );
   }
 }
 
