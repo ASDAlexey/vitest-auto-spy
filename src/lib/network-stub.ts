@@ -186,13 +186,15 @@ export function blockNetwork(options: BlockNetworkOptions = {}): void {
   // idempotent. It matters with `restoreProps: false`, where nothing ever takes the stubs off: the
   // per-test re-install then recorded another journal entry for `fetch` and `sendBeacon` on every
   // test, and the journal on `globalThis` grew for the whole run.
-  if ((options.fetch ?? true) && globalThis.fetch !== blockedFetch && !isFetchIntercepted()) {
+  const socketsIntercepted = areSocketsIntercepted();
+
+  if ((options.fetch ?? true) && globalThis.fetch !== blockedFetch && !socketsIntercepted && !isFetchIntercepted()) {
     mockValueProp(globalThis, 'fetch', blockedFetch);
   }
 
   const xhr = options.xhr ?? 'reject';
 
-  if (xhr) {
+  if (xhr && !socketsIntercepted) {
     blockXhr(xhr);
   }
 
@@ -201,10 +203,19 @@ export function blockNetwork(options: BlockNetworkOptions = {}): void {
   }
 }
 
-// `@mswjs/interceptors` (MSW `setupServer`, nock 14) holds this symbol while applied; replacing its
+// `@mswjs/interceptors` before 0.45 (MSW 2, nock 14) holds this symbol while applied; replacing its
 // proxy would switch every handler off, since it captured the real `fetch` underneath itself.
 function isFetchIntercepted(): boolean {
   return Symbol.for('fetch-interceptor') in globalThis;
+}
+
+// From 0.45 (MSW 3) the symbol is gone and requests are answered at the socket, so a stubbed `fetch`
+// or a diverted XHR never reaches a handler; the active socket source is the one global trace left.
+function areSocketsIntercepted(): boolean {
+  const registry = Object(Reflect.get(globalThis, '__MSW_INTERCEPTORS_REGISTRY'));
+  const source: unknown = typeof registry.get === 'function' ? registry.get(Symbol.for('node-http-request-source')) : undefined;
+
+  return Reflect.get(Object(source), 'readyState') === 'ACTIVE';
 }
 
 /**
