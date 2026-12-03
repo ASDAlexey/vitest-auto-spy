@@ -1,5 +1,5 @@
 {
-  "measuredOn": "2026-11-27",
+  "measuredOn": "2026-12-03",
   "node": "v26.13.0",
   "tolerance": {
     "ratio": 0.02,
@@ -8,11 +8,11 @@
   "entries": {
     ".": {
       "modules": 2,
-      "bytes": 216240
+      "bytes": 217125
     },
     "./angular": {
       "modules": 3,
-      "bytes": 292423
+      "bytes": 293308
     },
     "./angular-http": {
       "modules": 11,
@@ -20,15 +20,15 @@
     },
     "./angular-router": {
       "modules": 10,
-      "bytes": 102323
+      "bytes": 102912
     },
     "./angular/diagnostics": {
       "modules": 14,
-      "bytes": 173552
+      "bytes": 174141
     },
     "./angular/doubles": {
       "modules": 17,
-      "bytes": 198945
+      "bytes": 199677
     },
     "./angular/matchers": {
       "modules": 6,
@@ -36,31 +36,31 @@
     },
     "./bun": {
       "modules": 15,
-      "bytes": 212212
+      "bytes": 212939
     },
     "./bun-angular": {
       "modules": 20,
-      "bytes": 267051
+      "bytes": 267778
     },
     "./console": {
       "modules": 2,
-      "bytes": 94224
+      "bytes": 94964
     },
     "./diagnostics": {
       "modules": 2,
-      "bytes": 25148
+      "bytes": 26002
     },
     "./dom-stubs": {
       "modules": 2,
-      "bytes": 80234
+      "bytes": 81150
     },
     "./eslint-plugin": {
       "modules": 2,
-      "bytes": 203534
+      "bytes": 203927
     },
     "./jasmine": {
       "modules": 3,
-      "bytes": 238344
+      "bytes": 239229
     },
     "./jasmine-compat": {
       "modules": 4,
@@ -68,11 +68,11 @@
     },
     "./nestjs": {
       "modules": 2,
-      "bytes": 152744
+      "bytes": 153484
     },
     "./node": {
       "modules": 2,
-      "bytes": 201070
+      "bytes": 201813
     },
     "./observer-spy": {
       "modules": 4,
@@ -84,11 +84,11 @@
     },
     "./react": {
       "modules": 3,
-      "bytes": 217439
+      "bytes": 218324
     },
     "./rstest": {
       "modules": 15,
-      "bytes": 226210
+      "bytes": 227080
     },
     "./rxjs": {
       "modules": 6,
@@ -96,7 +96,7 @@
     },
     "./setup": {
       "modules": 2,
-      "bytes": 183658
+      "bytes": 186798
     },
     "./signal-forms": {
       "modules": 4,
@@ -104,11 +104,11 @@
     },
     "./svelte": {
       "modules": 3,
-      "bytes": 217440
+      "bytes": 218325
     },
     "./vue": {
       "modules": 3,
-      "bytes": 217655
+      "bytes": 218540
     },
     "./zone": {
       "modules": 3,
