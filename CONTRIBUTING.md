@@ -90,8 +90,17 @@ two apart.
   passes each changed hunk to Stryker as a range (`src/lib/fast-spy.ts:805-805`).
   `STRYKER_DIFF_BASE=<ref>` diffs against another ref. Most of a short run is the dry run of the
   whole suite: 13 mutants took 99 seconds. The run is not incremental and does not touch the full
-  run's cache. The score floor still applies, so a hunk with survivors fails the run; the survivors
-  are listed in the same report `test:mutation:survivors` reads.
+  run's cache. It runs with `ignoreStatic`, which tests a static mutant only against the tests that
+  loaded its module. A module-level constant is often loaded inside one test only, the spec that
+  imports a second copy of the engine, so a killed mutant came out as survived: the four mutants of
+  `OWN_MOCK_MARK` in `fast-spy.ts`. So the config runs in two passes. The first mutates the hunks
+  with `ignoreStatic`; the second reruns the lines of the static survivors against the whole suite
+  without it, writes `reports/mutation/mutation-static.json` and merges its statuses into
+  `mutation.json`. The second pass pays its own dry run, and only when a static mutant survived. The
+  score floor applies to the merged report, so a hunk with survivors fails the run; the survivors are
+  listed in the same report `test:mutation:survivors` reads. `reports/mutation/index.html` shows
+  the first pass only. A trailing `-- --mutate <file>:<from>-<to>` replaces the diff in the first
+  pass.
 - **Runs are incremental.** `reports/mutation/stryker-incremental.json` keeps the last result, and
   the next run tests only mutants in changed code or covered by changed tests. `-- --force` reruns
   everything.
@@ -122,10 +131,10 @@ two apart.
   `ignoreStatic` ignores only the 5 mutants no test covers and runs the rest of the static ones
   against their covering tests instead of the whole suite. That is where the time goes, but it is not
   exact: it hid 1 survivor and turned 3 killed mutants into false survivors, because the module-level
-  code they mutate had already run. The branch run uses it; the full run, the weekly CI run and the
-  release audit do not. Dropping the four mutators would hide survivors that are real gaps:
-  `typeof value === 'symbol'`, the `{ once: true }` of an `abort` listener, the stack-frame
-  regexes. On top of `ignoreStatic` it saves almost nothing, so every mutator stays.
+  code they mutate had already run. The branch run uses it and rechecks its static survivors without
+  it; the full run, the weekly CI run and the release audit do not. Dropping the four mutators would
+  hide survivors that are real gaps: `typeof value === 'symbol'`, the `{ once: true }` of an `abort`
+  listener, the stack-frame regexes. On top of `ignoreStatic` it saves almost nothing, so every mutator stays.
 
 - **The score has a floor.** `thresholds.break` in `stryker.config.mjs` fails the run below it.
   Raise it when you kill survivors; do not lower it to pass.
@@ -286,6 +295,13 @@ of the last release in a `released` block that only the `version` script moves. 
 section has a line that names the entry (`` `/angular` ``, `vitest-auto-spy/angular`, "the root
 entry", or "every entry") and says what the bytes buy.
 
+**The docs quote `dist/`, not the record.** `size:entries:check` lets an entry drift 2 % (at least
+200 B) from `size-entries.json` before it fails, and warns past 1 % that the record wants
+`npm run size:entries:update`. The "Bundle size" table in `docs-site/core/performance.md` and its
+Russian twin are held to the built entries instead: `perf-size-table:check` runs in the gate's
+`dist` wave, after `build`, with the same min+gzip measurement, and
+`npm run perf-size-table:update` rewrites both pages from it.
+
 **A new lint rule is a module of its own** in `src/lib/eslint/`, named after the rule, plus one line
 in the registry in `rules.ts`; the registry defines no rule itself.
 
@@ -303,6 +319,15 @@ chore: bump dev dependencies
 
 The commit type also drives the **automatic version bump** on release (see below),
 so choose it accordingly.
+
+### Finding when something changed
+
+Many subjects in the history name only the file they touch (`refactor: update fast spy
+implementation`), so `git log --grep` misses most changes. Search the code instead:
+`git log -S'<identifier>' -- <path>` finds the commits that added or removed a string, and
+`git log -G'<regex>'` the ones whose diff matches a pattern. To check whether a `TODO.md` item was
+done, diff its files against the commit that last edited that item: `git log -1 --format=%h -S'<item
+text>' -- TODO.md`, then `git diff <hash> HEAD -- <path>`.
 
 ## Releasing
 

@@ -373,6 +373,6 @@ The instrumenter wraps every function argument of an instrumented call in a new 
 unless the function has its own enumerable keys. This library's spies keep their `mock*` methods on
 a shared prototype, which is where their memory saving comes from, so each spy carries one own
 enumerable key, `_isMockFunction`, as an accessor shared by every spy. The instrumenter sees it and
-hands the spy itself to the matcher. Up to 5.71.0 that key was missing, and the matcher received the
+hands the spy itself to the matcher. Up to 5.72.0 that key was missing, and the matcher received the
 wrapper and failed with `TypeError: [Function] is not a spy or a call to a spy!`; the workarounds
 for those versions are on [Storybook with Angular](/guides/storybook-angular#why-expect-comes-from-vitest).

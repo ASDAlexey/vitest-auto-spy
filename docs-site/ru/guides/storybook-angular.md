@@ -173,7 +173,7 @@ expect(cart.checkout).toHaveBeenCalledWith('tok_abc');
   для стори.
 
 ::: details Старые версии
-В vitest-auto-spy 5.71.0 и более ранних у спая нет собственных перечислимых ключей. Тогда `expect`
+В vitest-auto-spy 5.72.0 и более ранних у спая нет собственных перечислимых ключей. Тогда `expect`
 из Storybook падает с ошибкой:
 
 ```text
