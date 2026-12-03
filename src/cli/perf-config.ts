@@ -5,8 +5,10 @@
  */
 import { availableParallelism } from 'node:os';
 
+import { ANALOG_CACHE_FIXED_IN } from './checks/analog-module-cache';
 import type { SourceGraph } from './checks/graph';
 import { isolationFromAngularBuilder } from './checks/runner-isolation';
+import { isBelow } from './checks/vitest-5-facts';
 import type { BuilderRun, PerfContext } from './perf-builder';
 import { ANALOG_PLUGIN, PLAIN_CONTEXT, builderCommand, runnerConfigHome, targetLabel, unavailableUnder } from './perf-builder';
 import type { PerfFile, PerfRun, Phase } from './perf-data';
@@ -403,9 +405,14 @@ function inlineStyledComponent(graph: SourceGraph): boolean {
   return false;
 }
 
-/** Analog compiles inline `styles` in JIT mode into virtual modules a warm module cache cannot find again. */
+/** Before 2.9.0 Analog compiles inline `styles` in JIT mode into virtual modules a warm module cache cannot find again. */
 function analogRisk(graph: SourceGraph, context: PerfContext): boolean {
-  return context.builder === undefined && configDeclares(graph, ANALOG_CONFIG) && inlineStyledComponent(graph);
+  return (
+    context.builder === undefined &&
+    (context.analog === undefined || isBelow(context.analog, ANALOG_CACHE_FIXED_IN)) &&
+    configDeclares(graph, ANALOG_CONFIG) &&
+    inlineStyledComponent(graph)
+  );
 }
 
 function analogWarning(phases: readonly Phase[], context: PerfContext): Finding {
@@ -415,7 +422,7 @@ function analogWarning(phases: readonly Phase[], context: PerfContext): Finding 
     check: 'perf-transform',
     severity: 'warning',
     message: `Waiting for modules to be transformed is ${formatShare(shareOf(phases, 'transform'))} of the measured CPU time, but the module cache is not the fix here: under ${plugin} a component with inline \`styles\` breaks the second, warm run with \`Cannot find module '/@id/__x00__virtual:angular:jit:style:inline;<hash>'\` in every spec that renders one.`,
-    fix: `Leave \`fsModuleCache\` off while the suite runs through ${plugin}, and measure again after upgrading it.`,
+    fix: `Upgrade ${ANALOG_PLUGIN} and @analogjs/vitest-angular to 2.9.0 or newer, which keep inline \`styles\` through a warm cache, or leave \`fsModuleCache\` off while the suite runs through ${plugin}.`,
   };
 }
 
@@ -443,7 +450,7 @@ export function transformFindings(
     return [];
   }
 
-  // No Analog release is measured to keep inline styles through a warm cache yet (2.7.5 breaks); same rule as doctor.
+  // Same bound as doctor's analog-module-cache-inline-styles.
   if (analogRisk(graph, context)) {
     return [analogWarning(phases, context)];
   }

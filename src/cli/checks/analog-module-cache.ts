@@ -1,8 +1,8 @@
 /**
- * `fsModuleCache` under the Analog Vite plugin, in a suite with inline component `styles`: the cold
- * run passes and writes the cache, and every warm run after it fails to load the virtual module the
- * plugin compiles those styles into, in JIT mode — the mode the plugin runs tests in unless told
- * otherwise. `@angular/build:unit-test` bundles before Vitest sees a file, so it has no such module.
+ * `fsModuleCache` under the Analog Vite plugin before 2.9.0, in a suite with inline component `styles`:
+ * the cold run passes and writes the cache, and every warm run after it fails to load the virtual
+ * module the plugin compiles those styles into, in JIT mode — the mode the plugin runs tests in unless
+ * told otherwise. `@angular/build:unit-test` bundles before Vitest sees a file, so it has no such module.
  */
 import type { Profile } from '../profile';
 import type { Finding } from '../report';
@@ -13,8 +13,8 @@ import { type CacheSetting, moduleCacheSetting } from './vitest-5-upgrade';
 const ANALOG_PACKAGES = new Set(['@analogjs/vite-plugin-angular', '@analogjs/vitest-angular']);
 const ANALOG_PLUGIN = '@analogjs/vite-plugin-angular';
 
-/** No Analog release fixes it yet (last verified broken: 2.7.5); set this to the first one that does. */
-const ANALOG_CACHE_FIXED_IN = [Number.POSITIVE_INFINITY];
+/** analogjs/analog#2613: measured broken on 2.8.1, fixed on 2.9.0, 2.9.8 and 3.0.1. */
+export const ANALOG_CACHE_FIXED_IN = [2, 9, 0];
 
 const COMPONENT = /@Component\s*\(/;
 /** `styles:` inside the decorator, before the class it decorates. */
@@ -71,7 +71,7 @@ function inlineStylesFinding(setting: CacheSetting, config: string, analog: stri
     check: 'analog-module-cache-inline-styles',
     severity: 'warning',
     file: setting.file,
-    message: `\`fsModuleCache\` is on for a suite that ${config} runs through ${ANALOG_PLUGIN} ${String(analog)} in JIT mode, and ${styled} declares inline component \`styles\`: the first run passes and fills the cache, and every run after it fails the specs that reach such a component with \`Cannot find module '/@id/__x00__virtual:angular:jit:style:inline;<hash>'\`. Verified on Analog 2.7.5, Angular 22.2 and Vitest 5.0.0.`,
-    fix: `Turn \`fsModuleCache\` off in ${setting.file} while the suite runs through Analog. \`@angular/build:unit-test\` has no such break: it bundles the code before Vitest sees it.`,
+    message: `\`fsModuleCache\` is on for a suite that ${config} runs through ${ANALOG_PLUGIN} ${String(analog)} in JIT mode, and ${styled} declares inline component \`styles\`: the first run passes and fills the cache, and every run after it fails the specs that reach such a component with \`Cannot find module '/@id/__x00__virtual:angular:jit:style:inline;<hash>'\`. Analog 2.9.0 fixed it.`,
+    fix: `Upgrade \`@analogjs/vite-plugin-angular\` and \`@analogjs/vitest-angular\` to 2.9.0 or newer, or turn \`fsModuleCache\` off in ${setting.file} until then. \`@angular/build:unit-test\` has no such break: it bundles the code before Vitest sees it.`,
   };
 }

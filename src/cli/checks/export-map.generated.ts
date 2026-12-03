@@ -467,6 +467,7 @@ export const EXPORTED_BY: Readonly<Record<string, string>> = {
   SpyRegistry: '2 12',
   stable: '2 12',
   StableOptions: '2 12',
+  StaticSpies: '0 1 2 3 4 20 21 22',
   StopTrackingListeners: '23',
   StopTrackingNodeMocks: '3',
   StopTrackingRejections: '23',

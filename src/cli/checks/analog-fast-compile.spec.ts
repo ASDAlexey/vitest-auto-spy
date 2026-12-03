@@ -3,7 +3,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { readProfile } from '../profile';
 import type { Finding } from '../report';
 import { createTempRepo, removeTempRepos } from '../temp-repo';
-import { checkAnalogFastCompile, constructorInjectedClasses, needsTypeToken, splitParameters } from './analog-fast-compile';
+import {
+  checkAnalogFastCompile,
+  constructorInjectedClasses,
+  defaultedWithoutToken,
+  needsTypeToken,
+  splitParameters,
+} from './analog-fast-compile';
 import { buildGraph } from './graph';
 
 afterEach(() => {
@@ -21,10 +27,12 @@ const CART = [
   '}',
 ].join('\n');
 
-const findingsIn = (files: Record<string, string>): Finding[] => {
-  const profile = readProfile(createTempRepo({ 'package.json': '{}', ...files }));
+const findingsIn = (files: Record<string, string>, analog?: string): Finding[] => {
+  const installed =
+    analog === undefined ? {} : { 'node_modules/@analogjs/vite-plugin-angular/package.json': JSON.stringify({ version: analog }) };
+  const profile = readProfile(createTempRepo({ 'package.json': '{}', ...installed, ...files }));
 
-  return checkAnalogFastCompile(buildGraph(profile));
+  return checkAnalogFastCompile(buildGraph(profile), profile);
 };
 
 describe('constructorInjectedClasses', () => {
@@ -77,6 +85,13 @@ describe('parameter lists', () => {
     expect(needsTypeToken('m: Map<a, b> = new Map()')).toBe(false);
     expect(needsTypeToken('opts: { a: number } = { a: 1 }')).toBe(false);
   });
+
+  it('reads a default without `@Inject` as the parameter 2.9.0 leaves without a token', () => {
+    expect(defaultedWithoutToken('readonly tax = inject(Tax)')).toBe(true);
+    expect(defaultedWithoutToken('@Optional() tax: Tax | null = null')).toBe(true);
+    expect(defaultedWithoutToken('@Inject(RATE) rate: number = 1')).toBe(false);
+    expect(defaultedWithoutToken('tax: Tax')).toBe(false);
+  });
 });
 
 describe('checkAnalogFastCompile', () => {
@@ -105,6 +120,31 @@ describe('checkAnalogFastCompile', () => {
     expect(finding?.message).toContain('12 `@Injectable` classes take');
     expect(finding?.details).toHaveLength(11);
     expect(finding?.details?.at(-1)).toBe('… and 2 more');
+  });
+
+  it('names the 2.9.0 fix below it, and with no installed version keeps the type-only rule', () => {
+    expect(findingsIn({ 'vite.config.ts': FAST, 'src/cart.service.ts': CART }, '2.8.1')[0]?.fix).toContain(
+      'Upgrade `@analogjs/vite-plugin-angular` to 2.9.0 or newer',
+    );
+    expect(findingsIn({ 'vite.config.ts': FAST, 'src/cart.service.ts': CART }, 'next')).toEqual([]);
+
+    const profile = readProfile(createTempRepo({ 'package.json': '{}', 'vite.config.ts': FAST, 'src/cart.service.ts': CART }));
+
+    expect(checkAnalogFastCompile(buildGraph(profile))).toHaveLength(1);
+  });
+
+  it('from 2.9.0 reports defaulted parameters instead of type-only ones', () => {
+    const defaulted = CART.replace('private readonly tax: TaxService', 'private readonly tax = inject(TaxService)');
+
+    expect(findingsIn({ 'vite.config.ts': FAST, 'src/cart.service.ts': CART }, '2.9.0')).toEqual([]);
+
+    const [finding] = findingsIn({ 'vite.config.ts': FAST, 'src/cart.service.ts': defaulted }, '3.0.1');
+
+    expect(finding).toMatchObject({ check: 'analog-fast-compile-ctor-injection', details: ['src/cart.service.ts: CartService'] });
+    expect(finding?.message).toContain(
+      '1 `@Injectable` class takes a constructor parameter with a default value: @analogjs/vite-plugin-angular 3.0.1 emits',
+    );
+    expect(finding?.fix).toContain('analogjs/analog#2821');
   });
 
   it('stays silent when fastCompile is off, runs AOT, or nothing is constructor-injected', () => {

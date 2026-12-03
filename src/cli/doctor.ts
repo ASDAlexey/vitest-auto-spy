@@ -66,7 +66,7 @@ export function runDoctor(profile: Profile): Finding[] {
     checkVitest5Available(profile),
     checkModuleCachePersisted(profile, graph),
     analogModuleCachePass(profile, graph),
-    analogFastCompilePass(graph),
+    analogFastCompilePass(graph, profile),
     vitest5TrapsPass(profile, graph),
     checkAngularCacheInCi(profile),
     sharedEnvRestorePass(profile, graph),

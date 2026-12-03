@@ -1425,11 +1425,15 @@ TypeError: cache.has is not a function
 #### `analog-fast-compile-ctor-injection` {#analog-fast-compile-ctor-injection}
 
 **Находит** включённый `fastCompile` Analog в JIT-режиме (`jit` не равен `false` — это умолчание под
-Vitest) вместе с классом `@Injectable`, у которого параметр конструктора известен только по типу.
+Vitest) вместе с классом `@Injectable`, у параметра конструктора которого нет токена. Ниже
+`@analogjs/vite-plugin-angular` 2.9.0 это параметр, известный только по типу; с 2.9.0 — параметр со
+значением по умолчанию, включая `constructor(readonly tax = inject(TaxService))`.
 
-**Почему важно:** в этом режиме Analog не выдаёт метаданных параметров для классов `@Injectable`, и у
-Angular нет токена для параметра. `TestBed.inject`, `Injector.create` и `createWithAutoSpies` бросают
-NG0202 («dependency at index N of the parameter list is invalid»).
+**Почему важно:** ниже 2.9.0 Analog не выдаёт метаданных параметров для классов `@Injectable`. С 2.9.0
+выдаёт, но параметру со значением по умолчанию не даёт типа
+([analogjs/analog#2821](https://github.com/analogjs/analog/issues/2821)). В обоих случаях у Angular нет
+токена для параметра, и `TestBed.inject`, `Injector.create` и `createWithAutoSpies` бросают NG0202
+(«dependency at index N of the parameter list is invalid»).
 
 **Как исправить:** один из вариантов:
 
@@ -1447,10 +1451,10 @@ export class OrderService {
 }
 ```
 
-`ng generate @angular/core:inject` переводит на вариант 1 весь проект. Третий вариант — не включать
-`fastCompile`, пока плагин не начнёт выдавать метаданные. Компоненты, директивы и пайпы не затронуты;
-параметр с `@Inject(X)` или значением по умолчанию не сообщается. Проверено на
-`@analogjs/vite-plugin-angular` 2.7.5.
+`ng generate @angular/core:inject` переводит на вариант 1 весь проект. Ниже 2.9.0 параметр, известный
+только по типу, чинит и обновление плагина. Последний вариант — не включать `fastCompile`. Параметр с
+`@Inject(X)` не сообщается никогда. Замерено на `@analogjs/vite-plugin-angular` 2.8.1, 2.9.0, 2.9.8 и
+3.0.1.
 
 #### `analog-module-cache-inline-styles` {#analog-module-cache-inline-styles}
 
@@ -1467,11 +1471,13 @@ export class OrderService {
 Cannot find module '/@id/__x00__virtual:angular:jit:style:inline;<hash>'
 ```
 
-**Как исправить:** выключите кэш модулей, пока тесты идут через Analog.
+**Как исправить:** обновите `@analogjs/vite-plugin-angular` и `@analogjs/vitest-angular` до 2.9.0 или
+новее либо выключите кэш модулей до обновления.
 
-Проверено на Analog 2.7.5, Angular 22.2 и Vitest 5.0.0; проверка действует для всех версий Analog, пока
-релиз это не исправит. У `@angular/build:unit-test` такой проблемы нет: он собирает код в бандл до
-того, как его увидит Vitest.
+Analog 2.9.0 это исправил ([analogjs/analog#2613](https://github.com/analogjs/analog/issues/2613)),
+поэтому проверка срабатывает только ниже 2.9.0; замерено: на 2.8.1 сломано, на 2.9.0 и 3.0.1 работает,
+с Angular 22.2 и Vitest 5.0. У `@angular/build:unit-test` такой проблемы нет: он собирает код в бандл
+до того, как его увидит Vitest.
 
 #### `analog-testbed-laxer-than-builder` {#analog-testbed-laxer-than-builder}
 
@@ -2067,8 +2073,8 @@ export default defineConfig({ test: { fsModuleCache: true } });
 называется `experimental.fsModuleCache`, а директория — `node_modules/.experimental-vitest-cache`.
 Находка не срабатывает, если вы сами задали `fsModuleCache` — с любым значением.
 
-Под `@analogjs/vite-plugin-angular` с компонентом, у которого есть встроенные `styles`, находка
-становится предупреждением: тёплый кэш ломает эти спеки, как описано в
+Под `@analogjs/vite-plugin-angular` ниже 2.9.0 с компонентом, у которого есть встроенные `styles`,
+находка становится предупреждением: тёплый кэш ломает эти спеки, как описано в
 [`analog-module-cache-inline-styles`](#analog-module-cache-inline-styles). Под
 `@angular/build:unit-test` совет в силе.
 

@@ -62,8 +62,8 @@ describe('analog-module-cache-inline-styles', () => {
         severity: 'warning',
         file: 'vitest.config.mts',
         message:
-          "`fsModuleCache` is on for a suite that vitest.config.mts runs through @analogjs/vite-plugin-angular 2.7.5 in JIT mode, and src/badge.component.ts declares inline component `styles`: the first run passes and fills the cache, and every run after it fails the specs that reach such a component with `Cannot find module '/@id/__x00__virtual:angular:jit:style:inline;<hash>'`. Verified on Analog 2.7.5, Angular 22.2 and Vitest 5.0.0.",
-        fix: 'Turn `fsModuleCache` off in vitest.config.mts while the suite runs through Analog. `@angular/build:unit-test` has no such break: it bundles the code before Vitest sees it.',
+          "`fsModuleCache` is on for a suite that vitest.config.mts runs through @analogjs/vite-plugin-angular 2.7.5 in JIT mode, and src/badge.component.ts declares inline component `styles`: the first run passes and fills the cache, and every run after it fails the specs that reach such a component with `Cannot find module '/@id/__x00__virtual:angular:jit:style:inline;<hash>'`. Analog 2.9.0 fixed it.",
+        fix: 'Upgrade `@analogjs/vite-plugin-angular` and `@analogjs/vitest-angular` to 2.9.0 or newer, or turn `fsModuleCache` off in vitest.config.mts until then. `@angular/build:unit-test` has no such break: it bundles the code before Vitest sees it.',
       },
     ]);
   });
@@ -87,6 +87,14 @@ describe('analog-module-cache-inline-styles', () => {
     expect(run({ files: { ...on, 'src/setup.ts': "import '@analogjs/vite-plugin-angular';" } })).toHaveLength(1);
     expect(run({ vitest: '3.2.4', files: on })).toEqual([]);
     expect(run({ analog: 'next', files: on })).toEqual([]);
+  });
+
+  it('warns up to 2.8.x and stays quiet from 2.9.0, which keeps inline styles through a warm cache', () => {
+    const on = { 'vitest.config.mts': analogConfig('fsModuleCache: true') };
+
+    expect(run({ analog: '2.8.1', files: on })).toHaveLength(1);
+    expect(run({ analog: '2.9.0', files: on })).toEqual([]);
+    expect(run({ analog: '3.0.1', files: on })).toEqual([]);
   });
 
   it('stays quiet when vitest is not a declared dependency', () => {

@@ -1395,12 +1395,15 @@ The check stays quiet when either package is not installed.
 #### `analog-fast-compile-ctor-injection`
 
 **Reports** Analog's `fastCompile` turned on in JIT mode (`jit` not set to `false`, the default under
-Vitest), together with an `@Injectable` class that takes a constructor parameter known only by its
-type.
+Vitest), together with an `@Injectable` class whose constructor parameter gets no token. Below
+`@analogjs/vite-plugin-angular` 2.9.0 that is a parameter known only by its type; from 2.9.0 it is a
+parameter with a default value, `constructor(readonly tax = inject(TaxService))` included.
 
-**Why it matters:** in that mode Analog emits no parameter metadata for `@Injectable` classes, so
-Angular has no token for the parameter. `TestBed.inject`, `Injector.create` and `createWithAutoSpies`
-throw NG0202 ("dependency at index N of the parameter list is invalid").
+**Why it matters:** below 2.9.0 Analog emits no parameter metadata for `@Injectable` classes. From
+2.9.0 it does, but gives a parameter with a default value no type
+([analogjs/analog#2821](https://github.com/analogjs/analog/issues/2821)). Either way Angular has no token
+for the parameter, and `TestBed.inject`, `Injector.create` and `createWithAutoSpies` throw NG0202
+("dependency at index N of the parameter list is invalid").
 
 **Fix:** use one of these:
 
@@ -1418,10 +1421,10 @@ export class OrderService {
 }
 ```
 
-`ng generate @angular/core:inject` migrates a whole project to option 1. The third option is to leave
-`fastCompile` off until the plugin emits the metadata. Components, directives and pipes are not
-affected; a parameter with `@Inject(X)` or a default value is not reported. Checked against
-`@analogjs/vite-plugin-angular` 2.7.5.
+`ng generate @angular/core:inject` migrates a whole project to option 1. Below 2.9.0, upgrading the
+plugin also fixes a parameter known only by its type. The last option is to leave `fastCompile` off.
+A parameter with `@Inject(X)` is never reported. Measured on `@analogjs/vite-plugin-angular` 2.8.1,
+2.9.0, 2.9.8 and 3.0.1.
 
 #### `analog-module-cache-inline-styles`
 
@@ -1438,10 +1441,12 @@ component fails with:
 Cannot find module '/@id/__x00__virtual:angular:jit:style:inline;<hash>'
 ```
 
-**Fix:** turn the module cache off while the suite runs through Analog.
+**Fix:** upgrade `@analogjs/vite-plugin-angular` and `@analogjs/vitest-angular` to 2.9.0 or newer, or
+turn the module cache off until then.
 
-Verified on Analog 2.7.5, Angular 22.2 and Vitest 5.0.0; the check covers every Analog version until a
-release fixes it. `@angular/build:unit-test` does not have this problem, because it bundles the code
+Analog 2.9.0 fixed it ([analogjs/analog#2613](https://github.com/analogjs/analog/issues/2613)), so the
+check fires only below 2.9.0; measured broken on 2.8.1 and fixed on 2.9.0 and 3.0.1, with Angular 22.2
+and Vitest 5.0. `@angular/build:unit-test` does not have this problem, because it bundles the code
 before Vitest sees it.
 
 #### `analog-testbed-laxer-than-builder`
@@ -2028,8 +2033,8 @@ On CI the cache helps only if the job keeps that directory between pipelines. On
 is `experimental.fsModuleCache` and the directory is `node_modules/.experimental-vitest-cache`. The
 finding does not fire when you set `fsModuleCache` yourself, to any value.
 
-Under `@analogjs/vite-plugin-angular` with a component that has inline `styles`, the finding is a
-warning instead: a warm cache breaks those specs, as
+Under `@analogjs/vite-plugin-angular` below 2.9.0 with a component that has inline `styles`, the
+finding is a warning instead: a warm cache breaks those specs, as
 [`analog-module-cache-inline-styles`](#analog-module-cache-inline-styles) describes. Under
 `@angular/build:unit-test` the advice stands.
 

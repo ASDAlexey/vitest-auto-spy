@@ -327,7 +327,7 @@ describe('the module cache under the Analog plugin', () => {
     );
     expect(finding?.message).toContain("`Cannot find module '/@id/__x00__virtual:angular:jit:style:inline;<hash>'`");
     expect(finding?.fix).toBe(
-      'Leave `fsModuleCache` off while the suite runs through @analogjs/vite-plugin-angular 2.7.5, and measure again after upgrading it.',
+      'Upgrade @analogjs/vite-plugin-angular and @analogjs/vitest-angular to 2.9.0 or newer, which keep inline `styles` through a warm cache, or leave `fsModuleCache` off while the suite runs through @analogjs/vite-plugin-angular 2.7.5.',
     );
   });
 
@@ -335,17 +335,21 @@ describe('the module cache under the Analog plugin', () => {
     const root = analog(undefined);
 
     expect(transformFindings(dominant, graphOf(root), waited, contextOf(root))[0]?.fix).toBe(
-      'Leave `fsModuleCache` off while the suite runs through @analogjs/vite-plugin-angular, and measure again after upgrading it.',
+      'Upgrade @analogjs/vite-plugin-angular and @analogjs/vitest-angular to 2.9.0 or newer, which keep inline `styles` through a warm cache, or leave `fsModuleCache` off while the suite runs through @analogjs/vite-plugin-angular.',
     );
   });
 
-  it('warns on a newer plugin too, since no release is measured to fix it, and advises plainly without inline styles', () => {
+  it('warns up to 2.8.x, and advises plainly from 2.9.0 or without inline styles', () => {
+    const older = analog('2.8.1');
+    const fixed = analog('2.9.0');
     const newer = analog('3.0.0');
     const unstyled = analog('2.7.5', {
       'src/card.ts': "@Component({ selector: 'x-card', templateUrl: './card.html' })\nexport class Card {}\n",
     });
 
-    expect(transformFindings(dominant, graphOf(newer), waited, contextOf(newer))[0]).toMatchObject({ severity: 'warning' });
+    expect(transformFindings(dominant, graphOf(older), waited, contextOf(older))[0]).toMatchObject({ severity: 'warning' });
+    expect(transformFindings(dominant, graphOf(fixed), waited, contextOf(fixed))[0]).toMatchObject({ severity: 'info' });
+    expect(transformFindings(dominant, graphOf(newer), waited, contextOf(newer))[0]).toMatchObject({ severity: 'info' });
     expect(transformFindings(dominant, graphOf(unstyled), waited, contextOf(unstyled))[0]).toMatchObject({ severity: 'info' });
   });
 

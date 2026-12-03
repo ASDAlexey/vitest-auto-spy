@@ -1,14 +1,17 @@
-// Analog's JIT fastCompile keeps `@Injectable` on the class but emits no `ctorParameters` for it
-// (2.7.5, 2.8.0-beta.12, main), so any constructor parameter there becomes NG0202 at inject time.
+// Analog's JIT fastCompile emits no `ctorParameters` for `@Injectable` before 2.9.0 (analogjs/analog#2616), and from
+// 2.9.0 emits `{ type: undefined }` for a parameter with a default value (#2821): either way NG0202 at inject time.
+import type { Profile } from '../profile';
 import type { Finding } from '../report';
 import { type SourceGraph, type TextPass, inOnePass } from './graph';
 import { type Span, isInsideLiteral, literalSpans } from './literals';
-import { isKey, isRunnerConfig, runnerConfigKeys } from './vitest-5-facts';
+import { installedVersionOf, isBelow, isKey, isRunnerConfig, runnerConfigKeys } from './vitest-5-facts';
 
 const DECORATOR = /@(?:Injectable|Service)\s*\(/g;
 const CLASS_HEAD = /^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([$A-Z_a-z][\w$]*)[^{]*{/;
 const CONSTRUCTOR = /constructor\s*\(/y;
 const SHOWN = 10;
+const ANALOG_PLUGIN = '@analogjs/vite-plugin-angular';
+const CTOR_PARAMETERS_FROM = [2, 9, 0];
 
 const OPENERS = new Set(['(', '[', '{', '<']);
 const CLOSERS = new Set([')', ']', '}', '>']);
@@ -89,6 +92,10 @@ export function needsTypeToken(parameter: string): boolean {
   return true;
 }
 
+export function defaultedWithoutToken(parameter: string): boolean {
+  return !/@Inject\s*\(/.test(parameter) && !needsTypeToken(parameter);
+}
+
 /** The parameter list of the constructor declared directly in the body `[open, close]`, if any. */
 function constructorParameters(text: string, spans: readonly Span[], open: number, close: number): string | undefined {
   let depth = 0;
@@ -120,8 +127,8 @@ function constructorParameters(text: string, spans: readonly Span[], open: numbe
   return undefined;
 }
 
-/** `@Injectable` classes in `text` whose constructor takes a parameter Angular has to resolve. */
-export function constructorInjectedClasses(text: string): string[] {
+/** `@Injectable` classes in `text` whose constructor takes a parameter the plugin leaves without a token. */
+export function constructorInjectedClasses(text: string, breaks: (parameter: string) => boolean = needsTypeToken): string[] {
   if (!/@(?:Injectable|Service)\b/.test(text)) {
     return [];
   }
@@ -140,7 +147,7 @@ export function constructorInjectedClasses(text: string): string[] {
     const bodyOpen = argsEnd + head[0].length;
     const parameters = constructorParameters(text, spans, bodyOpen, closingIndex(text, spans, bodyOpen));
 
-    if (parameters !== undefined && splitParameters(parameters).some(needsTypeToken)) {
+    if (parameters !== undefined && splitParameters(parameters).some(breaks)) {
       found.push(String(head[1]));
     }
   }
@@ -157,30 +164,55 @@ export function fastCompileConfigs(graph: SourceGraph): string[] {
   return [...new Set(on.map((key) => key.file))];
 }
 
-export function checkAnalogFastCompile(graph: SourceGraph): Finding[] {
-  return inOnePass(graph, [analogFastCompilePass(graph)]);
+export function checkAnalogFastCompile(graph: SourceGraph, profile?: Profile): Finding[] {
+  return inOnePass(graph, [analogFastCompilePass(graph, profile)]);
 }
 
-export function analogFastCompilePass(graph: SourceGraph): TextPass | undefined {
+export function analogFastCompilePass(graph: SourceGraph, profile?: Profile): TextPass | undefined {
   const configs = fastCompileConfigs(graph);
 
   if (configs.length === 0) {
     return undefined;
   }
 
+  const analog = profile === undefined ? undefined : installedVersionOf(profile.cwd, ANALOG_PLUGIN);
+  const typed = analog === undefined || isBelow(analog, CTOR_PARAMETERS_FROM);
   const classes: string[] = [];
 
   return {
     visit: (file, text): void => {
       if (!isRunnerConfig(file)) {
-        classes.push(...constructorInjectedClasses(text).map((name) => `${file}: ${name}`));
+        classes.push(...constructorInjectedClasses(text, typed ? needsTypeToken : defaultedWithoutToken).map((name) => `${file}: ${name}`));
       }
     },
-    finish: (): Finding[] => fastCompileFindings(configs, classes),
+    finish: (): Finding[] => (typed ? fastCompileFindings(configs, classes) : defaultedFindings(configs, classes, String(analog))),
   };
 }
 
+const NG0202 =
+  '`TestBed.inject`, `Injector.create` and `createWithAutoSpies` throw NG0202 ("dependency at index N of the parameter list is invalid") for each of them';
+const INJECT_FIELDS =
+  'move those dependencies to `inject()` field initializers (`ng generate @angular/core:inject` migrates a project), or name each token with `@Inject(TaxService)` on the parameter';
+
 function fastCompileFindings(configs: readonly string[], classes: readonly string[]): Finding[] {
+  return findings(
+    configs,
+    classes,
+    `constructor parameters known only by their type: before 2.9.0 the plugin emits no \`ctorParameters\` for \`@Injectable\`, so ${NG0202}.`,
+    `Upgrade \`${ANALOG_PLUGIN}\` to 2.9.0 or newer, which emits \`ctorParameters\` for \`@Injectable\` (a parameter with a default value then needs \`@Inject(X)\`); or ${INJECT_FIELDS}; or turn \`fastCompile\` off. Components, directives and pipes are not affected.`,
+  );
+}
+
+function defaultedFindings(configs: readonly string[], classes: readonly string[], analog: string): Finding[] {
+  return findings(
+    configs,
+    classes,
+    `a constructor parameter with a default value: ${ANALOG_PLUGIN} ${analog} emits \`ctorParameters\` for \`@Injectable\` with no token for such a parameter, a default of \`inject(X)\` included, so ${NG0202}.`,
+    `To fix, ${INJECT_FIELDS}; or turn \`fastCompile\` off until the plugin gives a defaulted parameter its token (analogjs/analog#2821).`,
+  );
+}
+
+function findings(configs: readonly string[], classes: readonly string[], reason: string, fix: string): Finding[] {
   if (classes.length === 0) {
     return [];
   }
@@ -192,8 +224,8 @@ function fastCompileFindings(configs: readonly string[], classes: readonly strin
     check: 'analog-fast-compile-ctor-injection',
     severity: 'warning',
     file,
-    message: `Analog \`fastCompile\` is on in JIT mode, the default under Vitest, and ${counted} constructor parameters known only by their type: the plugin emits no \`ctorParameters\` for \`@Injectable\`, so \`TestBed.inject\`, \`Injector.create\` and \`createWithAutoSpies\` throw NG0202 ("dependency at index N of the parameter list is invalid") for each of them.`,
+    message: `Analog \`fastCompile\` is on in JIT mode, the default under Vitest, and ${counted} ${reason}`,
     details,
-    fix: 'Move those dependencies to `inject()` field initializers (`ng generate @angular/core:inject` migrates a project), or name each token with `@Inject(TaxService)` on the parameter, or turn `fastCompile` off until the plugin emits `ctorParameters` for `@Injectable`. Components, directives and pipes are not affected.',
+    fix,
   }));
 }
