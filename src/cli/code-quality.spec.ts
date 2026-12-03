@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { toCodeQuality } from './code-quality';
 import { measuredRun } from './code-quality.mock';
@@ -15,6 +15,11 @@ import { createTempRepo, removeTempRepos } from './temp-repo';
 
 afterEach(() => {
   removeTempRepos();
+});
+
+// `runCli` imports each command on first use; importing them here keeps that cost out of a test's timeout.
+beforeAll(async () => {
+  await Promise.all([import('./doctor-command'), import('./perf-command')]);
 });
 
 const io: CliIo = { out: () => undefined, err: () => undefined };

@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { pathExists, readTextFile, writeTextFile } from './fs-scan';
 import { guardBrokenPipe, runCli, settle } from './main';
@@ -19,6 +19,11 @@ import { createTempRepo, removeTempRepos } from './temp-repo';
 // Under isolate: false `main` may already be evaluated against the real `perf`; a fresh graph lets the spy reach it.
 vi.hoisted(() => vi.resetModules());
 afterAll(() => vi.resetModules());
+
+// The commands load on first use; importing them here keeps that cost out of the first test's timeout.
+beforeAll(async () => {
+  await Promise.all([import('./doctor-command'), import('./perf-command'), import('./codemod/run')]);
+});
 
 vi.mock('./perf', async (importOriginal) => {
   const original = await importOriginal<typeof perf>();
@@ -411,10 +416,18 @@ describe('init', () => {
   });
 
   it('defaults the working directory to the process one', async () => {
+    const root = createTempRepo(HEALTHY);
     const io = recorder();
+    // A temp repository rather than this one: profiling the real checkout is what timed out under load.
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root);
 
-    expect(await runCli(['init', '--dry-run'], io)).toBe(0);
-    expect(io.stdout.join('\n')).toContain(process.cwd());
+    try {
+      expect(await runCli(['init', '--dry-run'], io)).toBe(0);
+    } finally {
+      cwd.mockRestore();
+    }
+
+    expect(io.stdout.join('\n')).toContain(`init — ${root}`);
   });
 });
 

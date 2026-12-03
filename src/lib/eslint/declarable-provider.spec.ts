@@ -1,24 +1,22 @@
 import * as tsParser from '@typescript-eslint/parser';
-import { Linter } from 'eslint';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import type { Linter } from 'eslint';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { DECLARABLE_FIXTURES } from './declarable-provider.mock';
 import { fixRule, runRule } from './run-rule';
+import { TYPED_PROGRAM_TIMEOUT, type TypedFixtureRoot, createTypedFixtureRoot } from './typed-fixture-root';
 
-let root: string;
+let fixtureRoot: TypedFixtureRoot;
 let linter: Linter;
 
 beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), 'vas-declarable-provider-'));
-  linter = new Linter({ configType: 'flat', cwd: root });
-  writeFileSync(join(root, 'tsconfig.json'), JSON.stringify({ compilerOptions: { experimentalDecorators: true }, include: ['*.ts'] }));
-  Object.entries(DECLARABLE_FIXTURES).forEach(([name, code]) => writeFileSync(join(root, name), code));
-});
+  fixtureRoot = createTypedFixtureRoot('vas-declarable-provider-', DECLARABLE_FIXTURES, {
+    compilerOptions: { experimentalDecorators: true },
+  });
+  ({ linter } = fixtureRoot);
+}, TYPED_PROGRAM_TIMEOUT);
 
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => fixtureRoot.remove());
 
 function lint(fixture: string): ReturnType<typeof runRule> {
   return runRule('prefer-provide-auto-spy', DECLARABLE_FIXTURES[fixture] ?? '', {
@@ -26,7 +24,7 @@ function lint(fixture: string): ReturnType<typeof runRule> {
     linter,
     languageOptions: {
       parser: tsParser,
-      parserOptions: { disallowAutomaticSingleRunInference: true, project: ['./tsconfig.json'], tsconfigRootDir: root },
+      parserOptions: fixtureRoot.parserOptions,
     },
   });
 }
@@ -46,7 +44,7 @@ describe('explicit DI providers for declarables', () => {
       linter,
       languageOptions: {
         parser: tsParser,
-        parserOptions: { disallowAutomaticSingleRunInference: true, project: ['./tsconfig.json'], tsconfigRootDir: root },
+        parserOptions: fixtureRoot.parserOptions,
       },
     });
 

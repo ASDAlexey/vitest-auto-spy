@@ -9,51 +9,33 @@
  * `expect(x()).toBe(…)` in a suite.
  */
 import * as tsParser from '@typescript-eslint/parser';
-import { type LintMessage, Linter } from 'eslint';
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import type { LintMessage, Linter } from 'eslint';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { FIXTURES } from './prefer-to-have-signal-value.mock';
 import { fixRule, runRule } from './run-rule';
-
-/** Single-run inference off, for the reason `private-access.spec.ts` spells out. */
-const TYPED = { disallowAutomaticSingleRunInference: true } as const;
+import { TYPED_PROGRAM_TIMEOUT, type TypedFixtureRoot, createTypedFixtureRoot } from './typed-fixture-root';
 
 const RULE = 'prefer-to-have-signal-value';
 
-const REPO_NODE_MODULES = join(process.cwd(), 'node_modules');
-
-let root: string;
+let fixtureRoot: TypedFixtureRoot;
 
 /** A linter bound to the fixture root, where `files` patterns and the program both resolve. */
 let linter: Linter;
 
 beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), 'vas-signal-value-'));
-  linter = new Linter({ configType: 'flat', cwd: root });
-  symlinkSync(REPO_NODE_MODULES, join(root, 'node_modules'), 'dir');
-
-  writeFileSync(
-    join(root, 'tsconfig.json'),
-    JSON.stringify({
-      compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', strict: true, skipLibCheck: true },
-      include: ['*.ts'],
-    }),
-  );
-
-  Object.entries(FIXTURES).forEach(([name, code]) => writeFileSync(join(root, name), code));
-});
+  fixtureRoot = createTypedFixtureRoot('vas-signal-value-', FIXTURES, { linkNodeModules: true });
+  ({ linter } = fixtureRoot);
+}, TYPED_PROGRAM_TIMEOUT);
 
 afterAll(() => {
-  rmSync(root, { recursive: true, force: true });
+  fixtureRoot.remove();
 });
 
 /** Read per call: both are assigned in `beforeAll`, which module scope runs first. */
 const typedOptions = (): { linter: Linter; languageOptions: object } => ({
   linter,
-  languageOptions: { parser: tsParser, parserOptions: { ...TYPED, project: ['./tsconfig.json'], tsconfigRootDir: root } },
+  languageOptions: { parser: tsParser, parserOptions: fixtureRoot.parserOptions },
 });
 
 const lintTyped = (fixture: string): LintMessage[] => runRule(RULE, FIXTURES[fixture] ?? '', { filename: fixture, ...typedOptions() });

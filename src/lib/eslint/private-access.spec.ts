@@ -12,16 +12,14 @@
  * reports on correct code — so those shapes are pinned as *silent*, next to the ones that must speak.
  */
 import * as tsParser from '@typescript-eslint/parser';
-import { type LintMessage, Linter } from 'eslint';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import type { LintMessage, Linter } from 'eslint';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { hiddenMemberOf } from './private-access';
 import { FIXTURES } from './private-access.mock';
 import type { EsMemberExpression, ParserServices, RuleContext } from './rule-types';
 import { runRule } from './run-rule';
+import { TYPED_PROGRAM_TIMEOUT, type TypedFixtureRoot, createTypedFixtureRoot } from './typed-fixture-root';
 
 /** Built in `beforeAll`: a flat config matches `files` against the linter's own cwd, and the
  * fixtures live in a throwaway directory rather than under the repository. */
@@ -39,24 +37,15 @@ let linter: Linter;
 const TYPED = { disallowAutomaticSingleRunInference: true } as const;
 
 let root: string;
+let fixtureRoot: TypedFixtureRoot;
 
 beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), 'vas-private-access-'));
-  linter = new Linter({ configType: 'flat', cwd: root });
-
-  writeFileSync(
-    join(root, 'tsconfig.json'),
-    JSON.stringify({
-      compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', strict: true, skipLibCheck: true },
-      include: ['*.ts'],
-    }),
-  );
-
-  Object.entries(FIXTURES).forEach(([name, code]) => writeFileSync(join(root, name), code));
-});
+  fixtureRoot = createTypedFixtureRoot('vas-private-access-', FIXTURES);
+  ({ root, linter } = fixtureRoot);
+}, TYPED_PROGRAM_TIMEOUT);
 
 afterAll(() => {
-  rmSync(root, { recursive: true, force: true });
+  fixtureRoot.remove();
 });
 
 /** Lint one fixture with the rule on and a real program behind it. */

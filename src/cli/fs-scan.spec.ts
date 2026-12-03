@@ -330,11 +330,24 @@ describe('parseJsonc', () => {
   });
 
   it('stays linear on a large document', () => {
-    const entries = Array.from({ length: 200_000 }, (_, index) => `"k${index}": "v, ] // ${index}", // note\n`).join('');
-    const started = performance.now();
-    const parsed = parseJsonc(`{ ${entries} }`) as Record<string, string>;
+    const documentOf = (size: number): string =>
+      `{ ${Array.from({ length: size }, (_, index) => `"k${index}": "v, ] // ${index}", // note\n`).join('')} }`;
+    // The fastest of three, so a stall on a busy machine cannot inflate one side of the ratio.
+    const fastest = (text: string): number =>
+      Math.min(
+        ...[0, 1, 2].map(() => {
+          const started = performance.now();
 
-    expect(parsed['k199999']).toBe('v, ] // 199999');
-    expect(performance.now() - started).toBeLessThan(5_000);
+          parseJsonc(text);
+
+          return performance.now() - started;
+        }),
+      );
+    const small = documentOf(10_000);
+    const large = documentOf(80_000);
+
+    expect((parseJsonc(large) as Record<string, string>)['k79999']).toBe('v, ] // 79999');
+    // Linear is 8x; quadratic would be 64x.
+    expect(fastest(large) / fastest(small)).toBeLessThan(24);
   });
 });

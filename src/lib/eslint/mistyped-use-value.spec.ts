@@ -3,14 +3,12 @@
  * them all — the same arrangement as `private-access.spec.ts`, for the same reasons.
  */
 import * as tsParser from '@typescript-eslint/parser';
-import { type LintMessage, Linter } from 'eslint';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import type { LintMessage, Linter } from 'eslint';
 import type { TypeChecker } from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { runRule } from './run-rule';
+import { TYPED_PROGRAM_TIMEOUT, type TypedFixtureRoot, createTypedFixtureRoot } from './typed-fixture-root';
 
 const RULE = 'no-mistyped-use-value';
 
@@ -53,29 +51,19 @@ const FIXTURES: Record<string, string> = {
     'export const bare = { useValue: {} };\n',
 };
 
-let root: string;
+let fixtureRoot: TypedFixtureRoot;
 let linter: Linter;
 
 beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), 'vas-use-value-'));
-  linter = new Linter({ configType: 'flat', cwd: root });
-
-  writeFileSync(
-    join(root, 'tsconfig.json'),
-    JSON.stringify({
-      compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', strict: true, skipLibCheck: true },
-      include: ['*.ts'],
-    }),
-  );
-
-  Object.entries(FIXTURES).forEach(([name, code]) => writeFileSync(join(root, name), code));
-});
+  fixtureRoot = createTypedFixtureRoot('vas-use-value-', FIXTURES);
+  ({ linter } = fixtureRoot);
+}, TYPED_PROGRAM_TIMEOUT);
 
 afterAll(() => {
-  rmSync(root, { recursive: true, force: true });
+  fixtureRoot.remove();
 });
 
-const typed = (): object => ({ disallowAutomaticSingleRunInference: true, project: ['./tsconfig.json'], tsconfigRootDir: root });
+const typed = (): object => fixtureRoot.parserOptions;
 
 function lintWith(fixture: string, languageOptions: object): LintMessage[] {
   return runRule(RULE, FIXTURES[fixture] ?? '', { filename: fixture, languageOptions, linter });
