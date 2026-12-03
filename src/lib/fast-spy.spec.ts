@@ -44,6 +44,18 @@ describe('createFastSpy', () => {
     expect(Object.keys({ ...spy })).toEqual(['_isMockFunction']);
     expect(Object.keys(vi.fn())).toEqual(expect.arrayContaining(Object.keys(spy)));
     expect(descriptorOf(spy)?.get).toBe(descriptorOf(createFastSpy())?.get);
+    expect(descriptorOf(spy)).toMatchObject({ configurable: true, enumerable: true });
+  });
+
+  it("describes length as the runner's mock does", () => {
+    const lengthOf = (target: object): PropertyDescriptor | undefined => Object.getOwnPropertyDescriptor(target, 'length');
+    const binary = (left: number, right: number): number => left + right;
+    const nullary = (): number => 0;
+
+    expect(lengthOf(createFastSpy(binary))).toEqual(lengthOf(vi.fn(binary)));
+    expect(lengthOf(createFastSpy(binary))).toEqual({ value: 2, writable: true, configurable: true, enumerable: false });
+    expect(lengthOf(createFastSpy(nullary))).toEqual(lengthOf(createFastSpy()));
+    expect(lengthOf(createFastSpy(nullary))?.writable).toBe(false);
   });
 
   it('records a call exactly as the runner does', () => {
