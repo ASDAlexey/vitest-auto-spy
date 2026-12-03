@@ -680,11 +680,17 @@ export type AddAccessorsSpies<
  * The mapping keeps `readonly`, for the reason spelled out on {@link Spy}: a plain assignment is
  * silently inert on a member replaced by a spied accessor, and `mockValueProp` is not.
  */
-export type DeepMockProxy<T> = SpyDisposable & {
+export type DeepMockProxy<T> = DeepMockMembers<T> & SpyDisposable;
+
+/**
+ * The members of a deep node. A callable member keeps its own properties deep too, because the
+ * runtime node behind it is a Proxy like any other; a plain function has no keys and adds nothing.
+ */
+type DeepMockMembers<T> = {
   [K in keyof T]: [NonNullable<T[K]>] extends [never]
     ? T[K]
     : NonNullable<T[K]> extends Func
-      ? AddSpyMethodsByReturnTypes<NonNullable<T[K]>> | Extract<T[K], null | undefined>
+      ? Extract<T[K], null | undefined> | (AddSpyMethodsByReturnTypes<NonNullable<T[K]>> & DeepMockMembers<NonNullable<T[K]>>)
       : NonNullable<T[K]> extends object
         ? DeepMockProxy<NonNullable<T[K]>> | Extract<T[K], null | undefined>
         : T[K];

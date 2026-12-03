@@ -173,7 +173,7 @@ That is also the one key `Object.keys(spy)` and `{ ...spy }` show; a `vi.fn()` s
 - [Spec patterns](/recipes) — conventions for large Angular test suites; most apply to stories too.
 
 ::: details Older versions
-In vitest-auto-spy 5.71.0 and earlier, a spy has no own enumerable keys. Storybook's `expect` then
+In vitest-auto-spy 5.72.0 and earlier, a spy has no own enumerable keys. Storybook's `expect` then
 fails with:
 
 ```text
