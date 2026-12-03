@@ -13,6 +13,10 @@ const nodeSpecs = ['src/cli/**/*.spec.ts', 'src/lib/eslint/**/*.spec.ts'];
 
 const plugins = [angular({ tsconfig: 'tsconfig.spec.json' })];
 
+// The gate runs suites side by side and coverage instruments the code; the 5 s / 10 s defaults are
+// sized for one idle run. Set per project: a CLI flag does not reach a project.
+const budgets = { testTimeout: 15_000, hookTimeout: 60_000 };
+
 const coverage = {
   // Istanbul, not v8: re-measured on Vitest 5.0.2, v8 still drops merged blocks (a different
   // branch % every run) and runs out of heap serially. Numbers in DECISIONS.md, 2026-09-29.
@@ -64,6 +68,7 @@ export const singleProject = defineConfig({
     env,
     include: ['src/**/*.spec.ts'],
     exclude,
+    ...budgets,
   },
 });
 
@@ -78,7 +83,7 @@ export default defineConfig({
       {
         // The same transform as the dom project, so istanbul maps a shared module identically in both.
         plugins,
-        test: { name: 'node', globals: true, environment: 'node', pool: 'vmThreads', env, include: nodeSpecs },
+        test: { name: 'node', globals: true, environment: 'node', pool: 'vmThreads', env, include: nodeSpecs, ...budgets },
       },
     ],
   },
