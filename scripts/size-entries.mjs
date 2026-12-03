@@ -24,7 +24,7 @@
 // `--check` also fails when an entry is more than 3 % above the last release (`released`) and the
 // pending CHANGELOG section has no note on that entry's size — see scripts/changelog-notes.mjs.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { argv, exit, stderr, stdout } from 'node:process';
 import { fileURLToPath } from 'node:url';
 
@@ -49,6 +49,9 @@ const TOLERANCE_BYTES = 200;
 // entries grew 0–3 % when only fixes shipped (5.33.0 +1.2 %, 5.35.0 +1.0 %); every step above that
 // was a feature or a build change worth naming: 5.19.0 +15 %, 5.25.0 `/setup` +11 %, 5.32.0 +12 %.
 const NOTE_RATIO = 0.03;
+
+// Drift inside the tolerance that is still worth a refresh: the docs table quotes dist/, not the file.
+const STALE_RATIO = 0.01;
 
 const NOTE =
   'Baseline for scripts/size-entries.mjs: min+gzip bytes per entry point, peers external. ' +
@@ -118,8 +121,30 @@ function readEntries() {
   return entries;
 }
 
-async function measure(entry) {
-  return minGzip(entry.path);
+/** Min+gzip bytes of every built entry, as `{ name, bytes }` in `exports` order. */
+export async function measureDist() {
+  if (!existsSync(DIST)) {
+    fail('dist/ is missing — run `npm run build` first.');
+  }
+
+  const entries = readEntries();
+  const missing = entries.filter((entry) => !existsSync(entry.path));
+
+  if (missing.length > 0) {
+    fail(`${missing.map((entry) => entry.file).join(', ')} missing from dist/ — run \`npm run build\` first.`);
+  }
+
+  const measurements = [];
+
+  for (const entry of entries) {
+    try {
+      measurements.push({ name: entry.name, bytes: await minGzip(entry.path) });
+    } catch (error) {
+      fail(`could not bundle ${entry.file}: ${error.message.split('\n')[0]}`);
+    }
+  }
+
+  return measurements;
 }
 
 function formatBytes(bytes) {
@@ -240,6 +265,21 @@ function violations(measurements, baseline) {
   return problems;
 }
 
+/** Entries within tolerance whose recorded size has still drifted past `STALE_RATIO`, as `name (±x.x%)`. */
+function staleEntries(measurements, baseline) {
+  return measurements.flatMap(({ name, bytes }) => {
+    const recorded = baseline[name];
+
+    if (recorded === undefined || Math.abs(bytes - recorded) <= recorded * STALE_RATIO) {
+      return [];
+    }
+
+    const percent = (((bytes - recorded) / recorded) * 100).toFixed(1);
+
+    return [`${name} (${bytes > recorded ? '+' : ''}${percent}%)`];
+  });
+}
+
 async function main() {
   if (argv.includes('--help') || argv.includes('-h')) {
     usage();
@@ -256,26 +296,7 @@ async function main() {
     return;
   }
 
-  if (!existsSync(DIST)) {
-    fail('dist/ is missing — run `npm run build` first.');
-  }
-
-  const entries = readEntries();
-  const missing = entries.filter((entry) => !existsSync(entry.path));
-
-  if (missing.length > 0) {
-    fail(`${missing.map((entry) => entry.file).join(', ')} missing from dist/ — run \`npm run build\` first.`);
-  }
-
-  const measurements = [];
-
-  for (const entry of entries) {
-    try {
-      measurements.push({ name: entry.name, bytes: await measure(entry) });
-    } catch (error) {
-      fail(`could not bundle ${entry.file}: ${error.message.split('\n')[0]}`);
-    }
-  }
+  const measurements = await measureDist();
 
   // Read before writing, so `--update` still shows what it is about to record over.
   const baseline = readBaseline();
@@ -288,6 +309,7 @@ async function main() {
   const drift = baseline && !update ? violations(measurements, baseline) : [];
   const unexplained = baseline && !update ? unexplainedGrowth(measurements) : [];
   const problems = [...drift, ...unexplained];
+  const stale = baseline && !update && drift.length === 0 ? staleEntries(measurements, baseline) : [];
   const style = styleFor(stdout, argv);
   const rows = measurements.map(({ name, bytes }) => [name, formatBytes(bytes), formatDelta(bytes, baseline?.[name])]);
   const total = measurements.reduce((sum, row) => sum + row.bytes, 0);
@@ -301,6 +323,13 @@ async function main() {
   if (!baseline && !update) {
     stderr.write('size-entries: no size-entries.json yet — run `npm run size:entries:update` to record one.\n');
     exit(check ? 1 : 0);
+  }
+
+  if (stale.length > 0) {
+    stderr.write(
+      `size-entries: warning — size-entries.json is more than ${STALE_RATIO * 100} % off dist/ for ${stale.join(', ')}; ` +
+        'run `npm run size:entries:update` to record what dist/ weighs now.\n',
+    );
   }
 
   if (problems.length === 0) {
@@ -327,4 +356,6 @@ async function main() {
   }
 }
 
-await main();
+if (argv[1] && resolve(argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
+}
