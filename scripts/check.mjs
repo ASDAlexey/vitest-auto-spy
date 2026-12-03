@@ -72,7 +72,6 @@ const WAVES = [
       [stage('plugin:sync:check')],
       [stage('skill:check')],
       [stage('skill:triggers')],
-      [stage('perf-size-table:check')],
       [stage('readme:npm-cut:check')],
       [stage('alias:sync:check')],
       [stage('test:types')],
@@ -96,6 +95,7 @@ const WAVES = [
     lanes: [
       [stage('smoke:dist')],
       [stage('size:entries:check')],
+      [stage('perf-size-table:check')],
       [stage('size:badge:check')],
       [stage('test:bun:preload')],
       [stage('cold-import:check')],
