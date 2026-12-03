@@ -1,21 +1,25 @@
 #!/usr/bin/env node
-// Holds the "Bundle size" table of docs-site/core/performance.md (and its Russian twin) to
-// size-entries.json, the baseline `size:entries:check` already guards.
+// Holds the "Bundle size" table of docs-site/core/performance.md (and its Russian twin) to what the
+// built dist/ weighs now, measured by `measureDist` from scripts/size-entries.mjs — the same
+// min+gzip definition `size:entries:check` uses. Run it after `npm run build`.
 //
-// Why this exists: the table is prose the gate never read, so it drifted a release at a time while
-// size-entries.json stayed honest — `/angular/matchers` read 1.8 kB against a baseline of 2.9 kB.
+// Why this exists: the table is prose the gate never read, so it drifted a release at a time —
+// `/angular/matchers` read 1.8 kB against 2.9 kB. It reads dist/ rather than size-entries.json
+// because that baseline may lag dist/ by up to the check's tolerance.
 //
 // Every row names its entries in backticks (`.`, `vitest-auto-spy/angular`, `/vue`); its figure is
-// the baseline in kB (1000 bytes, as the badge counts) to one decimal, a range when the named
+// the measurement in kB (1000 bytes, as the badge counts) to one decimal, a range when the named
 // entries round apart. The sentence that quotes the badge is held to the root entry the same way.
 //
 // Usage:
-//   node scripts/check-perf-size-table.mjs          # exit 1 when a figure differs from the baseline
-//   node scripts/check-perf-size-table.mjs --write  # rewrite the figures from size-entries.json
+//   node scripts/check-perf-size-table.mjs          # exit 1 when a figure differs from dist/
+//   node scripts/check-perf-size-table.mjs --write  # rewrite the figures from dist/
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { argv, exit, stderr, stdout } from 'node:process';
 import { fileURLToPath } from 'node:url';
+
+import { measureDist } from './size-entries.mjs';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const PACKAGE = 'vitest-auto-spy';
@@ -45,7 +49,7 @@ if (unknown.length > 0) {
   exit(2);
 }
 
-const entries = JSON.parse(readFileSync(join(repoRoot, 'size-entries.json'), 'utf8')).entries;
+const entries = Object.fromEntries((await measureDist()).map(({ name, bytes }) => [name, bytes]));
 
 function entryName(token) {
   if (token === '.' || token === PACKAGE) {
@@ -117,7 +121,7 @@ function processPage(page) {
     const lineNumber = tableStart + 3 + index;
 
     if (names.length === 0 || names.some((name) => name === undefined || entries[name] === undefined)) {
-      structural.push(`${path}:${lineNumber}: every entry a row names must be in size-entries.json — ${label}`);
+      structural.push(`${path}:${lineNumber}: every entry a row names must be exported by package.json — ${label}`);
 
       return [label, value];
     }
@@ -127,7 +131,7 @@ function processPage(page) {
     const rendered = bold ? `**${expected}**` : expected;
 
     if (rendered !== value) {
-      problems.push(`${path}:${lineNumber}: ${label} says ${value}, size-entries.json says ${rendered}`);
+      problems.push(`${path}:${lineNumber}: ${label} says ${value}, dist/ weighs ${rendered}`);
     }
 
     return [label, rendered];
@@ -140,7 +144,7 @@ function processPage(page) {
       const expected = figure(['.'], page);
 
       if (match[2] !== expected) {
-        problems.push(`${path}:${index + 1}: the badge sentence says ${match[2]}, size-entries.json says ${expected}`);
+        problems.push(`${path}:${index + 1}: the badge sentence says ${match[2]}, dist/ weighs ${expected}`);
         lines[index] = line.replace(page.badge, `$1${expected}`);
       }
     }
@@ -173,6 +177,6 @@ for (const page of PAGES) {
 }
 
 if (failed) {
-  stderr.write('check-perf-size-table: run `node scripts/check-perf-size-table.mjs --write` to take the figures from size-entries.json\n');
+  stderr.write('check-perf-size-table: run `node scripts/check-perf-size-table.mjs --write` to take the figures from dist/\n');
   exit(1);
 }
