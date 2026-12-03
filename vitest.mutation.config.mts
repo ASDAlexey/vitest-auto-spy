@@ -8,6 +8,6 @@ export default mergeConfig(base, {
     coverage: { enabled: false },
     // Stryker runs `test.concurrent` one test at a time to attribute coverage; these specs gate two
     // tests on each other and deadlock when they cannot overlap.
-    exclude: [...configDefaults.exclude, 'src/lib/setup-teardown.spec.ts', 'src/lib/unconfigured-reads-concurrent.spec.ts'],
+    exclude: [...configDefaults.exclude, 'src/lib/setup-teardown.spec.ts', 'src/lib/unconfigured-reads-concurrent.spec.ts', 'src/lib/stray-console-concurrent.spec.ts'],
   },
 });
