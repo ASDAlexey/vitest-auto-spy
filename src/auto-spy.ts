@@ -193,6 +193,7 @@ export {
   type AsInstances,
   type ConstructorSpy,
   type SpyClassOptions,
+  type StaticSpies,
 } from './lib/spy-typing';
 
 // The double a `returnsClass` method answers, read without recording a call
