@@ -264,6 +264,8 @@ function surfacesFixture(mainLabel) {
     `const FixtureSpyClass: ConstructorSpy<Fixture> = createSpyClass(Fixture, { onlyMethodsToSpyOn: ['m0', 'm1', 'm3'] }, classOptions);`,
     `void FixtureSpyClass.calls.length;`,
     `void FixtureSpyClass.instances.length;`,
+    `const FixtureStaticSpyClass = createSpyClass(Fixture, undefined, { statics: true });`,
+    `void FixtureStaticSpyClass.calls.length;`,
     ``,
     `const namespaceOptions: ModuleNamespaceOptions = { lenient: true };`,
     `const namespace: ModuleNamespace<{ load: (id: number) => void }> = moduleNamespace({ load: () => undefined }, namespaceOptions);`,
