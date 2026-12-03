@@ -8,7 +8,8 @@
  * placeholder-then-mutate semantics: every call first pushes an
  * `{ type: 'incomplete', value: undefined }` entry (index-aligned with the
  * call), then that entry is mutated to `fulfilled` / `rejected` — synchronously
- * for a non-thenable return, or when the returned promise settles. The typed
+ * for a non-thenable return, or when the returned promise settles. A mock adopted with calls already
+ * recorded starts with one entry per earlier `mock.results` entry, so the indices stay aligned. The typed
  * `spy.method.mock.settledResults` surface (from Vitest's `Mock` type) therefore
  * behaves identically across all three runtimes.
  */
@@ -18,6 +19,44 @@ import { isFastSpy, isThenable } from './spy-probe';
 interface SettledResultEntry {
   type: 'fulfilled' | 'incomplete' | 'rejected';
   value: unknown;
+}
+
+function settle(entry: SettledResultEntry, returned: unknown): void {
+  if (isThenable(returned)) {
+    returned.then(
+      (value: unknown): void => {
+        entry.type = 'fulfilled';
+        entry.value = value;
+      },
+      (reason: unknown): void => {
+        entry.type = 'rejected';
+        entry.value = reason;
+      },
+    );
+  } else {
+    entry.type = 'fulfilled';
+    entry.value = returned;
+  }
+}
+
+function seedEntry(result: unknown): SettledResultEntry {
+  const entry: SettledResultEntry = { type: 'incomplete', value: undefined };
+
+  if (typeof result !== 'object' || result === null) {
+    return entry;
+  }
+
+  const type: unknown = Reflect.get(result, 'type');
+  const value: unknown = Reflect.get(result, 'value');
+
+  if (type === 'throw') {
+    entry.type = 'rejected';
+    entry.value = value;
+  } else if (type === 'return') {
+    settle(entry, value);
+  }
+
+  return entry;
 }
 
 /** Records each call's eventual promise outcome onto a host mock's `settledResults`. */
@@ -44,7 +83,8 @@ const NATIVE_RECORDER: SettledResultsRecorder = {
  * Install a `settledResults` array on `mockFn.mock` and return a recorder that
  * fills it. Returns a no-op recorder when the mock has no `.mock` state or
  * already tracks `settledResults` natively (Vitest), so the native array is
- * never shadowed.
+ * never shadowed. Calls the mock recorded before this point, as an adopted mock has, get their
+ * entries from `mock.results`.
  */
 export function installSettledResultsPolyfill(mockFn: object): SettledResultsRecorder {
   // A fast spy tracks settled results itself, and its `mock` state is built on first use — reading
@@ -59,7 +99,8 @@ export function installSettledResultsPolyfill(mockFn: object): SettledResultsRec
     return NATIVE_RECORDER;
   }
 
-  const settledResults: SettledResultEntry[] = [];
+  const earlier: unknown = Reflect.get(state, 'results');
+  const settledResults: SettledResultEntry[] = Array.isArray(earlier) ? earlier.map(seedEntry) : [];
 
   Object.defineProperty(state, 'settledResults', { value: settledResults, enumerable: true, configurable: true, writable: true });
 
@@ -67,22 +108,7 @@ export function installSettledResultsPolyfill(mockFn: object): SettledResultsRec
     record(returned: unknown): unknown {
       const entry: SettledResultEntry = { type: 'incomplete', value: undefined };
       settledResults.push(entry);
-
-      if (isThenable(returned)) {
-        returned.then(
-          (value: unknown): void => {
-            entry.type = 'fulfilled';
-            entry.value = value;
-          },
-          (reason: unknown): void => {
-            entry.type = 'rejected';
-            entry.value = reason;
-          },
-        );
-      } else {
-        entry.type = 'fulfilled';
-        entry.value = returned;
-      }
+      settle(entry, returned);
 
       return returned;
     },

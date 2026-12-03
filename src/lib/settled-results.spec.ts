@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { type Spy, clearAutoSpy, createSpyFromClass, resetAutoSpy } from '../index';
-import { createFunctionSpy } from './function-spy';
+import { adoptFunctionSpy, createFunctionSpy } from './function-spy';
 import { type MockAdapter, getMockAdapter, hasMockAdapter, registerMockAdapter, resetMockAdapter } from './mock-adapter';
 import { installSettledResultsPolyfill } from './settled-results';
 import { INCOMPLETE_RESULT } from './settled-results.mock';
@@ -85,6 +85,46 @@ describe('installSettledResultsPolyfill', () => {
   it('hands back nothing to record when the mock exposes no state at all', () => {
     expect(installSettledResultsPolyfill({}).record).toBeUndefined();
   });
+
+  it('seeds one entry per earlier result when asked, keeping them aligned with the calls', async () => {
+    const reason = new Error('thrown');
+    const pending = Promise.resolve('later');
+    const stub = {
+      mock: {
+        calls: [[0], [1], [2], [3], [4]],
+        results: [
+          { type: 'return', value: 'sync' },
+          { type: 'throw', value: reason },
+          { type: 'return', value: pending },
+          { type: 'incomplete', value: undefined },
+          null,
+        ],
+      },
+    };
+    const recorder = installSettledResultsPolyfill(stub);
+
+    recorder.record?.('next');
+    expect(stub.mock).toHaveProperty('settledResults', [
+      { type: 'fulfilled', value: 'sync' },
+      { type: 'rejected', value: reason },
+      INCOMPLETE_RESULT,
+      INCOMPLETE_RESULT,
+      INCOMPLETE_RESULT,
+      { type: 'fulfilled', value: 'next' },
+    ]);
+
+    await pending;
+    await Promise.resolve();
+    expect(stub.mock).toHaveProperty(['settledResults', 2], { type: 'fulfilled', value: 'later' });
+  });
+
+  it('starts empty when the mock has no results array', () => {
+    const withoutResults = { mock: { calls: [[1]] } };
+
+    installSettledResultsPolyfill(withoutResults);
+
+    expect(withoutResults.mock).toHaveProperty('settledResults', []);
+  });
 });
 
 /**
@@ -122,6 +162,15 @@ describe('the recorder inside a function spy on a runtime without settledResults
     if (previousAdapter) {
       registerMockAdapter(previousAdapter);
     }
+  });
+
+  it('seeds an adopted host from the calls it recorded before adoption', () => {
+    const host = Object.assign((): undefined => undefined, {
+      mock: { calls: [[1]], results: [{ type: 'return', value: 'before' }] },
+    });
+    const spy = adoptFunctionSpy<(value: number) => string>(host, 'load');
+
+    expect(spy.mock.settledResults).toEqual([{ type: 'fulfilled', value: 'before' }]);
   });
 
   it('records what the spy returned', async () => {
