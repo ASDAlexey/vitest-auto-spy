@@ -401,19 +401,40 @@ a class in its own right; see [Constructor doubles](/utilities/constructor-doubl
 ### The class's statics — `{ statics: true }`
 
 Code often reads static members off the class it constructs: a `Worker.isSupported()` check, a
-`Client.create()` factory, a `VERSION` constant. Without them the replacement fails inside production
-code with `SpyClass.isSupported is not a function`. The third argument copies them over:
+`Client.create()` factory, a `VERSION` constant. A plain `createSpyClass(Class)` has none of them, so
+production code fails with `SpyClass.isSupported is not a function`. Pass `{ statics: true }` to copy
+them onto the spy class:
 
 ```ts
-const SdkSpy = createSpyClass(Sdk, undefined, { statics: true }) as unknown as typeof Sdk;
+import { expect, it } from 'vitest';
+import { createSpyClass, mockValueProp } from 'vitest-auto-spy';
 
-expect(SdkSpy.VERSION).toBe('2.1.0'); // data, copied as it is
-expect(vi.isMockFunction(SdkSpy.create)).toBe(true); // a base class's static, spied like its own
+import { ConnectionService } from './connection.service';
+
+// Sdk is the global class the vendor's <script> tag defines.
+it('creates the client through the static factory', () => {
+  const service = new ConnectionService();
+  const SdkSpy = createSpyClass(Sdk, undefined, { statics: true });
+  mockValueProp(globalThis, 'Sdk', SdkSpy);
+  SdkSpy.isSupported.mockReturnValue(true);
+
+  service.connect('eu'); // calls Sdk.isSupported(), then Sdk.create('eu')
+
+  expect(SdkSpy.create).toHaveBeenCalledWith('eu');
+  expect(SdkSpy.VERSION).toBe('2.1.0'); // data, copied as it is
+});
 ```
+
+`{ statics: true }` is the third argument. The second one is the instance configuration described
+above. Pass `undefined` when you need none; you cannot skip it, because the options come after it.
+
+`mockValueProp` puts the spy class where the code under test looks for `Sdk`, as in the first example.
+For other ways to replace a class, see [Constructor doubles](/utilities/constructor-doubles).
 
 | Static member                       | Becomes                                                           |
 | ----------------------------------- | ----------------------------------------------------------------- |
 | function (own or from a base class) | a spy                                                             |
+| nested class (`static Session`)     | a spy that also answers `new`                                     |
 | data (`VERSION`)                    | copied as it is                                                   |
 | accessor                            | skipped: running a getter while building the spy is a side effect |
 | named `calls` or `instances`        | skipped: the spy's own `calls` and `instances` are kept           |
@@ -421,14 +442,18 @@ expect(vi.isMockFunction(SdkSpy.create)).toBe(true); // a base class's static, s
 `statics` is off by default, because it adds members to the spy. The options type is exported as
 `SpyClassOptions`.
 
-**Statics have no types yet.** `ConstructorSpy<T>` describes the instances, so reading a static needs a
-cast, and configuring one needs a second cast:
+The statics are typed, so you need no cast. A static method gets the same helpers as a spied instance
+method: `mockReturnValue`, `resolveWith`, and `calledWith(...args)`, which sets the answer for those
+arguments only. Data keeps its declared type. Private statics and `calls` / `instances` are left out
+of the type, as they are at runtime.
 
-```ts
-(SdkSpy.isSupported as unknown as { mockReturnValue(value: boolean): void }).mockReturnValue(false);
+Write `{ statics: true }` inline. With a `SpyClassOptions` variable or a `boolean` flag, TypeScript
+cannot know the statics are there. The result is then typed as `ConstructorSpy<T>`: only `new`,
+`calls` and `instances`, with no statics.
 
-expect(SdkSpy.isSupported()).toBe(false);
-```
+**Common mistake:** reading a static **getter** off the spy. The type lists it, because TypeScript
+cannot tell a getter from a data member. The spy does not have it, so the read gives `undefined`.
+Set the value yourself: `mockReadonlyProp(SdkSpy, 'isReady', true)`.
 
 ## In depth
 

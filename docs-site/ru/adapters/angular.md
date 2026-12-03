@@ -1543,27 +1543,62 @@ fixture.detectChanges();
 const truncate = findDirective(fixture, TruncateDirective);
 ```
 
-`findDirective(fixture, TruncateDirective)` возвращает сам экземпляр `TruncateDirective`.
-Поиск охватывает корневой узел фикстуры и всех его потомков, включая якоря шаблонов структурных директив.
-Если совпадений нет или их несколько, `findDirective` выбрасывает исключение.
-Для Bun импортируйте его из `vitest-auto-spy/bun-angular`.
-
 | Опция      | Что это                                                        |
 | ---------- | -------------------------------------------------------------- |
 | `template` | шаблон хоста                                                   |
 | `scope`    | собственные `imports` хоста: директива или её `NgModule`       |
 | `props`    | свойства хоста; из них берётся тип `fixture.componentInstance` |
 
-Хост всегда standalone и держит модуль в собственных `imports`. Под unit-test билдером это важно:
-`NgModule` в `TestBed.configureTestingModule({ imports })` там ничего не привносит, а в
-`@Component({ imports })` работает. Хост со `standalone: false`, написанный в спеке, ещё хуже: он
-компилируется вообще без области видимости, даже без `NgClass` и `AsyncPipe`.
+Последняя строка достаёт экземпляр директивы; подробнее — в разделе [`findDirective`](#get-the-directive-instance-finddirective) ниже.
 
-В Angular 22.2 и новее директиве, которой не нужны статичный атрибут хоста, `TemplateRef` и соседняя
-разметка, хост не нужен вовсе: `TestBed.createDirective(Dir, { tagName, bindings })` сам создаёт
-элемент. `stable`, `hostElement` и `toHaveDirectiveApplied` принимают его `DirectiveFixture`.
-`setInputs` не принимает, потому что `componentRef` нет: привяжите сигнал через `inputBinding` и
-меняйте сигнал.
+Хост всегда standalone и перечисляет `scope` в собственном `@Component({ imports })`. Это важно
+под билдером `@angular/build:unit-test`. Там `NgModule` в `TestBed.configureTestingModule({ imports })`
+не добавляет в шаблон ни одной директивы. Тот же `NgModule` в `@Component({ imports })` работает.
+Хост со `standalone: false`, написанный вручную, ещё хуже импорта в `TestBed`. Он компилируется
+вообще без области видимости, даже без `NgClass` и `AsyncPipe`.
+
+В Angular 22.2 и новее некоторым директивам компонент-хост вообще не нужен. Так бывает, когда
+директиве не нужны статичный атрибут хоста, `TemplateRef` и соседняя разметка. Тогда
+`TestBed.createDirective(Dir, { tagName, bindings })` сам создаёт элемент. Его `DirectiveFixture`
+принимают такие хелперы:
+
+- [`stable`](#zoneless-waiting) ждёт обнаружения изменений и эффектов.
+- [`hostElement`](#typed-elements-under-a-strict-lint) возвращает типизированный элемент хоста.
+- [`toHaveDirectiveApplied`](#tohavedirectiveapplied) проверяет, что директива работает.
+
+[`setInputs`](#changing-an-input-mid-test) его не принимает: у `DirectiveFixture` нет
+`componentRef`. Вместо этого привяжите сигнал через `inputBinding` и меняйте этот сигнал.
+
+### Экземпляр директивы: `findDirective` {#get-the-directive-instance-finddirective}
+
+`findDirective(fixture, Directive)` возвращает экземпляр директивы из любой `ComponentFixture`.
+`createDirectiveHost` для этого не нужен: подойдёт обычная фикстура компонента.
+
+```ts
+import { TestBed } from '@angular/core/testing';
+import { findDirective } from 'vitest-auto-spy/angular';
+
+const fixture = TestBed.createComponent(SaveButtonComponent); // <button appTooltip="Save changes">
+fixture.detectChanges();
+
+const tooltip = findDirective(fixture, TooltipDirective);
+expect(tooltip.appTooltip()).toBe('Save changes'); // input() вызывайте; @Input() читайте как tooltip.appTooltip
+```
+
+Поиск идёт по корневому элементу фикстуры и всему, что под ним. Структурную директиву вроде
+`*appIf` он тоже находит. Angular вешает такую директиву на узел-комментарий, а не на элемент.
+
+Если совпадений нет или их больше одного, `findDirective` бросает ошибку. Когда директива стоит на
+нескольких элементах, выберите нужный элемент запросом самого Angular и возьмите директиву из его
+инжектора:
+
+```ts
+import { By } from '@angular/platform-browser';
+
+const tooltip = fixture.debugElement.query(By.css('button.save')).injector.get(TooltipDirective);
+```
+
+Для Bun импортируйте `findDirective` из `vitest-auto-spy/bun-angular`.
 
 ### `toHaveDirectiveApplied` {#tohavedirectiveapplied}
 
@@ -1577,9 +1612,13 @@ registerDirectiveMatchers(); // один раз, в setup-файле
 expect(fixture).toHaveDirectiveApplied(TruncateDirective, 'div');
 ```
 
-Angular плохо сообщает о директиве вне области видимости: `NG0303` указывает на правильный
-`@NgModule`, `NG0304` называет директиву компонентом, а атрибутная директива без привязки не
-сообщает ничего. Провал матчера называет причину и исправление.
+Когда директива вне области видимости, собственные ошибки Angular сбивают с толку:
+
+- `NG0303` отправляет вас к `@NgModule`, где объявлена директива. С этим модулем всё и так в порядке.
+- `NG0304` называет недостающую директиву компонентом.
+- Директива, указанная простым атрибутом без привязки, не сообщает ничего.
+
+Провал матчера называет настоящую причину и исправление.
 
 - Принимает `ComponentFixture`, `DirectiveFixture` или `DebugElement`. На всём остальном бросает
   ошибку.
@@ -1589,15 +1628,19 @@ Angular плохо сообщает о директиве вне области 
   селектора: элемент, который она рендерит, её не несёт.
 - Подсказка зависит от фикстуры. Для тестируемого компонента — добавить директиву в его
   `hostDirectives` или `imports`. Для хоста от `createDirectiveHost` или `TestBed.createDirective` —
-  `createDirectiveHost({ template, scope })`. Если директива уже в области видимости, матчер печатает
-  её селектор: не совпадает именно он.
+  `createDirectiveHost({ template, scope })`. Если директива уже в области видимости, дело в её
+  селекторе: он не совпадает ни с чем в шаблоне. Провал печатает этот селектор, чтобы его можно было
+  сверить с шаблоном.
 - `schemas: [NO_ERRORS_SCHEMA]` рядом со standalone-компонентом ничего не делает; провал об этом
   скажет.
 
-Им удобно охранять атрибут, который даёт запись `hostDirectives`. Проверка только атрибута остаётся
-зелёной, если запись убрали, а атрибут пишется где-то ещё:
+С его помощью удобно проверить, что атрибут ставит именно запись `hostDirectives`. Проверка только
+атрибута остаётся зелёной, если запись убрали, а атрибут пишется где-то ещё:
 
 ```ts
+import { TestBed } from '@angular/core/testing';
+import { hostElement } from 'vitest-auto-spy/angular';
+
 const fixture = TestBed.createComponent(CardComponent); // hostDirectives: [TestIdDirective]
 
 expect(fixture).toHaveDirectiveApplied(TestIdDirective); // без селектора: считается корневой элемент

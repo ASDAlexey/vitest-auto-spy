@@ -56,8 +56,8 @@ deprecation line. Four more cover the Angular unit-test builder and Analog:
 Vitest 5 without `fsModuleCache` in the target's runner config (up to −46 %, −19 % on another suite;
 v8 was about 2x faster than istanbul with the cache there, and the cache pays off on CI only when
 `node_modules/.vitest-cache` is kept), and
-`analog-module-cache-inline-styles` warns that `fsModuleCache` under the Analog plugin breaks the
-warm run of any spec reaching a component with inline `styles`. `angular-build-happy-dom` notes a
+`analog-module-cache-inline-styles` warns that `fsModuleCache` under the Analog plugin below 2.9.0
+breaks the warm run of any spec reaching a component with inline `styles`. `angular-build-happy-dom` notes a
 builder target on jsdom only because `happy-dom` is not installed.
 Two warn when `vitest run` and the builder set up a different test world for the same specs:
 `runner-dom-differs-from-builder` — a `vitest.config.*` / `vite.config.*` on `environment: 'jsdom'`
@@ -66,7 +66,8 @@ beside a builder target that runs happy-dom (fix: `environment: 'happy-dom'`; a 
 without `errorOnUnknownElements` / `errorOnUnknownProperties`, which the builder's TestBed turns on
 (fix: `setupTestBed({ errorOnUnknownElements: true, errorOnUnknownProperties: true })`).
 `analog-fast-compile-ctor-injection` warns that Analog `fastCompile` in JIT mode leaves
-`@Injectable` constructor parameters without a token (NG0202). `mock-reset-config-unread` notes a
+`@Injectable` constructor parameters without a token (NG0202): type-only parameters below 2.9.0,
+parameters with a default value (`= inject(X)` included) from 2.9.0. `mock-reset-config-unread` notes a
 `no-redundant-mock-reset` whose `configFile` names a config built by a factory or `mergeConfig`,
 with no flag beside it: the rule cannot see the flags that call sets.
 Nine more are Vitest 5 migration traps: `vitest-5-bundled-package` (an import or `declare module` of

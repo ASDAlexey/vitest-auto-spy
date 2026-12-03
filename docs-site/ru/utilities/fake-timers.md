@@ -189,9 +189,23 @@ setupFakeTimers(undefined, { betweenTests: true });
 В обоих случаях часы потом возвращаются. Если спека сдвинула фейковые часы внутри блока, этот сдвиг
 сохраняется: блок, который прокрутил часы на минуту, оставит их на минуту позже, чем до блока.
 
-::: warning `countStrayTimers()` слепа под фейковыми таймерами
-`vi.useFakeTimers()` ставит свой `setTimeout` поверх отслеживания [лишних таймеров](./setup), и
-ничего из запланированного фейковыми часами не считается. `expect(countStrayTimers()).toBe(0)`
-ничего не доказывает в файле на замороженных часах. Опция `strayTimers` не работает вместе с
-`globalFakeTimers` и с `setupFakeTimers`. Очередь самих фейковых часов показывает `vi.getTimerCount()`.
+::: warning `countStrayTimers()` считает только настоящие таймеры
+`vi.useFakeTimers()` ставит свой `setTimeout` поверх отслеживания
+[лишних таймеров](./setup#_4-cancelling-timers-that-outlive-their-file), поэтому запланированное
+фейковыми часами не считается. Эта очередь не может пережить файл: `vi.useRealTimers()` её
+выбрасывает, а `setupFakeTimers` вызывает его после каждого теста. Настоящий таймер, запущенный до
+фейков, по-прежнему считается и по-прежнему отменяется в конце файла.
+
+Чтобы проверить, что тест опустошил и фейковые часы, читайте `vi.getTimerCount()` в `describe` с
+`setupFakeTimers()`:
+
+```ts
+afterEach(() => {
+  expect(vi.getTimerCount()).toBe(0); // очередь фейковых часов
+  expect(countStrayTimers()).toBe(0); // настоящие планировщики
+});
+```
+
+У лишнего кадра из спеки zoneless Angular свои исправления:
+[Кадры под zoneless Angular](./frame-and-rect#a-stray-frame-reported-from-an-angular-spec).
 :::

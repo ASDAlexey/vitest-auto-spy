@@ -558,7 +558,7 @@ Angular `TestBed` под `bun test`. Реэкспортирует `/bun` (всё
 `{ errorValue, delay? }` или `{ complete?, delay? }`.
 
 **Опции `createSpyClass`**: `{ statics?: boolean }` копирует статические члены класса на подмену.
-См. [статика](/ru/core/spy-typing#the-class-s-statics-—-statics-true).
+С литералом `{ statics: true }` они есть и в типе результата. См. [статика](/ru/core/spy-typing#the-class-s-statics-—-statics-true).
 
 **Опции `createComponentStub`**: передайте `signalTransforms`, чтобы заглушка применяла к `input()` то же преобразование, что и настоящий компонент или директива. В примере у `ChartComponent` есть поле `isCompact = input(false, { alias: 'compact', transform: booleanAttribute })`.
 
@@ -609,9 +609,9 @@ vitest-auto-spy (их же реэкспортируют /bun, /node, /rstest, /r
   ModuleNamespaceOptions, Mutable, NextValueConfig, NotAPublicKey, ObservableLike,
   ObservablePropSpyMethods, OnlyMethodKeysOf, OnlyObservablePropsOf, OnlyPropsOf,
   OutsideHookReaction, Overload, OverloadChoice, Overloads, PropStubValue, RestoreProp, Spy,
-  SpyClassOptions, SpyDisposable, SpyOptions, StrictSpyConfiguration, SubjectLike, SubjectOf,
-  SubscribableLike, UnstubbedCall, UnstubbedCallHandler, UnstubbedRead, UnstubbedReadHandler,
-  ValueConfig, ValueConfigPerCall, WithMockReturnValue
+  SpyClassOptions, SpyDisposable, SpyOptions, StaticSpies, StrictSpyConfiguration, SubjectLike,
+  SubjectOf, SubscribableLike, UnstubbedCall, UnstubbedCallHandler, UnstubbedRead,
+  UnstubbedReadHandler, ValueConfig, ValueConfigPerCall, WithMockReturnValue
 
 /rxjs (в том числе реэкспорт из ядра)
   AddObservableSpyMethods, CompleteValueConfig, ErrorValueConfig, NextValueConfig,

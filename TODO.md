@@ -4,15 +4,6 @@ Only work that is still to be taken. Shipped work lives in `CHANGELOG.md` and in
 questions that were asked, measured and closed with a "no" live in [`DECISIONS.md`](./DECISIONS.md),
 which is where this file's `[~]` entries went on 2026-09-10 — a decision is not a task.
 
-## Factories
-
-- [ ] **The static side of `createSpyClass(Class, config, { statics: true })` is untyped.** The
-      runtime carries the statics; `ConstructorSpy<T>` knows nothing about them, so a spec that
-      reads one needs `as unknown as typeof Klass`. Typing it means taking the class itself as the
-      type parameter instead of `ClassType<T>` — a change to a published signature, and one that
-      spends type-instantiation budget on every consumer that touches the factory, so it wants a
-      `types:budget` measurement before it is written rather than after.
-
 ## Types
 
 - [ ] **A typed partial matcher, so a nested `expect.objectContaining` stops leaking `any`.** Vitest
@@ -39,35 +30,6 @@ which is where this file's `[~]` entries went on 2026-09-10 — a decision is no
 
 ## Async and timers
 
-- [ ] **`countStrayTimers()` is blind under fake timers, and cannot cheaply be made to see.**
-      `vi.useFakeTimers()` assigns its own `setTimeout` over the tracker's wrapper, so everything the
-      fake clock hands out is created past the tracking and the count is vacuum-true: zero, however
-      many timers the test left behind. `strayTimers` and `globalFakeTimers` therefore do not
-      compose, and the fake clock's own backlog is `vi.getTimerCount()`. What shipped is the
-      docblock and the documentation saying so. Seeing them means either installing the wrapper
-      after the fakes on every install — a hook into a foreign lifecycle — or reading Vitest's
-      internal clock, which is exactly the private-API dependency the Angular canary exists to
-      contain.
-
-- [ ] **`trackStrayTimers()` can report a frame nothing in the test scheduled, when a zoneless
-      Angular effect requests one before `stubAnimationFrame()` installs.** The tracker wraps the
-      native `requestAnimationFrame` once per worker, ahead of any per-test stub, so a frame
-      requested during `TestBed.createComponent(...)` — a component's own `effect()` field running
-      synchronously inside Angular's zoneless scheduler — is recorded against the real, native
-      scheduler rather than the stub a `beforeEach` installs afterwards. If that native call never
-      resolves before the file's `afterAll` sweep, it is reported as a stray frame with a stack
-      pointing at the component's field initializer, even in a spec that never touches
-      `stubAnimationFrame` at all, or one that deliberately installs it after construction so an
-      unrelated frame stays native. The two known workarounds — install `stubAnimationFrame({ mode:
-'queued' })` before `TestBed.createComponent` and drain explicitly after every input change, or
-      keep the frame hand-rolled when it must stay untracked — are project-side, not package
-      behaviour; nothing here yet tells a reader which one a given false positive needs, or offers a
-      way to mark one native call as intentionally unobserved. `mode: 'immediate'` has the sharper
-      failure: run synchronously from inside the same construction call, it re-enters Angular's own
-      `ApplicationRef.synchronize` and throws `Schedulers cannot synchronously execute watches while
-scheduling` — a frame requested from inside a running frame, except the outer frame is the
-      framework's own tick rather than spec code.
-
 - [ ] **`nextWithValues` on an observable property, for subscribers that are already on.** The
       warning shipped; the semantics did not. Reaching a current subscriber means the property target
       has to replay its configured values into the subject it published instead of swapping in a new
@@ -77,36 +39,8 @@ scheduling` — a frame requested from inside a running frame, except the outer 
       it goes, it is a documented behaviour change that needs the observable pages on both language
       sides.
 
-## Guards under `test.concurrent`
-
-- [ ] **The console guard has one slot.** The teardown net keys off `context.task`, and
-      `unconfigured-reads` keeps a window per concurrent test, naming every test in flight when a
-      read happened during an overlap. `stray-console.ts` still keeps one `guard.test` /
-      `guard.inTest` pair, and it cannot be keyed by task at all without an async context: the output
-      arrives through the global `console`, carrying nothing that says which test wrote it. The
-      document snapshot stays shared whatever happens: there is one document.
-
-## Diagnostics
-
-- [ ] **`explainSpy` cannot see a symbol-keyed method.** Methods behind a symbol key are spied and
-      reset now, but the report enumerates string keys, so they are missing from the one place a
-      reader goes to ask what a double is configured with. The change is small and local to
-      `explain-spy.ts`; what it needs is a decision on how a symbol prints in that report — its
-      description is not unique, and two symbols of one description have to stay distinguishable in
-      the output — and a test on the format.
-
 ## Lint rules
 
-- [ ] **`prefer-set-inputs` reports a fixture the file never renders.** `setInputs` **renders** where
-      `componentRef.setInput` only writes, so a file with no `detectChanges()`, `whenStable()`,
-      `stable()` or `autoDetect` anywhere is a file whose author wrote the raw call _because_ it does
-      not render — and the suggestion there meets a required input nobody set (`NG0950`), a provider
-      nobody registered (`NG0201`), a pipe the testing module never declared (`NG0302`) or a strict
-      double's unconfigured method. On the 1771-file suite the rule was measured on, that shape is 42
-      of the 122 rewritten files and carries **13 of the 20** residual failures, so staying silent
-      there removes two thirds of them at the price of declining 29 findings that happen to be fine.
-      It is a whole-file scan rather than a scope walk, which is a different shape from every other
-      guard this rule has; it wants its own measurement before it ships.
 - [ ] **A rule for `mockReturnValue` written over a `calledWith`.** The runtime now reports both
       orders, and the report is engine-bound: Bun, `node:test` and `setSpyEngine('runner')` install
       their implementation inside the runtime and never reach it. A rule would cover all of them and
@@ -129,29 +63,19 @@ scheduling` — a frame requested from inside a running frame, except the outer 
       the rule follows only a `const` used once in the same scope, which is the case worth having and
       the one that cannot go wrong. Measured demand: 4 of 7 findings on the 1771-file suite.
 
-- [ ] **Ship the helper lists `@vitest/eslint-plugin` needs, so a consumer stops copying them.** A
-      suite on `vitest/require-hook` hand-lists every helper it calls at file or `describe` scope in
-      `allowedFunctionCalls`, and hand-written lists drift both ways: a 5.31.0 consumer lists
-      `blockNetwork` and `stub*Observer`, per-test patches `restoreMockedProps()` undoes, so allowing
-      them at file scope silences what `propsOutsideHooks` reports at run time. Three questions decide
-      the shape. **Where:** `dist/eslint-plugin.cjs` ends in `module.exports = plugin`, so named
-      exports never reach `require` — the lists go on the plugin object (`fileScopeHelpers`,
-      `assertionHelpers`, typed on `AutoSpyEslintPlugin` and restated by
-      `scripts/eslint-plugin-cts.mjs`), as lists rather than a ready `vitest/*` rule entry, since the
-      consumer's severity, prefix and own names compose with them. **How it is derived:** an export
-      whose body reaches Vitest's `beforeAll` / `beforeEach` / `afterEach` / `afterAll` or
-      `expect.extend` through the checker (`onTestFinished` excluded — it is called inside a test) is a
-      fact, not a judgement; a prototype over `src/` answers 19 names in about a second —
-      `setupAutoSpy`, `setupFakeTimers`, `setupAngularTestEnv`, `enableAngularDiagnostics`,
-      `enableTestBedDiagnostics`, the four `guard*`, `installPerTest`, `mockNow`, `useCountingClock`,
-      `trackMockRegistry` and the six `register*Matchers` — and belongs in
-      `scripts/generate-export-map.mjs` beside `AWAITABLE_HELPERS`, so `export-map:check` fails on
-      drift. The install-once helpers it cannot see (`trackStrayTimers`, `trackStrayListeners`,
-      `trackStrayRejections`, `enableJasmineCompat`, `registerAutoSpyDefaults`) want a spelled-out
-      list with a test that none is installed through `mockValueProp`. **Whether the assertion half
-      earns its place:** `expect-expect` matches globs, so `'expect*'` already covers every `expect*`
-      helper; a list adds `assertNoPendingRequests`, `verifyNoPendingRequests`, the other `assert*`
-      helpers and exactness.
+- [ ] **Finish the helper lists `@vitest/eslint-plugin` needs.** `hookRegisteringHelpers` shipped in
+      5.48.0 on the plugin object (`src/lib/eslint/hook-registering-helpers.ts`, 15 names, drift spec
+      beside it), so a consumer spreads it into `vitest/require-hook`'s `allowedFunctionCalls`. Three
+      parts are still missing. **The `expect.extend` half:** the six `register*Matchers` are called at
+      file scope too and are not on the list. **The install-once helpers** (`trackStrayTimers`,
+      `trackStrayListeners`, `trackStrayRejections`, `enableJasmineCompat`,
+      `registerAutoSpyDefaults`) reach no hook the checker can see; they want a spelled-out list with
+      a test that none of them is installed through `mockValueProp`, and per-test patches
+      (`blockNetwork`, `stub*Observer`) must stay off it, since `restoreMockedProps()` undoes them.
+      **Derivation:** the list is hand-kept against a spec; generating it in
+      `scripts/generate-export-map.mjs` beside `AWAITABLE_HELPERS` would make `export-map:check` fail
+      on drift. Whether an `assertionHelpers` list earns its place is still open: `expect-expect`
+      matches globs, so `'expect*'` already covers every `expect*` helper.
 
 ## Mocking follow-ups, 2026-09-19
 
@@ -159,28 +83,6 @@ scheduling` — a frame requested from inside a running frame, except the outer 
       accessor spy to take the original getter as its scaffold, so a reset returns to it), and
       lifecycle hooks recorded while still running for real (let a guard opt into `FRAMEWORK_HOOKS`,
       which would also dedupe the third copy of that list in `create-spy-from-instance.ts`).
-- [ ] **Storybook's instrumented `expect` rejects an own-engine spy** with
-      `[Function] is not a spy or a call to a spy!`: it wraps any function argument without own
-      enumerable keys, and a fast spy keeps its `mock*` members on a shared prototype. One own
-      enumerable key per spy would fix it at a per-spy memory cost and a change to `Object.keys` /
-      spread / snapshot shape; documented workaround until decided. Revisit the recipe when
-      `@storybook/addon-vitest` accepts Vitest 5.
-- [ ] **Should `mockReset: true` drop `calledWith` rules on auto-spies?** Today it drops
-      `mockReturnValue` / `mockImplementation` and keeps the rules ("reset the mock", not "reset the
-      double"); `resetAutoSpy` drops both. vitest-mock-extended's `mockReset` clears `calledWith`, so a
-      migrant may expect that. Documented as behaviour.
-- [ ] **A permanent MSW regression spec for `blockNetwork`** needs `msw` as a devDependency. The unit
-      spec pins the detection with a staged `Symbol.for('fetch-interceptor')`; the live shape
-      (`setupServer` in `beforeAll`, `blockNetwork()` in `beforeEach`, a handled `fetch` resolving, an
-      unhandled XHR failing with the blocked marker) is in the research handoff. Under jsdom MSW needs
-      the `node:stream/web` globals, under happy-dom `BroadcastChannel`.
-- [ ] **`blockNetwork` against MSW's browser `setupWorker`** (Vitest browser mode) is unchecked. The
-      worker sets no interceptor symbol, so `blockNetwork: { fetch: false }` is probably needed there.
-- [ ] **A deep node's `mockReturnValue(…)` returns the raw spy, not the Proxy node**, so chaining
-      `vi.spyOn(node, 'x').mockReturnValue(…)` hands back the raw spy. Same calls, but calling it
-      directly bypasses `selfReturning` and child materialisation.
-- [ ] **Bun: the `settledResults` polyfill of an adopted mock** starts empty while `mock.calls` already
-      holds the pre-adoption calls, so their indices disagree.
 
 ## `doctor` — the catalogue is partly built
 
@@ -188,26 +90,22 @@ scheduling` — a frame requested from inside a running frame, except the outer 
 result**: the run is green, and the only reader of a `tsconfig.spec.json` after Jest is gone is
 somebody's editor. A full pass produced **52 checks** in five groups — 15 replaceable patterns, 10
 silent-pass bugs, 10 repository-level ones, 18 configuration/perf hints and 5 deprecation checks
-against this package's own history. `doctor` now reports 27 finding ids from the 20 check modules `doctor.ts` imports from
-`src/cli/checks/` (plus the `scan-cap-reached` notice; the `perf-*` ids belong to `perf`) — counted
-2026-09-27 with `grep -ohE "check: '[a-z0-9-]+'"` over the non-spec files of `src/cli`. Not all of
-them map one-to-one onto the catalogue: the Vitest 5, coverage and Angular-builder checks came later.
+against this package's own history. `doctor` now reports 59 finding ids from the modules in `src/cli/checks/` (plus the
+`scan-cap-reached` notice; the `perf-*` ids belong to `perf`) — counted 2026-12-03 with
+`grep -ohE "check: '[a-z0-9-]+'"` over the non-spec files of `src/cli`. Not all of them map one-to-one
+onto the catalogue: the Vitest 5, coverage and Angular-builder checks came later.
 
 - [ ] **The rest of the sharpened catalogue.** The two that are worth naming, because they
       are the ones a per-file linter can never do, are already shipped: `helper-from-wrong-entry` and
       `no-unawaited-helper`, both driven by `scripts/generate-export-map.mjs`. The rest is a long tail
       to take a few at a time, read-only like the rest of `doctor` — trust before edit rights.
 
-- [ ] **Move the Analog version bounds once Analog fixes its two breaks.** Two `doctor` checks
-      fire on every Analog release today, because neither break is fixed upstream (the `fastCompile`
-      one re-checked 2026-09-27 on 2.7.5, 2.8.0-beta.12 and `main`): `ANALOG_CACHE_FIXED_IN` in
-      `src/cli/checks/analog-module-cache.ts` (`fsModuleCache` and inline `styles`) and
-      `analog-fast-compile-ctor-injection` in `src/cli/checks/analog-fast-compile.ts` (no
-      `ctorParameters` for `@Injectable` under `fastCompile`). `perf-transform` follows the same
-      rule: under Analog with inline `styles` it warns instead of advising the cache, on every
-      version (`analogRisk` in `src/cli/perf-config.ts`). Re-measure on each Analog minor; once a
-      release keeps inline styles through a warm cache, put the bound in both places, with the docs
-      sentences that name 2.7.5.
+- [ ] **Analog #2821: defaulted constructor parameters under `fastCompile`.** From 2.9.0
+      `analog-fast-compile-ctor-injection` reports them on `@Injectable`; a `@Component` with a defaulted
+      parameter fails on every version measured (2.8.1–3.0.1) and is not reported, nor is
+      `@Optional() x: T = null` on 2.8.1. Move the bound once
+      [analogjs/analog#2821](https://github.com/analogjs/analog/issues/2821) ships, and extend the check
+      to components if it stays open.
 
 ## `perf` — the gate can tell whose a finding is, not yet what kind
 
@@ -366,13 +264,10 @@ takes about 40. The last report here (`reports/mutation/mutation.json`) says whe
 3227 mutants over 2732 tests, covering-test count median 34 / p90 448 / max 1185, and 350 static
 mutants that each run the whole suite — an upper bound of ~956k test runs against ~306k for every
 other mutant combined (76 %; bail on first kill makes the real share lower, not different in
-kind). Three ideas, cheapest first; each wants a measurement before the next is started.
+kind). Tuning Stryker came first and shipped (`test:mutation:branch`, the weekly run; numbers in
+`CONTRIBUTING.md` → "Mutation testing"); the two ideas left each want a measurement before the next is
+started.
 
-- [ ] **Tune Stryker before writing anything.** `ignoreStatic: true` (measure the score it costs);
-      mutate only the lines a branch changed — `git diff master` ranges into `--mutate file:a-b` —
-      with the full run kept nightly in `mutation.yml`; drop the low-signal mutators
-      (`StringLiteral` 364, `ObjectLiteral`, `ArrayDeclaration`, `Regex` — ~15 % of mutants).
-      Expected: a branch run in minutes. Record the before/after wall time, not an estimate.
 - [ ] **Report unverified spy interactions during the normal run.** The library sees every call
       to every spy, so it can say which calls no assertion looked at, which were asserted without
       their arguments (`toHaveBeenCalled()`, `expect.anything()`), and which `resolveWith` /

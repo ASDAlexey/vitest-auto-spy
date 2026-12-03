@@ -366,14 +366,13 @@ Analog needs 2.7.5 or newer for the same. The workaround for Vitest 4 is on
 
 ## Storybook
 
-### Why Storybook's `expect` rejects these spies
+### Why Storybook's `expect` accepts these spies
 
 `storybook/test` has an instrumented `expect`: each assertion shows up in the Interactions panel.
-With this library's spies it fails with `TypeError: [Function] is not a spy or a call to a spy!`.
-
 The instrumenter wraps every function argument of an instrumented call in a new arrow function,
-unless the function has its own enumerable keys. That rule recognises `vi.fn()`, whose `mock*`
-methods are its own properties. This library's spies keep those methods on a shared prototype, which
-is where their memory saving comes from. So the rule does not see them, and the matcher receives the
-wrapper. The `expect` from `vitest` is not instrumented and receives the spy itself. The two ways
-around it are on [Storybook with Angular](/guides/storybook-angular#why-expect-comes-from-vitest).
+unless the function has its own enumerable keys. This library's spies keep their `mock*` methods on
+a shared prototype, which is where their memory saving comes from, so each spy carries one own
+enumerable key, `_isMockFunction`, as an accessor shared by every spy. The instrumenter sees it and
+hands the spy itself to the matcher. Up to 5.71.0 that key was missing, and the matcher received the
+wrapper and failed with `TypeError: [Function] is not a spy or a call to a spy!`; the workarounds
+for those versions are on [Storybook with Angular](/guides/storybook-angular#why-expect-comes-from-vitest).

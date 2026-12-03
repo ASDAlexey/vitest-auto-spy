@@ -42,7 +42,7 @@ is a `TypeError` on the class, not on the spy:
 ```ts
 const WorkerSpy = createSpyClass(BackgroundWorker, undefined, { statics: true });
 
-WorkerSpy.isSupported.mockReturnValue(true); // needs a cast — see below
+WorkerSpy.isSupported.mockReturnValue(true);
 ```
 
 What the option copies, walking the class's own prototype chain so inherited statics come too: a
@@ -51,8 +51,10 @@ static **accessor** is skipped and never evaluated — a getter that reads confi
 network must not run because a double was built. `prototype`, `length`, `name`, `caller`,
 `arguments` and the double's own `calls` / `instances` are never overwritten. It is off by default
 for that last reason: a class with a static named `calls` would otherwise shadow the construction
-log. **The statics are not typed** — the return type is still `ConstructorSpy<T>`, so reading one
-needs a cast at the spec; type them and this note goes.
+log. The statics are typed when the option is the literal `{ statics: true }`: methods carry the spy
+helpers, a nested class is a spy that answers `new`, data keeps its type. A `SpyClassOptions`
+variable keeps the plain `ConstructorSpy<T>`. A static getter still shows in the type but is absent
+on the double.
 
 For the three observers, prefer the purpose-built stubs (§13). For a `Worker` the code builds with
 `new Worker(new URL(…, import.meta.url))`, prefer `stubWorker({ respond })` from `/dom-stubs`: an
@@ -151,6 +153,10 @@ it('scrolls after the next frame', () => {
   expect(list.scrolled).toBe(true);
 });
 ```
+
+Under zoneless Angular use `mode: 'queued'`, installed before `TestBed.createComponent`:
+`'immediate'` runs Angular's own race frame inside the signal write, and the stub throws an error
+naming that fix.
 
 `stubAnimationFrame` stubs `cancelAnimationFrame` too, and hands both spies back as
 `frames.requestAnimationFrame` / `frames.cancelAnimationFrame`. A frame requested from inside a

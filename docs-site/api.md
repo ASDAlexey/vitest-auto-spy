@@ -557,7 +557,8 @@ suite-wide default. See [precedence](/core/strict-mode#precedence).
 `{ errorValue, delay? }` or `{ complete?, delay? }`.
 
 **`createSpyClass` options**: `{ statics?: boolean }` copies the class's static members onto the
-double. See [statics](/core/spy-typing#the-class-s-statics-—-statics-true).
+double. With the literal `{ statics: true }` the result's type includes them. See
+[statics](/core/spy-typing#the-class-s-statics-—-statics-true).
 
 **`createComponentStub` options**: Pass `signalTransforms` when the stub should apply the same `input()` transform as the real component or directive. Here, `ChartComponent` declares `isCompact = input(false, { alias: 'compact', transform: booleanAttribute })`.
 
@@ -608,9 +609,9 @@ vitest-auto-spy (also re-exported by /bun, /node, /rstest, /react, /svelte, /vue
   ModuleNamespaceOptions, Mutable, NextValueConfig, NotAPublicKey, ObservableLike,
   ObservablePropSpyMethods, OnlyMethodKeysOf, OnlyObservablePropsOf, OnlyPropsOf,
   OutsideHookReaction, Overload, OverloadChoice, Overloads, PropStubValue, RestoreProp, Spy,
-  SpyClassOptions, SpyDisposable, SpyOptions, StrictSpyConfiguration, SubjectLike, SubjectOf,
-  SubscribableLike, UnstubbedCall, UnstubbedCallHandler, UnstubbedRead, UnstubbedReadHandler,
-  ValueConfig, ValueConfigPerCall, WithMockReturnValue
+  SpyClassOptions, SpyDisposable, SpyOptions, StaticSpies, StrictSpyConfiguration, SubjectLike,
+  SubjectOf, SubscribableLike, UnstubbedCall, UnstubbedCallHandler, UnstubbedRead,
+  UnstubbedReadHandler, ValueConfig, ValueConfigPerCall, WithMockReturnValue
 
 /rxjs (includes re-exports from the core)
   AddObservableSpyMethods, CompleteValueConfig, ErrorValueConfig, NextValueConfig,

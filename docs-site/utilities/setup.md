@@ -279,10 +279,12 @@ import { withoutStrayTimerTracking } from 'vitest-auto-spy/setup';
 withoutStrayTimerTracking(() => seedStorage()); // what this schedules is neither counted nor cancelled
 ```
 
-::: warning It cannot see a timer created under fake timers
-`vi.useFakeTimers()` puts its own `setTimeout` over the tracking, so nothing the fake clock schedules
-is counted. `expect(countStrayTimers()).toBe(0)` proves nothing in a file on a frozen clock,
-including with `globalFakeTimers: true`. For the fake clock's own queue, use `vi.getTimerCount()`.
+::: warning It counts real timers only
+`vi.useFakeTimers()` puts its own `setTimeout` over the tracking, so what the fake clock schedules
+is not counted. That queue cannot outlive the file: `vi.useRealTimers()` throws it away. A real
+timer started before the fakes is still counted and still cancelled. For the fake clock's own queue,
+use `vi.getTimerCount()`. A stray frame from a zoneless Angular spec:
+[Frames under zoneless Angular](./frame-and-rect#a-stray-frame-reported-from-an-angular-spec).
 :::
 
 **Common mistake:** expecting it to help with `isolate: true`. Each file then gets a fresh
@@ -539,36 +541,75 @@ ends with the fix and links this section.
 
 ### Next to MSW
 
-`blockNetwork` works next to [MSW](https://mswjs.io)'s `setupServer()`. While an interceptor from
-`@mswjs/interceptors` holds `fetch` (MSW's `setupServer()`, or nock 14), `blockNetwork` leaves
-`fetch` alone. After `server.close()`, it blocks `fetch` again.
-
-| Request                              | Handled by MSW | Not handled by MSW                 |
-| ------------------------------------ | -------------- | ---------------------------------- |
-| `fetch`, `HttpClient` (fetch)        | MSW's response | MSW's `onUnhandledRequest` decides |
-| `XMLHttpRequest`, `HttpClient` (XHR) | MSW's response | blocked, naming the URL            |
-
-So under MSW, MSW decides what happens to an unhandled `fetch`. `onUnhandledRequest: 'error'` is
-not enough on its own: it lets through every URL that looks like a static asset (`.svg`, `.png`,
-fonts, `.css`, `.js`, `.json`). Register a catch-all handler last:
+Start the MSW server in the same Vitest setup file as `setupAutoSpy()`, the file listed in
+`test.setupFiles`:
 
 ```ts
+// src/test-setup.ts
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
+import { afterAll, afterEach, beforeAll } from 'vitest';
+import { setupAutoSpy } from 'vitest-auto-spy/setup';
+
+import { handlers } from './mocks/handlers';
+
+setupAutoSpy({ blockNetwork: true });
 
 export const server = setupServer(
   ...handlers,
-  http.all('*', () => HttpResponse.error()), // anything the handlers above miss fails, offline
+  http.all('*', () => HttpResponse.error()), // fails every request the handlers above miss
 );
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' })); // MSW 2: onUnhandledRequest
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 ```
 
+While the server listens, `blockNetwork` leaves requests to [MSW](https://mswjs.io). After
+`server.close()`, it blocks them again.
+
+`blockNetwork` looks for MSW before each test, when it installs its stubs. `beforeAll` runs before
+every `beforeEach`, so the server already listens by then. The order of `setupAutoSpy()` and
+`server.listen()` in the file does not matter. Start the server in `beforeAll`, not inside a test.
+
+| Request                              | MSW 3: handled | MSW 3: not handled               | MSW 2 or nock 14: not handled |
+| ------------------------------------ | -------------- | -------------------------------- | ----------------------------- |
+| `fetch`, `HttpClient` (fetch)        | MSW's response | MSW's `onUnhandledFrame` decides | the mocking library decides   |
+| `XMLHttpRequest`, `HttpClient` (XHR) | MSW's response | MSW's `onUnhandledFrame` decides | blocked, naming the URL       |
+
+[nock](https://github.com/nock/nock) is another HTTP mocking library. Version 14 intercepts requests
+the same way MSW 2 does, so `blockNetwork` treats them the same.
+
+Under MSW, MSW decides what happens to a request no handler matches. `onUnhandledFrame` is MSW 3's
+setting for such requests. With `'error'`, MSW fails them, but it lets through every URL that looks
+like a static asset (`.svg`, `.png`, fonts, `.css`, `.js`, `.json`). Those reach the real network.
+
+The catch-all `http.all('*')` closes that gap: it matches every request, assets included. While it
+stays last, no request reaches `onUnhandledFrame`. Keep `'error'` as a backup for the case where the
+catch-all is gone: `server.resetHandlers(...next)` replaces the handlers passed to `setupServer`.
+
 `server.use(…)` in a spec adds handlers in front, so the catch-all stays last. `resetHandlers()`
-keeps it, because it was passed to `setupServer`. Keep `blockNetwork: true` as well: it covers
-`sendBeacon` and files that never start the server.
+without arguments keeps it, because it was passed to `setupServer`.
+
+`HttpResponse.error()` answers with a network error. `fetch` rejects with a `TypeError`, and an
+`XMLHttpRequest` fires its `error` event. Code that catches the error and shows a fallback keeps the
+test green. Assert on the data the test expects, so a missing handler fails it.
+
+Keep `blockNetwork: true` as well. It still answers `sendBeacon`. It also guards spec files that do
+not start the server, if you start MSW per spec file instead.
+
+MSW 3 cannot answer happy-dom's own `fetch` and `XMLHttpRequest`: they fail with `Network error`
+even without `blockNetwork`. Run MSW specs under jsdom.
+
+**Browser mode with `setupWorker()`.** The service worker sees only requests that leave the page.
+It leaves no global mark on the page, so `blockNetwork` cannot tell that MSW is running. Turn both
+channels off in those specs. `{ fetch: false }` alone still fails a handled `XMLHttpRequest`:
+
+```ts
+import { setupAutoSpy } from 'vitest-auto-spy/setup';
+
+setupAutoSpy({ blockNetwork: { fetch: false, xhr: false } });
+```
 
 ## 6. Putting back timer globals the fakes took with them
 
@@ -1504,21 +1545,42 @@ An undone patch releases its object and value. `countMockedProps()` is cheap to 
 
 ## Under `test.concurrent`
 
-The cleanups still work under `test.concurrent`, but the console and document guards can blame the
-wrong test. With two tests running at once, a console or document finding can land on the other test,
-or be cleared before it is seen. The first concurrent test in a worker prints one warning:
+The cleanups still work under `test.concurrent`. The document guard judges one test at a time. With
+two tests running at once, a document finding can land on the other test, or be cleared before it
+is seen.
+
+The console guard charges each line to the test that wrote it. It needs two things for that:
+
+- `AsyncLocalStorage`, which it loads through `process.getBuiltinModule('node:async_hooks')`. Vitest
+  browser mode has no such module.
+- A per-test hook from the runner, which it gets from Vitest's `TestRunner.getSuiteHooks`.
+
+If either is missing, the console guard keeps one shared record and judges one test at a time, like
+the document guard. The first concurrent test in a worker prints one warning:
 
 ```text
-[vitest-auto-spy] "CartComponent > loads" runs as test.concurrent, and setupAutoSpy()'s per-test guards judge one test at a time: a console or document finding can land on the other test in flight, or be cleared before it is seen.
-Run this file's tests sequentially, or give the files that keep test.concurrent a setup with strayConsole: 'off' and documentPollution: 'off'. Said once per worker.
+[vitest-auto-spy] "CartComponent > loads" runs as test.concurrent, and setupAutoSpy()'s document guard judges one test at a time (the console guard too, in Vitest browser mode or on a runner without suite hooks): a finding can land on the other test in flight, or be cleared before it is seen.
+Run this file's tests sequentially, or give the files that keep test.concurrent a setup with documentPollution: 'off' (and strayConsole: 'off' where console records are shared). Said once per worker.
 ```
 
-Run files that need those guards sequentially, or give concurrent files a setup with
-`strayConsole: 'off'` and `documentPollution: 'off'`.
+Run the files that need these guards sequentially. Or give the files that keep `test.concurrent` a
+setup that turns the guards off:
+
+```ts
+import { setupAutoSpy } from 'vitest-auto-spy/setup';
+
+setupAutoSpy({ documentPollution: 'off', strayConsole: 'off' });
+```
+
+Add `strayConsole: 'off'` only where console records are shared, that is, where either requirement
+above is missing.
 
 Property restore is tracked per test, so it stays correct. The unconfigured-read report waits for the
 last of the concurrent tests and names them all
 ([Reads nobody configured](../core/strict-mode#reads-nobody-configured)).
+
+The console spies are still one set on the global `console`: a spy that one concurrent test
+installs absorbs its siblings' output too.
 
 ## Reinstalling a stub for every test
 
@@ -1613,7 +1675,7 @@ For one `describe` instead of the whole run, use
 which turns an Express 404 into a 30-second timeout. Pass a config without it: see
 [taking `setImmediate` out of `toFake`](./fake-timers#taking-setimmediate-out-of-tofake).
 
-It does not work together with `strayTimers`: timers the fake clock schedules are not counted (see
+With `strayTimers`, the fake clock's timers are not counted; real timers still are (see
 [section 4](#_4-cancelling-timers-that-outlive-their-file)).
 
 ### One test on fake timers — `withFakeTimers`

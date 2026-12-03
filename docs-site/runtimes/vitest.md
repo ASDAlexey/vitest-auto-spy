@@ -316,9 +316,14 @@ so they work in browser mode unchanged:
 - `provideAutoSpy(Api)` hands that object to Angular DI.
 - `vi.spyOn(Api.prototype, 'load')` patches a prototype, which is an ordinary object.
 
-For a plain function exported from a module, use Vitest's `vi.mock('./api', { spy: true })`. It keeps
-the real implementations and turns every export into a spy. Then
+For a plain function exported from a module, plain Vitest offers `vi.mock('./api', { spy: true })`. It
+keeps the real implementations and turns every export into a spy. Then
 [`assertMocked`](/utilities/module-mocks) confirms that the mock applied.
+
+This does not work under `@angular/build:unit-test`. That builder
+[rejects a relative `vi.mock` path on purpose](/adapters/angular-how-it-works#why-a-relative-vi-mock-path-is-blocked).
+There, provide the function through Angular DI or pass it to your code as an argument; see
+[Provide a real seam](/utilities/module-mocks#provide-a-real-seam).
 
 **Also:** even in Node, a spy on a module export misses calls made from inside that module.
 

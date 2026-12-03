@@ -379,37 +379,85 @@ const { values$, subject } = createObservableWithValues([{ value: 1 }], { return
 
 ## Check for a missing unsubscribe: `subscriberCount()`
 
-`items$.subscriberCount()` returns how many subscriptions to a spied property are open now. A
-subscription stops counting when it unsubscribes, or when the stream completes or errors. Check
-for `0` after destroying a component to catch a leak:
+Destroy the component, then check that nothing still listens to the store:
 
 ```ts
-fixture.destroy();
-expect(store.items$.subscriberCount()).toBe(0);
+import { expect, it } from 'vitest';
+import { createSpyFromClass } from 'vitest-auto-spy';
+
+import { CartStore } from './cart.store';
+
+it('lets go of items$ on destroy', () => {
+  const store = createSpyFromClass(CartStore, { observablePropsToSpyOn: ['items$'] });
+  // ...create the component with this store, so it subscribes to store.items$
+
+  fixture.destroy();
+
+  expect(store.items$.subscriberCount()).toBe(0);
+});
 ```
 
-**Did the second request cancel the first?** Wrap the Observable returned by `load` with `log.track(key, source$)`.
-Check `log.events` before calling `view.unsubscribe()` so cleanup cannot hide a missed cancellation.
-Replacing `switchMap` with `mergeMap` leaves A open, so the assertion fails.
+`subscriberCount()` exists on a spied property, that is, an Observable property listed in
+`observablePropsToSpyOn`. It returns how many subscriptions to that property are open right now. A
+subscription stops counting when it unsubscribes, or when the stream completes or errors. A count
+above `0` after `fixture.destroy()` means the component leaks a subscription.
+
+## Check that a request was cancelled: `createSubscriptionLog`
+
+`createSubscriptionLog` records when each Observable is subscribed and unsubscribed. Use it to check
+that a new request cancels the previous one, as `switchMap` should. In the example the stream calls
+`ProductService.getProduct(id)` each time the selected ID changes:
 
 ```ts
 import { NEVER, Subject, switchMap } from 'rxjs';
-import { expect, vi } from 'vitest';
+import { expect, it } from 'vitest';
+import { createSpyFromClass } from 'vitest-auto-spy';
 import { createSubscriptionLog } from 'vitest-auto-spy/rxjs';
 
-const log = createSubscriptionLog<string>();
-const load = vi.fn((id: string) => log.track(id, NEVER));
-const ids = new Subject<string>();
-const view = ids.pipe(switchMap(load)).subscribe();
-ids.next('A');
-ids.next('B');
+import { ProductService } from './product.service';
 
-expect(log.events.map(({ type, key }) => `${type}:${key}`)).toEqual(['subscribe:A', 'unsubscribe:A', 'subscribe:B']);
-view.unsubscribe();
+it('cancels the request for A when B is selected', () => {
+  const products = createSpyFromClass(ProductService);
+  const log = createSubscriptionLog<string>();
+  // NEVER keeps each request open until something cancels it
+  products.getProduct.mockImplementation((id) => log.track(id, NEVER));
+
+  const selectedId = new Subject<string>();
+  const view = selectedId.pipe(switchMap((id) => products.getProduct(id))).subscribe();
+  selectedId.next('A');
+  selectedId.next('B');
+
+  expect(log.events.map(({ type, key }) => `${type}:${key}`)).toEqual(['subscribe:A', 'unsubscribe:A', 'subscribe:B']);
+  view.unsubscribe();
+});
 ```
 
-Calling the method does not log an event. Each subscription gets its own numeric `subscription` ID, starting at 1.
-The matching `unsubscribe` event records teardown after cancellation, completion, or error. Tracking adds no timers or independent subscriptions.
+`log.track(key, source$)` returns an Observable that behaves like `source$`. It adds a `subscribe`
+event when someone subscribes to it. It adds an `unsubscribe` event when that subscription closes.
+Calling `products.getProduct(id)` alone logs nothing; only subscribing does.
+
+A subscription closes in three ways: it is cancelled, the source completes, or the source errors. All
+three log `unsubscribe`. A source like `of(product)` completes at once, so A closes before B
+arrives, with or without `switchMap`, and the log cannot tell a cancellation from a completion.
+`NEVER` never completes, so `unsubscribe:A` can only come from a cancellation.
+
+Check `log.events` before `view.unsubscribe()`. Tearing down the view closes every open request,
+so after it the log would contain `unsubscribe:A` even if `switchMap` was never there. With
+`mergeMap` instead of `switchMap`, A stays open and the assertion above fails.
+
+Each event has three fields: `type`, `key` and `subscription`. `subscription` is a number, starting
+at 1, that is unique to one subscription. The matching `unsubscribe` event carries the same number.
+Use it to pair each `unsubscribe` with its `subscribe`, for example when the same key is subscribed
+twice. After `view.unsubscribe()` in the example, the last event closes the request for B:
+
+```ts
+expect(log.events.at(-1)).toEqual({ type: 'unsubscribe', key: 'B', subscription: 2 });
+```
+
+`track` starts no timers, so it works the same under fake timers and `fakeAsync`.
+
+`mockImplementation` replaces the stream helpers on that method, so `nextWith` no longer applies
+to it. See the note at the end of [Where a `throwWith` error goes](#where-a-throwwith-error-goes).
 
 ## Reset streams between tests
 

@@ -111,7 +111,7 @@ const Widget = stubConstructor(window, 'PaymentSdk', (params: PayParams) => ({ r
 
 `createSpyClass(Foo)` подменяет только конструктор. Если код читает с класса ещё и статические члены
 (`Foo.isSupported()`, `Foo.create()`, `Foo.VERSION`), передайте `{ statics: true }` третьим
-аргументом. Во что превращается каждый вид статического члена —
+аргументом. Статика тогда типизирована, и спеке не нужно приведение. Во что превращается каждый вид статического члена —
 [Мост между `Spy<T>` и `T`](/ru/core/spy-typing).
 
 ### Конструктор — член подмены {#a-constructor-that-is-a-member-of-a-double}

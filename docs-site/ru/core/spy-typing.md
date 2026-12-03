@@ -402,19 +402,40 @@ WorkerSpy.instances[0].postMessage.mockReturnValue(undefined);
 ### Статика класса — `{ statics: true }` {#the-class-s-statics-—-statics-true}
 
 Код часто читает статические члены класса, который создаёт: проверку `Worker.isSupported()`, фабрику
-`Client.create()`, константу `VERSION`. Без них подмена падает внутри рабочего кода с
-`SpyClass.isSupported is not a function`. Третий аргумент их переносит:
+`Client.create()`, константу `VERSION`. У обычного `createSpyClass(Class)` их нет, и рабочий код падает
+с `SpyClass.isSupported is not a function`. Передайте `{ statics: true }`, чтобы скопировать их на
+класс-спай:
 
 ```ts
-const SdkSpy = createSpyClass(Sdk, undefined, { statics: true }) as unknown as typeof Sdk;
+import { expect, it } from 'vitest';
+import { createSpyClass, mockValueProp } from 'vitest-auto-spy';
 
-expect(SdkSpy.VERSION).toBe('2.1.0'); // данные, скопированы как есть
-expect(vi.isMockFunction(SdkSpy.create)).toBe(true); // статика базового класса, спай как у своей
+import { ConnectionService } from './connection.service';
+
+// Sdk — глобальный класс, который объявляет <script> поставщика.
+it('creates the client through the static factory', () => {
+  const service = new ConnectionService();
+  const SdkSpy = createSpyClass(Sdk, undefined, { statics: true });
+  mockValueProp(globalThis, 'Sdk', SdkSpy);
+  SdkSpy.isSupported.mockReturnValue(true);
+
+  service.connect('eu'); // вызывает Sdk.isSupported(), затем Sdk.create('eu')
+
+  expect(SdkSpy.create).toHaveBeenCalledWith('eu');
+  expect(SdkSpy.VERSION).toBe('2.1.0'); // данные, скопированы как есть
+});
 ```
+
+`{ statics: true }` — третий аргумент. Второй — конфигурация экземпляров, описанная выше. Если она не
+нужна, передайте `undefined`: пропустить её нельзя, потому что опции идут после неё.
+
+`mockValueProp` кладёт класс-спай туда, где код под тестом ищет `Sdk`, как в первом примере. Другие
+способы подменить класс описаны в разделе [Подмены конструкторов](/ru/utilities/constructor-doubles).
 
 | Статический член                   | Становится                                                       |
 | ---------------------------------- | ---------------------------------------------------------------- |
 | функция (своя или базового класса) | спаем                                                            |
+| вложенный класс (`static Session`) | спаем, который отвечает и на `new`                               |
 | данные (`VERSION`)                 | копией как есть                                                  |
 | аксессор                           | пропускается: запуск геттера при сборке спая — побочный эффект   |
 | с именем `calls` или `instances`   | пропускается: собственные `calls` и `instances` спая сохраняются |
@@ -422,14 +443,18 @@ expect(vi.isMockFunction(SdkSpy.create)).toBe(true); // статика базо�
 `statics` по умолчанию выключен, потому что добавляет спаю члены. Тип опций экспортируется как
 `SpyClassOptions`.
 
-**У статики пока нет типов.** `ConstructorSpy<T>` описывает экземпляры, поэтому чтение статики требует
-приведения, а настройка — второго:
+Статика типизирована, приведение типов не нужно. У статического метода те же помощники, что у спая
+метода экземпляра: `mockReturnValue`, `resolveWith` и `calledWith(...args)`, который задаёт ответ
+только для этих аргументов. Данные сохраняют объявленный тип. Приватная статика и `calls` /
+`instances` в тип не попадают, как и во время выполнения.
 
-```ts
-(SdkSpy.isSupported as unknown as { mockReturnValue(value: boolean): void }).mockReturnValue(false);
+Пишите `{ statics: true }` прямо в вызове. По переменной типа `SpyClassOptions` или флагу `boolean`
+TypeScript не может узнать, есть ли статика. Тогда результат получает тип `ConstructorSpy<T>`: только
+`new`, `calls` и `instances`, без статики.
 
-expect(SdkSpy.isSupported()).toBe(false);
-```
+**Частая ошибка:** чтение статического **геттера** со спая. Тип его перечисляет, потому что TypeScript
+не отличает геттер от поля с данными. У спая его нет, и чтение даёт `undefined`. Задайте значение
+сами: `mockReadonlyProp(SdkSpy, 'isReady', true)`.
 
 ## Подробнее {#in-depth}
 

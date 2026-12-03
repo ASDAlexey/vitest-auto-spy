@@ -1525,25 +1525,61 @@ fixture.detectChanges();
 const truncate = findDirective(fixture, TruncateDirective);
 ```
 
-`findDirective(fixture, TruncateDirective)` returns the `TruncateDirective` instance itself.
-It searches the fixture root and its descendants, including template anchors for structural directives.
-It throws if there are no matches or more than one. For Bun, import it from `vitest-auto-spy/bun-angular`.
-
 | Option     | What it is                                                   |
 | ---------- | ------------------------------------------------------------ |
 | `template` | the host's template                                          |
 | `scope`    | the host's own `imports`: the directive, or its `NgModule`   |
 | `props`    | the host's properties; they type `fixture.componentInstance` |
 
-The host is always standalone and carries the module in its own `imports`. That matters under the
-unit-test builder: an `NgModule` in `TestBed.configureTestingModule({ imports })` contributes nothing
-there, while one in `@Component({ imports })` works. A `standalone: false` host written in a spec is
-worse: it compiles with no scope at all, not even `NgClass` or `AsyncPipe`.
+The last line gets the directive instance; see [`findDirective`](#get-the-directive-instance-finddirective) below.
 
-On Angular 22.2 and newer, a directive that needs no static host attribute, no `TemplateRef` and no
-sibling markup needs no host at all: `TestBed.createDirective(Dir, { tagName, bindings })` builds the
-element. `stable`, `hostElement` and `toHaveDirectiveApplied` take its `DirectiveFixture`. `setInputs`
-does not, since there is no `componentRef`: bind a signal with `inputBinding` and set the signal.
+The host is always standalone and lists `scope` in its own `@Component({ imports })`. This matters
+under the `@angular/build:unit-test` builder. There, an `NgModule` in
+`TestBed.configureTestingModule({ imports })` adds no directives to the template. The same `NgModule` in
+`@Component({ imports })` works. A host you write by hand with `standalone: false` is worse than the
+`TestBed` import. It compiles with no scope at all, without even `NgClass` or `AsyncPipe`.
+
+On Angular 22.2 and newer, some directives need no host component at all. That holds when the
+directive needs no static host attribute, no `TemplateRef` and no sibling markup. Then
+`TestBed.createDirective(Dir, { tagName, bindings })` builds the element for you. These helpers take
+its `DirectiveFixture`:
+
+- [`stable`](#zoneless-waiting) waits for change detection and effects.
+- [`hostElement`](#typed-elements-under-a-strict-lint) returns the typed host element.
+- [`toHaveDirectiveApplied`](#tohavedirectiveapplied) checks that the directive runs.
+
+[`setInputs`](#changing-an-input-mid-test) does not take it, since a `DirectiveFixture` has no
+`componentRef`. Bind a signal with `inputBinding` instead, and set that signal.
+
+### Get the directive instance: `findDirective`
+
+`findDirective(fixture, Directive)` returns the directive instance from any `ComponentFixture`. You
+do not need `createDirectiveHost` for it: an ordinary component fixture works.
+
+```ts
+import { TestBed } from '@angular/core/testing';
+import { findDirective } from 'vitest-auto-spy/angular';
+
+const fixture = TestBed.createComponent(SaveButtonComponent); // <button appTooltip="Save changes">
+fixture.detectChanges();
+
+const tooltip = findDirective(fixture, TooltipDirective);
+expect(tooltip.appTooltip()).toBe('Save changes'); // input(): call it; @Input(): read tooltip.appTooltip
+```
+
+It searches the fixture's root element and everything under it. It also finds a structural directive
+such as `*appIf`. Angular attaches that directive to a comment node, not to an element.
+
+It throws when there is no match or more than one. When the directive sits on several elements, pick
+one element with Angular's own query and read the directive from its injector:
+
+```ts
+import { By } from '@angular/platform-browser';
+
+const tooltip = fixture.debugElement.query(By.css('button.save')).injector.get(TooltipDirective);
+```
+
+For Bun, import `findDirective` from `vitest-auto-spy/bun-angular`.
 
 ### `toHaveDirectiveApplied`
 
@@ -1557,9 +1593,13 @@ registerDirectiveMatchers(); // once, in the setup file
 expect(fixture).toHaveDirectiveApplied(TruncateDirective, 'div');
 ```
 
-Angular reports a directive that is out of scope badly: `NG0303` points at the correct `@NgModule`,
-`NG0304` calls a directive a component, and a bare attribute directive reports nothing at all. The
-matcher's failure names the cause and the fix.
+Angular's own errors are misleading when a directive is out of scope:
+
+- `NG0303` sends you to the `@NgModule` that declares the directive. That module is already correct.
+- `NG0304` calls the missing directive a component.
+- A directive used as a plain attribute, with no binding, reports nothing at all.
+
+The matcher's failure names the real cause and the fix.
 
 - It takes a `ComponentFixture`, a `DirectiveFixture` or a `DebugElement`. Anything else throws.
 - It searches the fixture's root element and everything under it. A `hostDirectives` entry of the
@@ -1569,13 +1609,17 @@ matcher's failure names the cause and the fix.
 - The fix it suggests depends on the fixture. For the component under test, add the directive to
   that component's `hostDirectives` or `imports`. For a host from `createDirectiveHost` or
   `TestBed.createDirective`, it points at `createDirectiveHost({ template, scope })`. If the directive
-  is already in scope, it prints the directive's selector, since that is what matches nothing.
+  is already in scope, the problem is its selector: it matches nothing in the template. The failure
+  prints that selector so you can compare it with the template.
 - `schemas: [NO_ERRORS_SCHEMA]` next to a standalone component does nothing; the failure says so.
 
-Use it to guard an attribute a `hostDirectives` entry provides. An assertion on the attribute alone
-stays green when the entry is dropped but the attribute is also written elsewhere:
+Use it to check that a `hostDirectives` entry is really what sets an attribute. An assertion on the
+attribute alone stays green when the entry is dropped but the attribute is also written elsewhere:
 
 ```ts
+import { TestBed } from '@angular/core/testing';
+import { hostElement } from 'vitest-auto-spy/angular';
+
 const fixture = TestBed.createComponent(CardComponent); // hostDirectives: [TestIdDirective]
 
 expect(fixture).toHaveDirectiveApplied(TestIdDirective); // no selector: the root element counts

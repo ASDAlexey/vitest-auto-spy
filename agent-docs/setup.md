@@ -105,12 +105,10 @@ nothing was left. The class form takes any class, including one that does not ex
 (`expectUnhandledObservableErrors([HttpErrorResponse])`), and `{ message }` matches any object with a
 string `message`.
 
-**`countStrayTimers()` cannot see a timer scheduled under fake timers, and that does not compose
-away.** `vi.useFakeTimers()` assigns its own `setTimeout` over the tracking wrapper, so everything
-the fake clock hands out bypasses the count entirely — which makes `expect(countStrayTimers()).toBe(0)`
-vacuous in any file running on a frozen clock, `setupAutoSpy({ strayTimers: true, globalFakeTimers: true })`
-included. Read `vi.getTimerCount()` for the fake clock's own backlog; the two answer different
-questions and neither covers the other. A handle cleared by the number it coerces to
+**`countStrayTimers()` counts real timers only.** `vi.useFakeTimers()` assigns its own `setTimeout`
+over the tracking wrapper, so the fake clock's handouts are not counted; they cannot stray either,
+since `vi.useRealTimers()` discards them. A real timer scheduled before the fakes is still counted
+and still swept. Read `vi.getTimerCount()` for the fake queue. A handle cleared by the number it coerces to
 (`clearTimeout(+handle)`) or through its own `close()` is forgotten properly now, so those stopped
 being counted as strays.
 
@@ -427,10 +425,15 @@ a behaviour change —`stubConstructor(globalThis, 'WebSocket', …)` is the too
   raise "Response with null body status cannot have body" about a field whose old meaning was the
   opposite; 205 and 304 are the same.
 - `blockNetwork` leaves `fetch` alone while `Symbol.for('fetch-interceptor')` is on `globalThis`
-  (MSW `setupServer`, nock 14), so MSW handlers keep answering; XHR stays blocked for what MSW does
+  (MSW 2 `setupServer`, nock 14), so MSW handlers keep answering; XHR stays blocked for what MSW does
   not handle. MSW's `onUnhandledRequest: 'error'` exempts asset-looking URLs (`.svg`, `.json`,
-  fonts…); a last `http.all('*', () => HttpResponse.error())` is the hard floor. MSW's browser
-  `setupWorker` has not been checked.
+  fonts…); a last `http.all('*', () => HttpResponse.error())` is the hard floor.
+- **MSW 3's `setupServer` intercepts at the socket** (`@mswjs/interceptors` 0.45), and `blockNetwork`
+  steps aside while it listens: MSW's `onUnhandledFrame` decides unhandled requests, and blocking
+  resumes after `server.close()`. MSW 3 cannot answer happy-dom's own `fetch` / XHR (a
+  `Network error`) — run MSW specs under jsdom. The browser-mode `setupWorker` leaves no trace to
+  detect: use `setupAutoSpy({ blockNetwork: { fetch: false, xhr: false } })`; `{ fetch: false }`
+  alone still fails a handled XHR.
 
 `restoreTimerGlobals` is on by default and needs no thought unless you turn it off: uninstalling
 fake timers under happy-dom **deletes** `Date` instead of restoring it (the global is inherited from
@@ -894,13 +897,19 @@ cancels — jsdom answers every Web Storage write with a real `setTimeout(…, 0
 storage probe runs under it.
 
 **`test.concurrent` earns one warning per worker, and it is worth reading rather than silencing.**
-The console and document guards assume one test at a time: the document snapshot and the console
-window are opened and judged per test, so with two in flight a finding can be charged to the other
-one — or cleared before anything sees it. The unconfigured-read counter keeps a window per concurrent
-test, and a read made while several were in flight is reported once, after the last, naming them
-all. The restores still run for every test, and the skipped-teardown net remembers per test rather
-than per file. Run the files that need the console or document guard sequentially, or keep
-`test.concurrent` for files whose setup passes `strayConsole: 'off'` and `documentPollution: 'off'`.
+The document guard judges one test at a time: its snapshot is opened and judged per test, so with
+two in flight a finding can be charged to the other one — or cleared before anything sees it. The
+console guard charges a line to the test that wrote it (carried through awaits and timers) only when
+two things exist: `AsyncLocalStorage`, loaded through `process.getBuiltinModule('node:async_hooks')`,
+and a per-test hook from the runner, `TestRunner.getSuiteHooks`. Vitest browser mode has no such
+module; a runner without suite hooks gives no hook. Missing either, the console guard keeps one
+shared window and can blame the other test, as the document guard does. The console spies are
+still one set on the global `console`, so one test's spy absorbs its siblings' output. The
+unconfigured-read counter keeps a window per concurrent test, and a read made while several were in
+flight is reported once, after the last, naming them all. The restores still run for every test,
+and the skipped-teardown net remembers per test rather than per file. Run the files that need these
+guards sequentially, or give the files that keep `test.concurrent` a setup with
+`documentPollution: 'off'` (and `strayConsole: 'off'` where console records are shared).
 
 **What `/setup` costs per test:** microseconds, for every option including `preset: 'strict'`
 (numbers: `/core/performance`). Every guard is a step in one

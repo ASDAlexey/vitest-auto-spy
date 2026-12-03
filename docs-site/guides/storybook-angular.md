@@ -118,17 +118,23 @@ What each part of the stories file does:
   every story shares the same spy. That is why the meta's `beforeEach` calls `resetAutoSpy(cart)`: it
   clears the previous story's calls and answers. After the reset, a method returns `undefined` until
   you give it an answer again.
+- **A `void` method needs no answer after the reset.** The same holds for `Promise<void>` when the
+  component only awaits it: `await undefined` resolves at once. If the code calls `.then()` on the
+  result, give the method `resolveWith()`.
 - **Configure in `beforeEach`, not in `play`.** `play` runs after the component has rendered, and
   this component calls `total()` while it is being built. Storybook runs the meta's `beforeEach`
   (it sets up `total`), then the story's (it sets up `checkout`), and only then renders the component.
 - **`cart.checkout.resolveWith(order)`** answers every call with `order`. With
   **`calledWith('tok_abc')`** in front, only a call with that token gets the answer; any other call
   returns `undefined`.
+- **`calledWith` sets up an answer; it does not check anything.** It compares arguments by value,
+  like `toHaveBeenCalledWith`, so an equal object matches too. To check the call, use `expect` in
+  `play`.
 - **`findByRole` waits** until the element appears, so it also covers data the component loads
   asynchronously, for example in `ngOnInit`. Use `getBy…` only for what is there on the first render.
-- **`expect` comes from `vitest`**, not from `storybook/test`. All the usual spy matchers work:
-  `toHaveBeenCalledWith`, `toHaveBeenCalledTimes`, `toHaveBeenCalled`. See
-  [the next section](#why-expect-comes-from-vitest).
+- **`expect` comes from `vitest`** here, because the file imports `vitest` anyway. The `expect`
+  from `storybook/test` works too. All the usual spy matchers work: `toHaveBeenCalledWith`,
+  `toHaveBeenCalledTimes`, `toHaveBeenCalled`. See [the next section](#why-expect-comes-from-vitest).
 - **`tags: ['!dev', '!autodocs']`** hides these stories from the Storybook sidebar and docs page but
   keeps them in the test run. They import `vitest`, which does not load in `storybook dev`, so
   without these tags they would break the Storybook UI. Keep
@@ -136,23 +142,20 @@ What each part of the stories file does:
 
 ## Why `expect` comes from `vitest`
 
-`storybook/test` has its own `expect`, and Storybook's examples use it. With this library's spies it
-fails:
+The example imports `expect` from `vitest` because these stories run only as tests and import
+`vitest` already. The `expect` from `storybook/test` accepts this library's spies too, and each of
+its assertions shows up in the Interactions panel:
 
-```text
-TypeError: [Function] is not a spy or a call to a spy!
+```ts
+import { expect } from 'storybook/test';
+
+expect(cart.checkout).toHaveBeenCalledWith('tok_abc');
 ```
 
-Storybook's `expect` wraps the spy in a new function before the matcher sees it. The `expect` from
-`vitest` passes the spy through unchanged.
-
-Two ways around it:
-
-- **Import `expect` from `vitest`**, as in the example. You lose the Interactions panel entries, but
-  these stories are hidden from the UI anyway.
-- **Switch the file to runner mocks:** call `setSpyEngine('runner')` from `vitest-auto-spy/setup` at
-  the top of the stories file, before `provideAutoSpy`. Every method is then a `vi.fn()`, and Storybook's `expect` accepts
-  it. You trade some speed and memory for the panel.
+Storybook's `expect` wraps every function argument in a new function, unless the function has its
+own enumerable keys. Every spy has one, `_isMockFunction`, so the matcher receives the spy itself.
+That is also the one key `Object.keys(spy)` and `{ ...spy }` show; a `vi.fn()` shows it among its
+`mock*` keys.
 
 ## What this is not
 
@@ -168,3 +171,16 @@ Two ways around it:
   providers.
 - [Control helpers](/core/control-helpers) — `calledWith`, `resolveWith`, `resetAutoSpy`.
 - [Spec patterns](/recipes) — conventions for large Angular test suites; most apply to stories too.
+
+::: details Older versions
+In vitest-auto-spy 5.71.0 and earlier, a spy has no own enumerable keys. Storybook's `expect` then
+fails with:
+
+```text
+TypeError: [Function] is not a spy or a call to a spy!
+```
+
+On those versions, import `expect` from `vitest`. Another option is `setSpyEngine('runner')` from
+`vitest-auto-spy/setup`, called at the top of the stories file, before `provideAutoSpy`. It is a
+workaround for those versions only; newer versions do not need it.
+:::

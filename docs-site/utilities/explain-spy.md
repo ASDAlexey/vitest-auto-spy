@@ -87,12 +87,16 @@ explainSpy(spy.load); // a single method spy; the report uses the spy's name
 | Argument | Type                                                                    | Meaning                            |
 | -------- | ----------------------------------------------------------------------- | ---------------------------------- |
 | `spy`    | an object of spies (from `createSpyFromClass` etc.) or one spied method | What to explain                    |
-| `member` | `string` (optional)                                                     | Only this member of the spy object |
+| `member` | `string` or `symbol` (optional)                                         | Only this member of the spy object |
 
 - Spies from `createSpyFromClass`, `createAutoMock`, `createFunctionSpy` and `mockDeep` all work. A
   `mockDeep` child works as `explainSpy(api.repo, 'find')` or `explainSpy(api.repo.find)`.
 - A getter or setter spy is reported as `get name` / `set name`. Naming it
   (`explainSpy(users, 'name')`) does not call the getter, so it records no extra call.
+- A method behind a symbol key is printed as the computed key you would write, `[Symbol(refresh)]`,
+  and its calls as `[Symbol(refresh)](1)`. Two symbols with the same description are numbered in
+  key order, `[Symbol(token) 1 of 2]` and `[Symbol(token) 2 of 2]`, because the description is all a
+  symbol prints. Pass the symbol itself to ask about one: `explainSpy(cache, refresh)`.
 - A method the test never called and never configured is left out. It would only report that there
   is nothing to report.
 

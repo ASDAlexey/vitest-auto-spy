@@ -111,7 +111,7 @@ For `IntersectionObserver`, `ResizeObserver` and `MutationObserver`, use the rea
 
 `createSpyClass(Foo)` replaces the constructor only. If your code also reads statics from the class
 (`Foo.isSupported()`, `Foo.create()`, `Foo.VERSION`), pass `{ statics: true }` as its third argument.
-What each kind of static becomes: [Bridging `Spy<T>` and `T`](/core/spy-typing).
+The statics are then typed too, so the spec needs no cast. What each kind of static becomes: [Bridging `Spy<T>` and `T`](/core/spy-typing).
 
 ### A constructor that is a member of a double
 

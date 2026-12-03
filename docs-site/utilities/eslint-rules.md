@@ -3597,6 +3597,9 @@ Reports a run of `fixture.componentRef.setInput('name', value)` calls on one fix
 that name against nothing: a typo or a renamed input logs `NG0303` and changes nothing, and the test
 fails later on unrelated state. `setInputs` checks every name first and types the values.
 
+The rule stays silent in a file that never renders, because `setInputs` renders and `setInput` does
+not.
+
 ```ts
 it('shows the updated title', async () => {
   fixture.componentRef.setInput('title', 'Hi'); // ❌ an unknown name is an NG0303 and no change
@@ -3649,6 +3652,13 @@ which the edit then names, as long as the fixture is the same binding where the 
 - The input name must be a string literal. A computed name cannot be written as a key.
 - The call must be a statement of its own. A result used anywhere is an effect the rule cannot
   account for.
+- The file must render somewhere: `detectChanges`, `whenStable`, `whenRenderingDone`, `stable`,
+  `autoDetectChanges`, `ComponentFixtureAutoDetect`, `TestBed.tick()`, `render`, `renderShallow` or
+  `setInputs`, anywhere in it. A file with none of these sets inputs and reads the instance without
+  a render. There the suggestion would add the first render, and that render reports the required
+  input nobody set (`NG0950`), the provider nobody registered (`NG0201`) or the pipe the module never
+  declared (`NG0302`). On the 1771-file project that shape is 42 of the 122 rewritten files and 13 of
+  the 20 that stay red after the zone.js fix.
 - A run continues while the statements are adjacent, with no comment between them, on the same
   fixture, and name inputs the run has not set yet. **The same input twice ends the run:** the spec is
   saying "and now it changes", and merging them would duplicate a key.
