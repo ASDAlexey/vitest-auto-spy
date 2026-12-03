@@ -36,6 +36,16 @@ describe('createFastSpy', () => {
     expect(isFastSpy('not a spy')).toBe(false);
   });
 
+  it("keeps one own enumerable key, which Storybook's instrumented expect needs to pass a spy through", () => {
+    const spy = createFastSpy();
+    const descriptorOf = (target: object): PropertyDescriptor | undefined => Object.getOwnPropertyDescriptor(target, '_isMockFunction');
+
+    expect(Object.keys(spy)).toEqual(['_isMockFunction']);
+    expect(Object.keys({ ...spy })).toEqual(['_isMockFunction']);
+    expect(Object.keys(vi.fn())).toEqual(expect.arrayContaining(Object.keys(spy)));
+    expect(descriptorOf(spy)?.get).toBe(descriptorOf(createFastSpy())?.get);
+  });
+
   it('records a call exactly as the runner does', () => {
     const ours = createFastSpy((value: unknown) => value, 'load');
     const theirs = vi.fn((value: unknown) => value);

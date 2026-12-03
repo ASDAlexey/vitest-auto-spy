@@ -200,6 +200,15 @@ virtual console used to write past every spy. The guard routes them to the conso
 on. So `consoleErrorSpy` absorbs happy-dom's `NotSupportedError … Iframe page loading is disabled`
 like any other `console.error`, and the test can assert it.
 
+**Under `test.concurrent`, a line is charged to the test that wrote it.** In a file with a concurrent
+test, each test of the file gets its own record of what it wrote, carried by `AsyncLocalStorage`
+through its awaits, timers and callbacks. A line written while two tests are in flight fails the test
+whose code wrote it, not the one that started last. The spies are still one set on the one global
+`console`: a spy that one concurrent test installs absorbs what its siblings write too. Where there
+is no `AsyncLocalStorage` (Vitest browser mode), or the runner does not expose a suite's hooks (Vitest
+5 does), the guard keeps a single record and can blame the other test, as
+[the concurrency warning](/utilities/setup#under-test-concurrent) says.
+
 **Common mistake:** `vi.spyOn(console, 'error')` without an implementation. It passes the call on, so
 the line still prints and the guard still fails the test:
 `vi.spyOn(console, 'error') calls through — add .mockImplementation(() => undefined).` The

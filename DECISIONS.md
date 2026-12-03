@@ -8,6 +8,57 @@ reason.
 
 Shipped work is not here either — it is in `CHANGELOG.md` and in git history.
 
+## `countStrayTimers()` and the fake clock: real timers only, 2026-12-03
+
+- [~] **Counting what the fake clock holds.** Not done. Measured on Vitest 5.0.2 (jsdom and node): a
+  real timer scheduled before `vi.useFakeTimers()` is counted and is still cancelled by the sweep
+  with the fakes installed; a fake one is not counted, and `vi.useRealTimers()` discards it. The fake
+  queue therefore cannot outlive the file, which is the only thing the count exists to catch.
+  Re-wrapping over the fake `setTimeout` is unsound: the uninstall puts back the wrapper fake-timers
+  saved, orphaning every fake handle in the map (the count sticks) and sending fake ids to the real
+  `clearTimeout` at the sweep. Adding the fake count has no runner-neutral public API: Vitest has
+  `vi.getTimerCount()`, `node:test`'s `mock.timers` replaces the globals with no count, and Bun's
+  fakes live inside its native timers. Documented as "counts real timers only", with
+  `vi.getTimerCount()` beside it for a test that should drain its fake clock.
+- [~] **Telling Angular's race frame apart in `'immediate'` mode.** Not done: it needs Angular's
+  notification-phase flag or a stack match on a function name. The stub reports Angular's
+  re-entry error with the fix (`'queued'`) instead.
+
+## The console guard under `test.concurrent`: a record per test, only where a test is concurrent, 2026-12-03
+
+The output arrives through the global `console` with nothing naming its test, so attribution rides
+`AsyncLocalStorage`: an `aroundEach` runs each test inside a store that its awaits, timers and
+callbacks inherit. A permanent `aroundEach` cost ~3 µs per test (5000 empty tests: ~81 → ~97 ms),
+measurable next to the 23 µs `strayConsole: 'throw'` costs, so the hook is pushed onto the suite's
+hooks from the guard's `beforeAll` (`TestRunner.getSuiteHooks`) only when the suite holds a concurrent
+test. Sequential files read one optional field per console call: 5000 tests, ~85 vs ~86 ms.
+
+- [~] **Keying by `context.task`, as the teardown net does.** The net's steps receive the context; a
+  console call does not.
+- [~] **`enterWith` from the `beforeEach`.** The hook's frame is restored when the runner's `await`
+  resumes, so the test body never sees the store.
+- [~] **Per-test console snapshots.** The spies stay one set on one `console`; a per-test snapshot
+  would take a sibling's spy off mid-test just as the shared one does.
+
+## Storybook's instrumenter and the fast spy, 2026-12-03
+
+- [x] **One own enumerable key per spy.** Storybook's instrumenter wraps any function argument without
+      own enumerable keys, so the matcher got the wrapper. A data property cost +24 B per method spy
+      (`bench:memory`, 100 methods all called: 87,639 → 90,031 B) because it grows the spy's full
+      property array; `_isMockFunction` as an accessor with one getter shared by every spy lives on the
+      hidden class and measured 87,625 B.
+
+## `mockReset: true` keeps `calledWith` rules, 2026-12-03
+
+- [~] **Dropping `calledWith` rules on `mockReset`** — not done. `mockReset` resets the mock: it drops
+  `mockReturnValue` / `mockImplementation` exactly as it does on a `vi.fn()`, on both spy engines.
+  The rules are configuration of the double, usually written once in `beforeEach`, and
+  `resetAutoSpy` is the call that resets the double and drops both. `vitest-mock-extended` drops the
+  rules only because it stores them as the mock's implementation (`calledWithFn` wraps
+  `mockImplementation`), not as a contract. Changing it would silently strip every rule from suites
+  that run `mockReset: true` with rules set at file scope, which the migration pages already tell
+  people to keep. The difference is in the `vitest-mock-extended` table of the comparison page.
+
 ## Entry layout and tarball trim, 2026-11-07
 
 - **`/nestjs` and `/console` are solo, `/jasmine` is hosted on the root.** All three load in every

@@ -200,10 +200,11 @@ Much of `vitest-mock-extended`'s traffic comes from one recipe. Prisma's testing
 `PrismaClient` with its `mockDeep`. Version 5.1.1 (2026-08-02) had 897 290 downloads in the week to
 2026-09-18.
 
-| Before you choose | vitest-mock-extended | vitest-auto-spy          |
-| ----------------- | -------------------- | ------------------------ |
-| Vitest peer range | `>=4.0.0`            | `>=2.1.0`                |
-| Runners           | Vitest only          | Vitest, Bun, `node:test` |
+| Before you choose | vitest-mock-extended | vitest-auto-spy                               |
+| ----------------- | -------------------- | --------------------------------------------- |
+| Vitest peer range | `>=4.0.0`            | `>=2.1.0`                                     |
+| Runners           | Vitest only          | Vitest, Bun, `node:test`                      |
+| `mockReset()`     | drops `calledWith`   | keeps `calledWith`; `resetAutoSpy` drops both |
 
 The same recipe with this package's `mockDeep` adds typed `resolveWith` / `rejectWith`,
 `resolveWithPerCall`, `resetAutoSpy` over the whole tree and an interactive `$transaction`. See

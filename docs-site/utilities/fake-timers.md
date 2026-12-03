@@ -185,9 +185,23 @@ Either way, the clock goes back afterwards. If your spec advanced the fake clock
 that advance is kept: a block that moved the clock by a minute leaves it a minute later than before
 the block.
 
-::: warning `countStrayTimers()` is blind under fake timers
-`vi.useFakeTimers()` puts its own `setTimeout` over the [stray-timer](./setup) tracking, so nothing
-the fake clock schedules is counted. `expect(countStrayTimers()).toBe(0)` proves nothing in a file on
-a frozen clock. The `strayTimers` option does not work together with `globalFakeTimers` or `setupFakeTimers`.
-For the fake clock's own queue, use `vi.getTimerCount()`.
+::: warning `countStrayTimers()` counts real timers only
+`vi.useFakeTimers()` puts its own `setTimeout` over the
+[stray-timer](./setup#_4-cancelling-timers-that-outlive-their-file) tracking, so what the fake clock
+schedules is not counted. That queue cannot outlive the file: `vi.useRealTimers()` throws it away,
+and `setupFakeTimers` calls it after every test. A real timer started before the fakes is still
+counted, and still cancelled at the end of the file.
+
+To check that a test also drained its fake clock, read `vi.getTimerCount()` in a `describe` that
+has `setupFakeTimers()`:
+
+```ts
+afterEach(() => {
+  expect(vi.getTimerCount()).toBe(0); // the fake clock's queue
+  expect(countStrayTimers()).toBe(0); // the real schedulers
+});
+```
+
+A stray frame from a zoneless Angular spec has its own fixes:
+[Frames under zoneless Angular](./frame-and-rect#a-stray-frame-reported-from-an-angular-spec).
 :::

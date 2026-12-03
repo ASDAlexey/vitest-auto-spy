@@ -1332,22 +1332,22 @@ nothing.
 
 ## Bundle size
 
-The badge says 32.6 kB min+gzip, and that is the whole core entry bundled together. Each subpath is
+The badge says 32.7 kB min+gzip, and that is the whole core entry bundled together. Each subpath is
 a separate entry, and a project pays only for the ones it imports:
 
 | Imported                                      |    min+gzip |
 | --------------------------------------------- | ----------: |
-| `.` — the core entry, what the badge measures | **32.6 kB** |
-| `vitest-auto-spy/angular` on its own          |     42.0 kB |
-| `vitest-auto-spy/angular/doubles`             |     26.9 kB |
+| `.` — the core entry, what the badge measures | **32.7 kB** |
+| `vitest-auto-spy/angular` on its own          |     42.1 kB |
+| `vitest-auto-spy/angular/doubles`             |     27.0 kB |
 | `vitest-auto-spy/angular/diagnostics`         |      8.2 kB |
 | `vitest-auto-spy/angular/matchers`            |      3.2 kB |
-| `vitest-auto-spy/react` / `/vue` / `/svelte`  |     32.6 kB |
-| `vitest-auto-spy/setup`                       |     32.1 kB |
-| `vitest-auto-spy/node`                        |     31.9 kB |
-| `vitest-auto-spy/dom-stubs`                   |     13.4 kB |
+| `vitest-auto-spy/react` / `/vue` / `/svelte`  |     32.7 kB |
+| `vitest-auto-spy/setup`                       |     32.6 kB |
+| `vitest-auto-spy/node`                        |     32.0 kB |
+| `vitest-auto-spy/dom-stubs`                   |     13.6 kB |
 | `vitest-auto-spy/rxjs`                        |      2.9 kB |
-| `vitest-auto-spy/angular-router`              |     12.6 kB |
+| `vitest-auto-spy/angular-router`              |     12.7 kB |
 | `vitest-auto-spy/angular-http`                |      4.4 kB |
 | `vitest-auto-spy/signal-forms`                |      1.3 kB |
 | `vitest-auto-spy/zone`                        |      1.2 kB |

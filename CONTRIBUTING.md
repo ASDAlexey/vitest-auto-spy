@@ -78,9 +78,20 @@ two apart.
 - **Every release audit runs mutations.** A full run takes about 20 minutes on a laptop and is not
   part of `npm run check`. The `mutation` check in the hub's
   `tools/audit-kit/profiles/vitest-auto-spy.toml` is enabled for every `$release-audit`; it runs after
-  the build, with no other checks alongside it. Automatic GitHub runs remain paused. The preserved
-  `mutation.yml` has only a manual trigger and a disabled job (`if: false`); remove that condition
-  to allow manual CI runs. The local `npm run test:mutation` command remains available.
+  the build, with no other checks alongside it.
+- **CI runs it weekly, and on demand.** `mutation.yml` runs on Monday night and from the Actions tab,
+  never on a push or a pull request. Push runs were paused in November: each push cancelled the run
+  before it, and a run that never finished never saved its incremental result, so the next one
+  started over — 956 changed mutants, estimated at about 2.5 hours on a GitHub runner. A weekly run
+  is never cancelled. When one reaches its 165-minute budget, Stryker gets `SIGINT` and saves the
+  mutants it finished, and the cache keeps that partial result too. The next run continues from it.
+- **`npm run test:mutation:branch` mutates only the lines you changed.** It reads
+  `git diff --merge-base master` over the modules under `mutate`, uncommitted edits included, and
+  passes each changed hunk to Stryker as a range (`src/lib/fast-spy.ts:805-805`).
+  `STRYKER_DIFF_BASE=<ref>` diffs against another ref. Most of a short run is the dry run of the
+  whole suite: 13 mutants took 99 seconds. The run is not incremental and does not touch the full
+  run's cache. The score floor still applies, so a hunk with survivors fails the run; the survivors
+  are listed in the same report `test:mutation:survivors` reads.
 - **Runs are incremental.** `reports/mutation/stryker-incremental.json` keeps the last result, and
   the next run tests only mutants in changed code or covered by changed tests. `-- --force` reruns
   everything.
@@ -96,6 +107,26 @@ two apart.
   VS Code turns the location into a link to that line. It reads the last report and runs nothing.
   `reports/mutation/index.html` shows the same mutants over the source, with the tests that ran each
   one.
+- **What was measured, and what was adopted.** Measured on 2026-12-03 over `stray-listeners.ts`,
+  `serialize-args.ts` and `lazy-spy-proxy.ts` (673 mutants, 152 of them static) with `--force`, on a
+  loaded 16-core laptop, so the test runs Stryker counted (`testsCompleted`) are more reliable than
+  the wall time:
+
+  | Run                                                              | Wall time | Tests run | Score   | Survived |
+  | ---------------------------------------------------------------- | --------- | --------- | ------- | -------- |
+  | Default config                                                   | 288 s     | 19 497    | 89.90 % | 68       |
+  | `ignoreStatic: true`                                             | 172 s     | 4 401     | 89.82 % | 68       |
+  | No `StringLiteral`, `ObjectLiteral`, `ArrayDeclaration`, `Regex` | 222 s     | 11 370    | 90.29 % | 54       |
+  | Both                                                             | 322 s     | 4 781     | 89.75 % | 57       |
+
+  `ignoreStatic` ignores only the 5 mutants no test covers and runs the rest of the static ones
+  against their covering tests instead of the whole suite. That is where the time goes, but it is not
+  exact: it hid 1 survivor and turned 3 killed mutants into false survivors, because the module-level
+  code they mutate had already run. The branch run uses it; the full run, the weekly CI run and the
+  release audit do not. Dropping the four mutators would hide survivors that are real gaps:
+  `typeof value === 'symbol'`, the `{ once: true }` of an `abort` listener, the stack-frame
+  regexes. On top of `ignoreStatic` it saves almost nothing, so every mutator stays.
+
 - **The score has a floor.** `thresholds.break` in `stryker.config.mjs` fails the run below it.
   Raise it when you kill survivors; do not lower it to pass.
 

@@ -318,9 +318,14 @@ Cannot spy on export "load". Module namespace is not configurable in ESM.
 - `provideAutoSpy(Api)` отдаёт этот объект в DI Angular.
 - `vi.spyOn(Api.prototype, 'load')` патчит прототип, а это обычный объект.
 
-Для обычной функции, экспортированной из модуля, используйте `vi.mock('./api', { spy: true })` из
-Vitest. Реальные реализации остаются, а каждый экспорт становится спаем. Затем
+Для обычной функции, экспортированной из модуля, в обычном Vitest есть `vi.mock('./api', { spy: true })`.
+Реальные реализации остаются, а каждый экспорт становится спаем. Затем
 [`assertMocked`](/ru/utilities/module-mocks) проверит, что мок применился.
+
+Под `@angular/build:unit-test` это не работает. Этот билдер
+[намеренно отклоняет относительный путь в `vi.mock`](/ru/adapters/angular-how-it-works#why-a-relative-vi-mock-path-is-blocked).
+Там передайте функцию через DI Angular или аргументом в ваш код; подробнее — в разделе
+[«Дайте коду точку подмены»](/ru/utilities/module-mocks#provide-a-real-seam).
 
 **Кстати:** даже в Node спай на экспорт модуля не видит вызовов изнутри этого модуля.
 

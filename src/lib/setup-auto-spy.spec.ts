@@ -1373,10 +1373,10 @@ describe('setupAutoSpy, in file order', { shuffle: false }, () => {
 
       expect(written).toHaveLength(1);
       expect(written[0]).toMatch(
-        /^\[vitest-auto-spy\] "cart > loads" runs as test\.concurrent, and setupAutoSpy\(\)'s per-test guards judge one test at a time/,
+        /^\[vitest-auto-spy\] "cart > loads" runs as test\.concurrent, and setupAutoSpy\(\)'s document guard judges one test at a time/,
       );
       expect(written[0]).toMatch(
-        /Run this file's tests sequentially, or give the files that keep test\.concurrent a setup with strayConsole: 'off' and documentPollution: 'off'\. Said once per worker\.\nDocs: \S+#under-test-concurrent$/,
+        /Run this file's tests sequentially, or give the files that keep test\.concurrent a setup with documentPollution: 'off' \(and strayConsole: 'off' where console records are shared\)\. Said once per worker\.\nDocs: \S+#under-test-concurrent$/,
       );
       // Unconfigured reads no longer lose a sibling's reads under test.concurrent, so the advice leaves them out.
       expect(written[0]).not.toContain('unconfigured');

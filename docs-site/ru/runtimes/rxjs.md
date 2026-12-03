@@ -386,37 +386,86 @@ const { values$, subject } = createObservableWithValues([{ value: 1 }], { return
 
 ## Проверить, что никто не забыл отписаться: `subscriberCount()` {#check-for-a-missing-unsubscribe-subscribercount}
 
-`items$.subscriberCount()` возвращает, сколько подписок на свойство-спай открыто сейчас. Подписка
-перестаёт считаться, когда от неё отписались или когда поток завершился либо упал с ошибкой.
-Проверьте `0` после уничтожения компонента — так ловится утечка подписки:
+Уничтожьте компонент и проверьте, что store больше никто не слушает:
 
 ```ts
-fixture.destroy();
-expect(store.items$.subscriberCount()).toBe(0);
+import { expect, it } from 'vitest';
+import { createSpyFromClass } from 'vitest-auto-spy';
+
+import { CartStore } from './cart.store';
+
+it('lets go of items$ on destroy', () => {
+  const store = createSpyFromClass(CartStore, { observablePropsToSpyOn: ['items$'] });
+  // ...создайте компонент с этим store, чтобы он подписался на store.items$
+
+  fixture.destroy();
+
+  expect(store.items$.subscriberCount()).toBe(0);
+});
 ```
 
-**Отменил ли второй запрос первый?** Оберните Observable, который возвращает `load`, в `log.track(key, source$)`.
-Проверьте `log.events` до вызова `view.unsubscribe()`, чтобы очистка теста не скрыла пропущенную отмену.
-С `mergeMap` вместо `switchMap` подписка A останется открытой и проверка упадёт.
+`subscriberCount()` есть у свойства-спая — Observable-свойства из списка `observablePropsToSpyOn`.
+Метод возвращает, сколько подписок на это свойство открыто прямо сейчас. Подписка перестаёт
+считаться, когда от неё отписались или когда поток завершился либо упал с ошибкой. Если после
+`fixture.destroy()` счётчик больше `0`, компонент оставил подписку открытой.
+
+## Проверить, что запрос отменился: `createSubscriptionLog` {#check-that-a-request-was-cancelled-createsubscriptionlog}
+
+`createSubscriptionLog` записывает, когда на каждый Observable подписались и когда от него
+отписались. С ним можно проверить, что новый запрос отменяет предыдущий, как и должен делать
+`switchMap`. В примере поток вызывает `ProductService.getProduct(id)` при каждой смене выбранного ID:
 
 ```ts
 import { NEVER, Subject, switchMap } from 'rxjs';
-import { expect, vi } from 'vitest';
+import { expect, it } from 'vitest';
+import { createSpyFromClass } from 'vitest-auto-spy';
 import { createSubscriptionLog } from 'vitest-auto-spy/rxjs';
 
-const log = createSubscriptionLog<string>();
-const load = vi.fn((id: string) => log.track(id, NEVER));
-const ids = new Subject<string>();
-const view = ids.pipe(switchMap(load)).subscribe();
-ids.next('A');
-ids.next('B');
+import { ProductService } from './product.service';
 
-expect(log.events.map(({ type, key }) => `${type}:${key}`)).toEqual(['subscribe:A', 'unsubscribe:A', 'subscribe:B']);
-view.unsubscribe();
+it('cancels the request for A when B is selected', () => {
+  const products = createSpyFromClass(ProductService);
+  const log = createSubscriptionLog<string>();
+  // NEVER держит каждый запрос открытым, пока его не отменят
+  products.getProduct.mockImplementation((id) => log.track(id, NEVER));
+
+  const selectedId = new Subject<string>();
+  const view = selectedId.pipe(switchMap((id) => products.getProduct(id))).subscribe();
+  selectedId.next('A');
+  selectedId.next('B');
+
+  expect(log.events.map(({ type, key }) => `${type}:${key}`)).toEqual(['subscribe:A', 'unsubscribe:A', 'subscribe:B']);
+  view.unsubscribe();
+});
 ```
 
-Сам вызов метода ничего не пишет в журнал. Каждая подписка получает свой числовой `subscription`, начиная с 1.
-Событие `unsubscribe` с тем же номером означает, что подписка закрылась: по отмене, завершению потока или ошибке. Журнал не создаёт таймеров и не подписывается на поток отдельно.
+`log.track(key, source$)` возвращает Observable, который ведёт себя как `source$`. Когда на него
+подписываются, в журнал попадает событие `subscribe`. Когда эта подписка закрывается — событие
+`unsubscribe`. Сам вызов `products.getProduct(id)` ничего не пишет в журнал, пишет только подписка.
+
+Подписка закрывается тремя способами: её отменили, источник завершился или упал с ошибкой. Во всех
+трёх случаях в журнале появляется `unsubscribe`. Источник вроде `of(product)` завершается сразу,
+поэтому A закрывается до прихода B, есть `switchMap` или нет. По такому журналу отмену не отличить
+от завершения. `NEVER` не завершается никогда, поэтому `unsubscribe:A` может появиться только из-за
+отмены.
+
+Проверяйте `log.events` до `view.unsubscribe()`. Отписка от view закрывает все открытые запросы,
+и после неё `unsubscribe:A` окажется в журнале, даже если `switchMap` там не было. С `mergeMap`
+вместо `switchMap` запрос A остаётся открытым, и проверка выше падает.
+
+У каждого события три поля: `type`, `key` и `subscription`. `subscription` — номер подписки,
+уникальный для неё и начинающийся с 1. Парное событие `unsubscribe` несёт тот же номер. По нему
+удобно сопоставлять `unsubscribe` с его `subscribe`, например когда на один ключ подписались дважды.
+После `view.unsubscribe()` в примере последнее событие закрывает запрос B:
+
+```ts
+expect(log.events.at(-1)).toEqual({ type: 'unsubscribe', key: 'B', subscription: 2 });
+```
+
+`track` не запускает таймеров, поэтому с fake timers и `fakeAsync` он работает так же.
+
+`mockImplementation` заменяет у метода хелперы потоков, так что `nextWith` на него больше не
+действует. Подробнее — в конце раздела [Куда уходит ошибка `throwWith`](#where-a-throwwith-error-goes).
 
 ## Сбрасывать потоки между тестами {#reset-streams-between-tests}
 

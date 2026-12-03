@@ -206,7 +206,7 @@ function self(value: unknown): FastSpy {
  */
 const FAST_SPY_PROTOTYPE: Record<PropertyKey, unknown> = Object.create(Function.prototype);
 
-/** Attach one shared method to a prototype, non-enumerable as the runner's own mock methods are not enumerable in a spread. */
+/** Attach one shared method to a prototype, non-enumerable so a spread or `Object.keys` stays one key wide. */
 function defineMember(prototype: object, key: PropertyKey, value: unknown): void {
   Object.defineProperty(prototype, key, { value, writable: true, configurable: true, enumerable: false });
 }
@@ -800,6 +800,10 @@ function invoke(spy: FastSpy, thisArg: unknown, args: unknown[], newTarget: Func
   return returned;
 }
 
+// Own and enumerable because Storybook's instrumented `expect` wraps a function argument with no own
+// enumerable key, and the wrapper is not a spy. An accessor lives on the shared map, not in a slot per spy.
+const OWN_MOCK_MARK: PropertyDescriptor = { get: () => true, configurable: true, enumerable: true };
+
 /**
  * Create a fast spy wrapping `implementation`.
  *
@@ -827,6 +831,7 @@ export function createFastSpy(implementation?: Func, name?: string): FastSpy {
   Object.setPrototypeOf(spy, FAST_SPY_PROTOTYPE);
   spy[CONFIG] = config;
   spy[STATE] = undefined;
+  Object.defineProperty(spy, '_isMockFunction', OWN_MOCK_MARK);
 
   // Only when it differs: redefining `length` costs every spy a map transition, and a method spy's
   // implementation is the dispatch, whose rest parameter already makes it 0.

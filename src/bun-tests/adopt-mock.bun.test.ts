@@ -23,6 +23,37 @@ describe('adoptMock on bun:test', () => {
     expect(load).toHaveBeenCalledTimes(3);
   });
 
+  it('keeps mock.settledResults aligned with the calls recorded before adoption', async () => {
+    const reason = new Error('boom');
+    const load = mock((id: number): number | Promise<number> => {
+      if (id === 1) {
+        throw reason;
+      }
+
+      return id === 2 ? Promise.resolve(20) : id;
+    });
+
+    load(0);
+    expect(() => load(1)).toThrow('boom');
+    const pending = load(2);
+
+    const adopted = adoptMock(load);
+
+    adopted.calledWith(3).mockReturnValue(30);
+    load(3);
+
+    expect(adopted.mock.settledResults).toEqual([
+      { type: 'fulfilled', value: 0 },
+      { type: 'rejected', value: reason },
+      { type: 'incomplete', value: undefined },
+      { type: 'fulfilled', value: 30 },
+    ]);
+
+    await pending;
+
+    expect(adopted.mock.settledResults[2]).toEqual({ type: 'fulfilled', value: 20 });
+  });
+
   it('reverts to the previous implementation on resetAutoSpy', () => {
     const load = mock((id: number) => `real ${id}`);
 

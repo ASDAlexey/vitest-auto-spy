@@ -1330,22 +1330,22 @@ README бенчмарка Angular-рендера описывает методи
 
 ## Размер бандла {#bundle-size}
 
-Бейдж говорит 32,6 кБ min+gzip, и это вся корневая точка входа, собранная вместе. Каждый подпуть —
+Бейдж говорит 32,7 кБ min+gzip, и это вся корневая точка входа, собранная вместе. Каждый подпуть —
 отдельная точка входа, и проект платит только за те, что импортирует:
 
 | Импортировано                                    |    min+gzip |
 | ------------------------------------------------ | ----------: |
-| `.` — корневая точка входа, то, что меряет бейдж | **32,6 кБ** |
-| `vitest-auto-spy/angular` сам по себе            |     42,0 кБ |
-| `vitest-auto-spy/angular/doubles`                |     26,9 кБ |
+| `.` — корневая точка входа, то, что меряет бейдж | **32,7 кБ** |
+| `vitest-auto-spy/angular` сам по себе            |     42,1 кБ |
+| `vitest-auto-spy/angular/doubles`                |     27,0 кБ |
 | `vitest-auto-spy/angular/diagnostics`            |      8,2 кБ |
 | `vitest-auto-spy/angular/matchers`               |      3,2 кБ |
-| `vitest-auto-spy/react` / `/vue` / `/svelte`     |     32,6 кБ |
-| `vitest-auto-spy/setup`                          |     32,1 кБ |
-| `vitest-auto-spy/node`                           |     31,9 кБ |
-| `vitest-auto-spy/dom-stubs`                      |     13,4 кБ |
+| `vitest-auto-spy/react` / `/vue` / `/svelte`     |     32,7 кБ |
+| `vitest-auto-spy/setup`                          |     32,6 кБ |
+| `vitest-auto-spy/node`                           |     32,0 кБ |
+| `vitest-auto-spy/dom-stubs`                      |     13,6 кБ |
 | `vitest-auto-spy/rxjs`                           |      2,9 кБ |
-| `vitest-auto-spy/angular-router`                 |     12,6 кБ |
+| `vitest-auto-spy/angular-router`                 |     12,7 кБ |
 | `vitest-auto-spy/angular-http`                   |      4,4 кБ |
 | `vitest-auto-spy/signal-forms`                   |      1,3 кБ |
 | `vitest-auto-spy/zone`                           |      1,2 кБ |

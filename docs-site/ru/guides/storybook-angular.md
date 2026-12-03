@@ -118,16 +118,22 @@ export class CartComponent {
   загрузке файла, и все стори работают с одним спаем. Поэтому `beforeEach` у `meta` вызывает
   `resetAutoSpy(cart)`: он стирает вызовы и ответы предыдущей стори. После сброса метод возвращает
   `undefined`, пока вы снова не зададите ему ответ.
+- **Методу `void` ответ после сброса не нужен.** Это верно и для `Promise<void>`, если компонент
+  только ждёт результат через `await`: `await undefined` завершается сразу. Если код вызывает
+  `.then()` у результата, задайте методу `resolveWith()`.
 - **Настраивайте в `beforeEach`, а не в `play`.** `play` запускается после рендера, а этот компонент
   вызывает `total()` ещё при создании. Storybook выполняет `beforeEach` у `meta` (он настраивает `total`), затем у
   стори (он настраивает `checkout`) и только потом рендерит компонент.
 - **`cart.checkout.resolveWith(order)`** отвечает `order` на любой вызов. С **`calledWith('tok_abc')`**
   перед ним ответ получает только вызов с этим токеном; любой другой вернёт `undefined`.
+- **`calledWith` задаёт ответ, а не проверяет вызов.** Аргументы он сравнивает по значению, как
+  `toHaveBeenCalledWith`, поэтому подходит и равный объект. Сам вызов проверяйте через `expect` в
+  `play`.
 - **`findByRole` ждёт**, пока элемент появится, поэтому подходит и для данных, которые компонент
   загружает асинхронно, например в `ngOnInit`. `getBy…` — только для того, что есть при первом рендере.
-- **`expect` берётся из `vitest`**, а не из `storybook/test`. Работают все привычные матчеры спаев:
-  `toHaveBeenCalledWith`, `toHaveBeenCalledTimes`, `toHaveBeenCalled`. Почему — в
-  [следующем разделе](#why-expect-comes-from-vitest).
+- **`expect` берётся из `vitest`**, потому что файл всё равно импортирует `vitest`. `expect` из
+  `storybook/test` тоже работает. Работают все привычные матчеры спаев: `toHaveBeenCalledWith`,
+  `toHaveBeenCalledTimes`, `toHaveBeenCalled`. Подробнее — в [следующем разделе](#why-expect-comes-from-vitest).
 - **`tags: ['!dev', '!autodocs']`** прячет эти стори из боковой панели и страницы документации
   Storybook, но оставляет их в прогоне тестов. Они импортируют `vitest`, который не загружается в `storybook dev`,
   поэтому без этих тегов стори сломали бы интерфейс Storybook. Держите их в отдельном файле, например `*.test.stories.ts`, чтобы стори для
@@ -135,23 +141,20 @@ export class CartComponent {
 
 ## Почему `expect` берётся из `vitest` {#why-expect-comes-from-vitest}
 
-У `storybook/test` есть свой `expect`, и примеры Storybook используют его. Со спаями этой библиотеки
-он падает:
+Пример импортирует `expect` из `vitest`, потому что эти стори запускаются только как тесты и уже
+импортируют `vitest`. `expect` из `storybook/test` тоже принимает спаи этой библиотеки, и каждая
+его проверка появляется в панели Interactions:
 
-```text
-TypeError: [Function] is not a spy or a call to a spy!
+```ts
+import { expect } from 'storybook/test';
+
+expect(cart.checkout).toHaveBeenCalledWith('tok_abc');
 ```
 
-`expect` из Storybook оборачивает спай в новую функцию, и матчер получает обёртку. `expect` из
-`vitest` передаёт спай как есть.
-
-Два способа обойти:
-
-- **Импортировать `expect` из `vitest`**, как в примере. Вы теряете записи в панели Interactions, но
-  эти стори и так скрыты из интерфейса.
-- **Перевести файл на моки раннера:** вызвать `setSpyEngine('runner')` из `vitest-auto-spy/setup` в
-  начале файла со стори, до `provideAutoSpy`. Тогда каждый метод — `vi.fn()`, и `expect` из Storybook его принимает. Вы платите за
-  панель частью скорости и памяти.
+`expect` из Storybook оборачивает каждый аргумент-функцию в новую функцию, если у функции нет
+собственных перечислимых ключей. У каждого спая такой ключ есть, `_isMockFunction`, поэтому матчер
+получает сам спай. Этот же единственный ключ показывают `Object.keys(spy)` и `{ ...spy }`; у
+`vi.fn()` он есть среди ключей `mock*`.
 
 ## Чем это не является {#what-this-is-not}
 
@@ -168,3 +171,16 @@ TypeError: [Function] is not a spy or a call to a spy!
 - [Хелперы управления](/ru/core/control-helpers) — `calledWith`, `resolveWith`, `resetAutoSpy`.
 - [Паттерны спек](/ru/recipes) — соглашения больших наборов тестов на Angular; большинство подходит и
   для стори.
+
+::: details Старые версии
+В vitest-auto-spy 5.71.0 и более ранних у спая нет собственных перечислимых ключей. Тогда `expect`
+из Storybook падает с ошибкой:
+
+```text
+TypeError: [Function] is not a spy or a call to a spy!
+```
+
+На этих версиях импортируйте `expect` из `vitest`. Другой вариант — вызвать `setSpyEngine('runner')`
+из `vitest-auto-spy/setup` в начале файла со стори, до `provideAutoSpy`. Это обходной путь только
+для этих версий; в новых он не нужен.
+:::
