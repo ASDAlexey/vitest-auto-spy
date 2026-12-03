@@ -2699,7 +2699,33 @@ prices.price('apple'); // 5 from the original
 
 With `passthrough: true`, configuring `calledWith` still turns off the original for that method. Use `'unmatched'` if you want both answers.
 
-For a runner mock, pass the option when you first adopt it. For a module, pass it when you build the namespace:
+## A class instance
+
+Pass a real instance of your class. Its prototype methods are spied too, and the original runs with the instance as `this`.
+
+```ts
+import { createSpyFromInstance } from 'vitest-auto-spy';
+
+class PriceService {
+  price(sku: string): number {
+    return sku.length;
+  }
+}
+
+const prices = createSpyFromInstance(new PriceService(), { passthrough: 'unmatched' });
+prices.price.calledWith('sale').mockReturnValue(0);
+
+prices.price('sale'); // 0
+prices.price('apple'); // 5 from PriceService.price
+```
+
+`createSpyFromClass` has no `passthrough` option. It builds a double without an instance, so there is no original to call. Create the instance yourself and pass it to `createSpyFromInstance`.
+
+## Runner mocks and modules
+
+A runner mock is a mock from your test runner, such as `vi.fn()`. `adoptMock` adopts it: it adds this library's helpers, such as `calledWith`, to that mock. Pass `passthrough` on the first `adoptMock` call.
+
+For a module, pass `passthrough` to `moduleNamespace` when you build the namespace. A later `adoptMock` on one of its functions needs no options.
 
 ```ts
 import { vi } from 'vitest';
@@ -2712,10 +2738,19 @@ const mock = adoptMock(
 mock.calledWith('sale').mockReturnValue(0);
 
 const namespace = moduleNamespace({ price: (sku: string) => sku.length }, { passthrough: 'unmatched' });
-adoptMock(namespace.price).calledWith('sale').mockReturnValue(0);
+adoptMock(namespace.price).calledWith('sale').mockReturnValue(0); // the namespace already has passthrough
 ```
 
-A matched answer wins, even `undefined`. A `mustBeCalledWith` miss throws instead of running the original. On a `calledWith` miss, an explicit default such as `returns: { price: 10 }` wins. Otherwise the original runs once. A limited rule such as `calledWith('sale').once()` stops matching after its last use.
+## Which answer wins
+
+For each call, the spy picks the first answer that applies:
+
+1. A matched `calledWith` answer, even `undefined`.
+2. On a `mustBeCalledWith` miss, an error. The original does not run.
+3. On a `calledWith` miss, an explicit default. Set it with `returns`, next to `passthrough` and keyed by method name: `{ passthrough: 'unmatched', returns: { price: 10 } }`. Only `createSpyFromInstance` takes `returns`; `moduleNamespace` and `adoptMock` do not.
+4. Otherwise, the original. It runs once for that call.
+
+A limited rule such as `calledWith('sale').once()` stops matching after its last use. Later calls with `'sale'` fall through to the next step.
 
 Instance methods run on the original instance. Module functions and adopted mocks receive the caller’s `this`. If the adopted mock had no implementation, a miss returns `undefined`.
 
@@ -4625,19 +4660,40 @@ a class in its own right; see [Constructor doubles](https://asdalexey.github.io/
 ### The class's statics — `{ statics: true }`
 
 Code often reads static members off the class it constructs: a `Worker.isSupported()` check, a
-`Client.create()` factory, a `VERSION` constant. Without them the replacement fails inside production
-code with `SpyClass.isSupported is not a function`. The third argument copies them over:
+`Client.create()` factory, a `VERSION` constant. A plain `createSpyClass(Class)` has none of them, so
+production code fails with `SpyClass.isSupported is not a function`. Pass `{ statics: true }` to copy
+them onto the spy class:
 
 ```ts
-const SdkSpy = createSpyClass(Sdk, undefined, { statics: true }) as unknown as typeof Sdk;
+import { expect, it } from 'vitest';
+import { createSpyClass, mockValueProp } from 'vitest-auto-spy';
 
-expect(SdkSpy.VERSION).toBe('2.1.0'); // data, copied as it is
-expect(vi.isMockFunction(SdkSpy.create)).toBe(true); // a base class's static, spied like its own
+import { ConnectionService } from './connection.service';
+
+// Sdk is the global class the vendor's <script> tag defines.
+it('creates the client through the static factory', () => {
+  const service = new ConnectionService();
+  const SdkSpy = createSpyClass(Sdk, undefined, { statics: true });
+  mockValueProp(globalThis, 'Sdk', SdkSpy);
+  SdkSpy.isSupported.mockReturnValue(true);
+
+  service.connect('eu'); // calls Sdk.isSupported(), then Sdk.create('eu')
+
+  expect(SdkSpy.create).toHaveBeenCalledWith('eu');
+  expect(SdkSpy.VERSION).toBe('2.1.0'); // data, copied as it is
+});
 ```
+
+`{ statics: true }` is the third argument. The second one is the instance configuration described
+above. Pass `undefined` when you need none; you cannot skip it, because the options come after it.
+
+`mockValueProp` puts the spy class where the code under test looks for `Sdk`, as in the first example.
+For other ways to replace a class, see [Constructor doubles](https://asdalexey.github.io/vitest-auto-spy/utilities/constructor-doubles).
 
 | Static member                       | Becomes                                                           |
 | ----------------------------------- | ----------------------------------------------------------------- |
 | function (own or from a base class) | a spy                                                             |
+| nested class (`static Session`)     | a spy that also answers `new`                                     |
 | data (`VERSION`)                    | copied as it is                                                   |
 | accessor                            | skipped: running a getter while building the spy is a side effect |
 | named `calls` or `instances`        | skipped: the spy's own `calls` and `instances` are kept           |
@@ -4645,14 +4701,18 @@ expect(vi.isMockFunction(SdkSpy.create)).toBe(true); // a base class's static, s
 `statics` is off by default, because it adds members to the spy. The options type is exported as
 `SpyClassOptions`.
 
-**Statics have no types yet.** `ConstructorSpy<T>` describes the instances, so reading a static needs a
-cast, and configuring one needs a second cast:
+The statics are typed, so you need no cast. A static method gets the same helpers as a spied instance
+method: `mockReturnValue`, `resolveWith`, and `calledWith(...args)`, which sets the answer for those
+arguments only. Data keeps its declared type. Private statics and `calls` / `instances` are left out
+of the type, as they are at runtime.
 
-```ts
-(SdkSpy.isSupported as unknown as { mockReturnValue(value: boolean): void }).mockReturnValue(false);
+Write `{ statics: true }` inline. With a `SpyClassOptions` variable or a `boolean` flag, TypeScript
+cannot know the statics are there. The result is then typed as `ConstructorSpy<T>`: only `new`,
+`calls` and `instances`, with no statics.
 
-expect(SdkSpy.isSupported()).toBe(false);
-```
+**Common mistake:** reading a static **getter** off the spy. The type lists it, because TypeScript
+cannot tell a getter from a data member. The spy does not have it, so the read gives `undefined`.
+Set the value yourself: `mockReadonlyProp(SdkSpy, 'isReady', true)`.
 
 ## In depth
 
@@ -6015,22 +6075,22 @@ nothing.
 
 ## Bundle size
 
-The badge says 32.6 kB min+gzip, and that is the whole core entry bundled together. Each subpath is
+The badge says 32.7 kB min+gzip, and that is the whole core entry bundled together. Each subpath is
 a separate entry, and a project pays only for the ones it imports:
 
 | Imported                                      |    min+gzip |
 | --------------------------------------------- | ----------: |
-| `.` — the core entry, what the badge measures | **32.6 kB** |
-| `vitest-auto-spy/angular` on its own          |     42.0 kB |
-| `vitest-auto-spy/angular/doubles`             |     26.9 kB |
+| `.` — the core entry, what the badge measures | **32.7 kB** |
+| `vitest-auto-spy/angular` on its own          |     42.1 kB |
+| `vitest-auto-spy/angular/doubles`             |     27.0 kB |
 | `vitest-auto-spy/angular/diagnostics`         |      8.2 kB |
 | `vitest-auto-spy/angular/matchers`            |      3.2 kB |
-| `vitest-auto-spy/react` / `/vue` / `/svelte`  |     32.6 kB |
-| `vitest-auto-spy/setup`                       |     32.1 kB |
-| `vitest-auto-spy/node`                        |     31.9 kB |
-| `vitest-auto-spy/dom-stubs`                   |     13.4 kB |
+| `vitest-auto-spy/react` / `/vue` / `/svelte`  |     32.7 kB |
+| `vitest-auto-spy/setup`                       |     32.6 kB |
+| `vitest-auto-spy/node`                        |     32.0 kB |
+| `vitest-auto-spy/dom-stubs`                   |     13.6 kB |
 | `vitest-auto-spy/rxjs`                        |      2.9 kB |
-| `vitest-auto-spy/angular-router`              |     12.6 kB |
+| `vitest-auto-spy/angular-router`              |     12.7 kB |
 | `vitest-auto-spy/angular-http`                |      4.4 kB |
 | `vitest-auto-spy/signal-forms`                |      1.3 kB |
 | `vitest-auto-spy/zone`                        |      1.2 kB |
@@ -7915,17 +7975,23 @@ What each part of the stories file does:
   every story shares the same spy. That is why the meta's `beforeEach` calls `resetAutoSpy(cart)`: it
   clears the previous story's calls and answers. After the reset, a method returns `undefined` until
   you give it an answer again.
+- **A `void` method needs no answer after the reset.** The same holds for `Promise<void>` when the
+  component only awaits it: `await undefined` resolves at once. If the code calls `.then()` on the
+  result, give the method `resolveWith()`.
 - **Configure in `beforeEach`, not in `play`.** `play` runs after the component has rendered, and
   this component calls `total()` while it is being built. Storybook runs the meta's `beforeEach`
   (it sets up `total`), then the story's (it sets up `checkout`), and only then renders the component.
 - **`cart.checkout.resolveWith(order)`** answers every call with `order`. With
   **`calledWith('tok_abc')`** in front, only a call with that token gets the answer; any other call
   returns `undefined`.
+- **`calledWith` sets up an answer; it does not check anything.** It compares arguments by value,
+  like `toHaveBeenCalledWith`, so an equal object matches too. To check the call, use `expect` in
+  `play`.
 - **`findByRole` waits** until the element appears, so it also covers data the component loads
   asynchronously, for example in `ngOnInit`. Use `getBy…` only for what is there on the first render.
-- **`expect` comes from `vitest`**, not from `storybook/test`. All the usual spy matchers work:
-  `toHaveBeenCalledWith`, `toHaveBeenCalledTimes`, `toHaveBeenCalled`. See
-  [the next section](#why-expect-comes-from-vitest).
+- **`expect` comes from `vitest`** here, because the file imports `vitest` anyway. The `expect`
+  from `storybook/test` works too. All the usual spy matchers work: `toHaveBeenCalledWith`,
+  `toHaveBeenCalledTimes`, `toHaveBeenCalled`. See [the next section](#why-expect-comes-from-vitest).
 - **`tags: ['!dev', '!autodocs']`** hides these stories from the Storybook sidebar and docs page but
   keeps them in the test run. They import `vitest`, which does not load in `storybook dev`, so
   without these tags they would break the Storybook UI. Keep
@@ -7933,23 +7999,20 @@ What each part of the stories file does:
 
 ## Why `expect` comes from `vitest`
 
-`storybook/test` has its own `expect`, and Storybook's examples use it. With this library's spies it
-fails:
+The example imports `expect` from `vitest` because these stories run only as tests and import
+`vitest` already. The `expect` from `storybook/test` accepts this library's spies too, and each of
+its assertions shows up in the Interactions panel:
 
-```text
-TypeError: [Function] is not a spy or a call to a spy!
+```ts
+import { expect } from 'storybook/test';
+
+expect(cart.checkout).toHaveBeenCalledWith('tok_abc');
 ```
 
-Storybook's `expect` wraps the spy in a new function before the matcher sees it. The `expect` from
-`vitest` passes the spy through unchanged.
-
-Two ways around it:
-
-- **Import `expect` from `vitest`**, as in the example. You lose the Interactions panel entries, but
-  these stories are hidden from the UI anyway.
-- **Switch the file to runner mocks:** call `setSpyEngine('runner')` from `vitest-auto-spy/setup` at
-  the top of the stories file, before `provideAutoSpy`. Every method is then a `vi.fn()`, and Storybook's `expect` accepts
-  it. You trade some speed and memory for the panel.
+Storybook's `expect` wraps every function argument in a new function, unless the function has its
+own enumerable keys. Every spy has one, `_isMockFunction`, so the matcher receives the spy itself.
+That is also the one key `Object.keys(spy)` and `{ ...spy }` show; a `vi.fn()` shows it among its
+`mock*` keys.
 
 ## What this is not
 
@@ -7965,6 +8028,18 @@ Two ways around it:
   providers.
 - [Control helpers](https://asdalexey.github.io/vitest-auto-spy/core/control-helpers) — `calledWith`, `resolveWith`, `resetAutoSpy`.
 - [Spec patterns](https://asdalexey.github.io/vitest-auto-spy/recipes) — conventions for large Angular test suites; most apply to stories too.
+
+::: details Older versions
+In vitest-auto-spy 5.71.0 and earlier, a spy has no own enumerable keys. Storybook's `expect` then
+fails with:
+
+```text
+TypeError: [Function] is not a spy or a call to a spy!
+```
+
+On those versions, import `expect` from `vitest`. Another option is `setSpyEngine('runner')` from
+`vitest-auto-spy/setup`, called at the top of the stories file, before `provideAutoSpy`. It is a
+workaround for those versions only; newer versions do not need it.
 
 ---
 
@@ -8961,9 +9036,14 @@ so they work in browser mode unchanged:
 - `provideAutoSpy(Api)` hands that object to Angular DI.
 - `vi.spyOn(Api.prototype, 'load')` patches a prototype, which is an ordinary object.
 
-For a plain function exported from a module, use Vitest's `vi.mock('./api', { spy: true })`. It keeps
-the real implementations and turns every export into a spy. Then
+For a plain function exported from a module, plain Vitest offers `vi.mock('./api', { spy: true })`. It
+keeps the real implementations and turns every export into a spy. Then
 [`assertMocked`](https://asdalexey.github.io/vitest-auto-spy/utilities/module-mocks) confirms that the mock applied.
+
+This does not work under `@angular/build:unit-test`. That builder
+[rejects a relative `vi.mock` path on purpose](https://asdalexey.github.io/vitest-auto-spy/adapters/angular-how-it-works#why-a-relative-vi-mock-path-is-blocked).
+There, provide the function through Angular DI or pass it to your code as an argument; see
+[Provide a real seam](https://asdalexey.github.io/vitest-auto-spy/utilities/module-mocks#provide-a-real-seam).
 
 **Also:** even in Node, a spy on a module export misses calls made from inside that module.
 
@@ -10209,37 +10289,85 @@ const { values$, subject } = createObservableWithValues([{ value: 1 }], { return
 
 ## Check for a missing unsubscribe: `subscriberCount()`
 
-`items$.subscriberCount()` returns how many subscriptions to a spied property are open now. A
-subscription stops counting when it unsubscribes, or when the stream completes or errors. Check
-for `0` after destroying a component to catch a leak:
+Destroy the component, then check that nothing still listens to the store:
 
 ```ts
-fixture.destroy();
-expect(store.items$.subscriberCount()).toBe(0);
+import { expect, it } from 'vitest';
+import { createSpyFromClass } from 'vitest-auto-spy';
+
+import { CartStore } from './cart.store';
+
+it('lets go of items$ on destroy', () => {
+  const store = createSpyFromClass(CartStore, { observablePropsToSpyOn: ['items$'] });
+  // ...create the component with this store, so it subscribes to store.items$
+
+  fixture.destroy();
+
+  expect(store.items$.subscriberCount()).toBe(0);
+});
 ```
 
-**Did the second request cancel the first?** Wrap the Observable returned by `load` with `log.track(key, source$)`.
-Check `log.events` before calling `view.unsubscribe()` so cleanup cannot hide a missed cancellation.
-Replacing `switchMap` with `mergeMap` leaves A open, so the assertion fails.
+`subscriberCount()` exists on a spied property, that is, an Observable property listed in
+`observablePropsToSpyOn`. It returns how many subscriptions to that property are open right now. A
+subscription stops counting when it unsubscribes, or when the stream completes or errors. A count
+above `0` after `fixture.destroy()` means the component leaks a subscription.
+
+## Check that a request was cancelled: `createSubscriptionLog`
+
+`createSubscriptionLog` records when each Observable is subscribed and unsubscribed. Use it to check
+that a new request cancels the previous one, as `switchMap` should. In the example the stream calls
+`ProductService.getProduct(id)` each time the selected ID changes:
 
 ```ts
 import { NEVER, Subject, switchMap } from 'rxjs';
-import { expect, vi } from 'vitest';
+import { expect, it } from 'vitest';
+import { createSpyFromClass } from 'vitest-auto-spy';
 import { createSubscriptionLog } from 'vitest-auto-spy/rxjs';
 
-const log = createSubscriptionLog<string>();
-const load = vi.fn((id: string) => log.track(id, NEVER));
-const ids = new Subject<string>();
-const view = ids.pipe(switchMap(load)).subscribe();
-ids.next('A');
-ids.next('B');
+import { ProductService } from './product.service';
 
-expect(log.events.map(({ type, key }) => `${type}:${key}`)).toEqual(['subscribe:A', 'unsubscribe:A', 'subscribe:B']);
-view.unsubscribe();
+it('cancels the request for A when B is selected', () => {
+  const products = createSpyFromClass(ProductService);
+  const log = createSubscriptionLog<string>();
+  // NEVER keeps each request open until something cancels it
+  products.getProduct.mockImplementation((id) => log.track(id, NEVER));
+
+  const selectedId = new Subject<string>();
+  const view = selectedId.pipe(switchMap((id) => products.getProduct(id))).subscribe();
+  selectedId.next('A');
+  selectedId.next('B');
+
+  expect(log.events.map(({ type, key }) => `${type}:${key}`)).toEqual(['subscribe:A', 'unsubscribe:A', 'subscribe:B']);
+  view.unsubscribe();
+});
 ```
 
-Calling the method does not log an event. Each subscription gets its own numeric `subscription` ID, starting at 1.
-The matching `unsubscribe` event records teardown after cancellation, completion, or error. Tracking adds no timers or independent subscriptions.
+`log.track(key, source$)` returns an Observable that behaves like `source$`. It adds a `subscribe`
+event when someone subscribes to it. It adds an `unsubscribe` event when that subscription closes.
+Calling `products.getProduct(id)` alone logs nothing; only subscribing does.
+
+A subscription closes in three ways: it is cancelled, the source completes, or the source errors. All
+three log `unsubscribe`. A source like `of(product)` completes at once, so A closes before B
+arrives, with or without `switchMap`, and the log cannot tell a cancellation from a completion.
+`NEVER` never completes, so `unsubscribe:A` can only come from a cancellation.
+
+Check `log.events` before `view.unsubscribe()`. Tearing down the view closes every open request,
+so after it the log would contain `unsubscribe:A` even if `switchMap` was never there. With
+`mergeMap` instead of `switchMap`, A stays open and the assertion above fails.
+
+Each event has three fields: `type`, `key` and `subscription`. `subscription` is a number, starting
+at 1, that is unique to one subscription. The matching `unsubscribe` event carries the same number.
+Use it to pair each `unsubscribe` with its `subscribe`, for example when the same key is subscribed
+twice. After `view.unsubscribe()` in the example, the last event closes the request for B:
+
+```ts
+expect(log.events.at(-1)).toEqual({ type: 'unsubscribe', key: 'B', subscription: 2 });
+```
+
+`track` starts no timers, so it works the same under fake timers and `fakeAsync`.
+
+`mockImplementation` replaces the stream helpers on that method, so `nextWith` no longer applies
+to it. See the note at the end of [Where a `throwWith` error goes](#where-a-throwwith-error-goes).
 
 ## Reset streams between tests
 
@@ -10511,12 +10639,16 @@ explainSpy(spy.load); // a single method spy; the report uses the spy's name
 | Argument | Type                                                                    | Meaning                            |
 | -------- | ----------------------------------------------------------------------- | ---------------------------------- |
 | `spy`    | an object of spies (from `createSpyFromClass` etc.) or one spied method | What to explain                    |
-| `member` | `string` (optional)                                                     | Only this member of the spy object |
+| `member` | `string` or `symbol` (optional)                                         | Only this member of the spy object |
 
 - Spies from `createSpyFromClass`, `createAutoMock`, `createFunctionSpy` and `mockDeep` all work. A
   `mockDeep` child works as `explainSpy(api.repo, 'find')` or `explainSpy(api.repo.find)`.
 - A getter or setter spy is reported as `get name` / `set name`. Naming it
   (`explainSpy(users, 'name')`) does not call the getter, so it records no extra call.
+- A method behind a symbol key is printed as the computed key you would write, `[Symbol(refresh)]`,
+  and its calls as `[Symbol(refresh)](1)`. Two symbols with the same description are numbered in
+  key order, `[Symbol(token) 1 of 2]` and `[Symbol(token) 2 of 2]`, because the description is all a
+  symbol prints. Pass the symbol itself to ask about one: `explainSpy(cache, refresh)`.
 - A method the test never called and never configured is left out. It would only report that there
   is nothing to report.
 
@@ -10737,6 +10869,15 @@ earlier import are removed when the guard turns on.
 virtual console used to write past every spy. The guard routes them to the console the spies sit
 on. So `consoleErrorSpy` absorbs happy-dom's `NotSupportedError … Iframe page loading is disabled`
 like any other `console.error`, and the test can assert it.
+
+**Under `test.concurrent`, a line is charged to the test that wrote it.** In a file with a concurrent
+test, each test of the file gets its own record of what it wrote, carried by `AsyncLocalStorage`
+through its awaits, timers and callbacks. A line written while two tests are in flight fails the test
+whose code wrote it, not the one that started last. The spies are still one set on the one global
+`console`: a spy that one concurrent test installs absorbs what its siblings write too. Where there
+is no `AsyncLocalStorage` (Vitest browser mode), or the runner does not expose a suite's hooks (Vitest
+5 does), the guard keeps a single record and can blame the other test, as
+[the concurrency warning](https://asdalexey.github.io/vitest-auto-spy/utilities/setup#under-test-concurrent) says.
 
 **Common mistake:** `vi.spyOn(console, 'error')` without an implementation. It passes the call on, so
 the line still prints and the guard still fails the test:
@@ -11185,10 +11326,12 @@ import { withoutStrayTimerTracking } from 'vitest-auto-spy/setup';
 withoutStrayTimerTracking(() => seedStorage()); // what this schedules is neither counted nor cancelled
 ```
 
-**It cannot see a timer created under fake timers**
-`vi.useFakeTimers()` puts its own `setTimeout` over the tracking, so nothing the fake clock schedules
-is counted. `expect(countStrayTimers()).toBe(0)` proves nothing in a file on a frozen clock,
-including with `globalFakeTimers: true`. For the fake clock's own queue, use `vi.getTimerCount()`.
+**It counts real timers only**
+`vi.useFakeTimers()` puts its own `setTimeout` over the tracking, so what the fake clock schedules
+is not counted. That queue cannot outlive the file: `vi.useRealTimers()` throws it away. A real
+timer started before the fakes is still counted and still cancelled. For the fake clock's own queue,
+use `vi.getTimerCount()`. A stray frame from a zoneless Angular spec:
+[Frames under zoneless Angular](https://asdalexey.github.io/vitest-auto-spy/utilities/frame-and-rect#a-stray-frame-reported-from-an-angular-spec).
 
 **Common mistake:** expecting it to help with `isolate: true`. Each file then gets a fresh
 environment anyway, so there is nothing to sweep.
@@ -11443,36 +11586,75 @@ ends with the fix and links this section.
 
 ### Next to MSW
 
-`blockNetwork` works next to [MSW](https://mswjs.io)'s `setupServer()`. While an interceptor from
-`@mswjs/interceptors` holds `fetch` (MSW's `setupServer()`, or nock 14), `blockNetwork` leaves
-`fetch` alone. After `server.close()`, it blocks `fetch` again.
-
-| Request                              | Handled by MSW | Not handled by MSW                 |
-| ------------------------------------ | -------------- | ---------------------------------- |
-| `fetch`, `HttpClient` (fetch)        | MSW's response | MSW's `onUnhandledRequest` decides |
-| `XMLHttpRequest`, `HttpClient` (XHR) | MSW's response | blocked, naming the URL            |
-
-So under MSW, MSW decides what happens to an unhandled `fetch`. `onUnhandledRequest: 'error'` is
-not enough on its own: it lets through every URL that looks like a static asset (`.svg`, `.png`,
-fonts, `.css`, `.js`, `.json`). Register a catch-all handler last:
+Start the MSW server in the same Vitest setup file as `setupAutoSpy()`, the file listed in
+`test.setupFiles`:
 
 ```ts
+// src/test-setup.ts
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
+import { afterAll, afterEach, beforeAll } from 'vitest';
+import { setupAutoSpy } from 'vitest-auto-spy/setup';
+
+import { handlers } from './mocks/handlers';
+
+setupAutoSpy({ blockNetwork: true });
 
 export const server = setupServer(
   ...handlers,
-  http.all('*', () => HttpResponse.error()), // anything the handlers above miss fails, offline
+  http.all('*', () => HttpResponse.error()), // fails every request the handlers above miss
 );
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' })); // MSW 2: onUnhandledRequest
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 ```
 
+While the server listens, `blockNetwork` leaves requests to [MSW](https://mswjs.io). After
+`server.close()`, it blocks them again.
+
+`blockNetwork` looks for MSW before each test, when it installs its stubs. `beforeAll` runs before
+every `beforeEach`, so the server already listens by then. The order of `setupAutoSpy()` and
+`server.listen()` in the file does not matter. Start the server in `beforeAll`, not inside a test.
+
+| Request                              | MSW 3: handled | MSW 3: not handled               | MSW 2 or nock 14: not handled |
+| ------------------------------------ | -------------- | -------------------------------- | ----------------------------- |
+| `fetch`, `HttpClient` (fetch)        | MSW's response | MSW's `onUnhandledFrame` decides | the mocking library decides   |
+| `XMLHttpRequest`, `HttpClient` (XHR) | MSW's response | MSW's `onUnhandledFrame` decides | blocked, naming the URL       |
+
+[nock](https://github.com/nock/nock) is another HTTP mocking library. Version 14 intercepts requests
+the same way MSW 2 does, so `blockNetwork` treats them the same.
+
+Under MSW, MSW decides what happens to a request no handler matches. `onUnhandledFrame` is MSW 3's
+setting for such requests. With `'error'`, MSW fails them, but it lets through every URL that looks
+like a static asset (`.svg`, `.png`, fonts, `.css`, `.js`, `.json`). Those reach the real network.
+
+The catch-all `http.all('*')` closes that gap: it matches every request, assets included. While it
+stays last, no request reaches `onUnhandledFrame`. Keep `'error'` as a backup for the case where the
+catch-all is gone: `server.resetHandlers(...next)` replaces the handlers passed to `setupServer`.
+
 `server.use(…)` in a spec adds handlers in front, so the catch-all stays last. `resetHandlers()`
-keeps it, because it was passed to `setupServer`. Keep `blockNetwork: true` as well: it covers
-`sendBeacon` and files that never start the server.
+without arguments keeps it, because it was passed to `setupServer`.
+
+`HttpResponse.error()` answers with a network error. `fetch` rejects with a `TypeError`, and an
+`XMLHttpRequest` fires its `error` event. Code that catches the error and shows a fallback keeps the
+test green. Assert on the data the test expects, so a missing handler fails it.
+
+Keep `blockNetwork: true` as well. It still answers `sendBeacon`. It also guards spec files that do
+not start the server, if you start MSW per spec file instead.
+
+MSW 3 cannot answer happy-dom's own `fetch` and `XMLHttpRequest`: they fail with `Network error`
+even without `blockNetwork`. Run MSW specs under jsdom.
+
+**Browser mode with `setupWorker()`.** The service worker sees only requests that leave the page.
+It leaves no global mark on the page, so `blockNetwork` cannot tell that MSW is running. Turn both
+channels off in those specs. `{ fetch: false }` alone still fails a handled `XMLHttpRequest`:
+
+```ts
+import { setupAutoSpy } from 'vitest-auto-spy/setup';
+
+setupAutoSpy({ blockNetwork: { fetch: false, xhr: false } });
+```
 
 ## 6. Putting back timer globals the fakes took with them
 
@@ -12408,21 +12590,42 @@ An undone patch releases its object and value. `countMockedProps()` is cheap to 
 
 ## Under `test.concurrent`
 
-The cleanups still work under `test.concurrent`, but the console and document guards can blame the
-wrong test. With two tests running at once, a console or document finding can land on the other test,
-or be cleared before it is seen. The first concurrent test in a worker prints one warning:
+The cleanups still work under `test.concurrent`. The document guard judges one test at a time. With
+two tests running at once, a document finding can land on the other test, or be cleared before it
+is seen.
+
+The console guard charges each line to the test that wrote it. It needs two things for that:
+
+- `AsyncLocalStorage`, which it loads through `process.getBuiltinModule('node:async_hooks')`. Vitest
+  browser mode has no such module.
+- A per-test hook from the runner, which it gets from Vitest's `TestRunner.getSuiteHooks`.
+
+If either is missing, the console guard keeps one shared record and judges one test at a time, like
+the document guard. The first concurrent test in a worker prints one warning:
 
 ```text
-[vitest-auto-spy] "CartComponent > loads" runs as test.concurrent, and setupAutoSpy()'s per-test guards judge one test at a time: a console or document finding can land on the other test in flight, or be cleared before it is seen.
-Run this file's tests sequentially, or give the files that keep test.concurrent a setup with strayConsole: 'off' and documentPollution: 'off'. Said once per worker.
+[vitest-auto-spy] "CartComponent > loads" runs as test.concurrent, and setupAutoSpy()'s document guard judges one test at a time (the console guard too, in Vitest browser mode or on a runner without suite hooks): a finding can land on the other test in flight, or be cleared before it is seen.
+Run this file's tests sequentially, or give the files that keep test.concurrent a setup with documentPollution: 'off' (and strayConsole: 'off' where console records are shared). Said once per worker.
 ```
 
-Run files that need those guards sequentially, or give concurrent files a setup with
-`strayConsole: 'off'` and `documentPollution: 'off'`.
+Run the files that need these guards sequentially. Or give the files that keep `test.concurrent` a
+setup that turns the guards off:
+
+```ts
+import { setupAutoSpy } from 'vitest-auto-spy/setup';
+
+setupAutoSpy({ documentPollution: 'off', strayConsole: 'off' });
+```
+
+Add `strayConsole: 'off'` only where console records are shared, that is, where either requirement
+above is missing.
 
 Property restore is tracked per test, so it stays correct. The unconfigured-read report waits for the
 last of the concurrent tests and names them all
 ([Reads nobody configured](https://asdalexey.github.io/vitest-auto-spy/core/strict-mode#reads-nobody-configured)).
+
+The console spies are still one set on the global `console`: a spy that one concurrent test
+installs absorbs its siblings' output too.
 
 ## Reinstalling a stub for every test
 
@@ -12517,7 +12720,7 @@ For one `describe` instead of the whole run, use
 which turns an Express 404 into a 30-second timeout. Pass a config without it: see
 [taking `setImmediate` out of `toFake`](https://asdalexey.github.io/vitest-auto-spy/utilities/fake-timers#taking-setimmediate-out-of-tofake).
 
-It does not work together with `strayTimers`: timers the fake clock schedules are not counted (see
+With `strayTimers`, the fake clock's timers are not counted; real timers still are (see
 [section 4](#_4-cancelling-timers-that-outlive-their-file)).
 
 ### One test on fake timers — `withFakeTimers`
@@ -13059,11 +13262,25 @@ Either way, the clock goes back afterwards. If your spec advanced the fake clock
 that advance is kept: a block that moved the clock by a minute leaves it a minute later than before
 the block.
 
-**`countStrayTimers()` is blind under fake timers**
-`vi.useFakeTimers()` puts its own `setTimeout` over the [stray-timer](https://asdalexey.github.io/vitest-auto-spy/utilities/setup) tracking, so nothing
-the fake clock schedules is counted. `expect(countStrayTimers()).toBe(0)` proves nothing in a file on
-a frozen clock. The `strayTimers` option does not work together with `globalFakeTimers` or `setupFakeTimers`.
-For the fake clock's own queue, use `vi.getTimerCount()`.
+**`countStrayTimers()` counts real timers only**
+`vi.useFakeTimers()` puts its own `setTimeout` over the
+[stray-timer](https://asdalexey.github.io/vitest-auto-spy/utilities/setup#_4-cancelling-timers-that-outlive-their-file) tracking, so what the fake clock
+schedules is not counted. That queue cannot outlive the file: `vi.useRealTimers()` throws it away,
+and `setupFakeTimers` calls it after every test. A real timer started before the fakes is still
+counted, and still cancelled at the end of the file.
+
+To check that a test also drained its fake clock, read `vi.getTimerCount()` in a `describe` that
+has `setupFakeTimers()`:
+
+```ts
+afterEach(() => {
+  expect(vi.getTimerCount()).toBe(0); // the fake clock's queue
+  expect(countStrayTimers()).toBe(0); // the real schedulers
+});
+```
+
+A stray frame from a zoneless Angular spec has its own fixes:
+[Frames under zoneless Angular](https://asdalexey.github.io/vitest-auto-spy/utilities/frame-and-rect#a-stray-frame-reported-from-an-angular-spec).
 
 ---
 
@@ -13423,7 +13640,7 @@ For `IntersectionObserver`, `ResizeObserver` and `MutationObserver`, use the rea
 
 `createSpyClass(Foo)` replaces the constructor only. If your code also reads statics from the class
 (`Foo.isSupported()`, `Foo.create()`, `Foo.VERSION`), pass `{ statics: true }` as its third argument.
-What each kind of static becomes: [Bridging `Spy<T>` and `T`](https://asdalexey.github.io/vitest-auto-spy/core/spy-typing).
+The statics are then typed too, so the spec needs no cast. What each kind of static becomes: [Bridging `Spy<T>` and `T`](https://asdalexey.github.io/vitest-auto-spy/core/spy-typing).
 
 ### A constructor that is a member of a double
 
@@ -13759,6 +13976,7 @@ nothing out, so every element measures 0 × 0, and they run frames on their own 
 - `stubElementRect()` makes one element's `getBoundingClientRect()` return the box you give.
 
 ```ts
+import { expect, it } from 'vitest';
 import { stubAnimationFrame, stubElementRect } from 'vitest-auto-spy/dom-stubs';
 
 it('scrolls the selected row into view after the next frame', () => {
@@ -13775,8 +13993,13 @@ it('scrolls the selected row into view after the next frame', () => {
 });
 ```
 
-Both are removed after each test. A hand-written `window.requestAnimationFrame = …` or a partial
-object returned from `getBoundingClientRect` leaks into the next file under `isolate: false`.
+A zoneless Angular spec fails at the end of the file, and `trackStrayTimers` reports a stray
+`requestAnimationFrame`? Go to [A stray frame reported from an Angular spec](#a-stray-frame-reported-from-an-angular-spec).
+
+With `setupAutoSpy()` in your setup file, both stubs are removed after each test. A hand-written
+`window.requestAnimationFrame = …` is not removed. Neither is a partial object returned from
+`getBoundingClientRect`. Under `isolate: false`, the Vitest option that lets spec files share one
+environment, they leak into the next file.
 
 ## `stubAnimationFrame(options?)`
 
@@ -13808,7 +14031,7 @@ Rules worth knowing:
 
 - **A frame requested inside a running frame waits for the next `flush()`**, in both modes, as in a
   browser. An animation loop moves one step per `flush()`. In `'immediate'` mode the first step runs
-  right away, and a frame requested from inside it does not run immediately as well.
+  right away. The frame that step requests waits for `flush()` like any other.
 - **A frame cancelled by an earlier callback in the same `flush()` does not run.**
 - **`flushAll()` stops after 1000 rounds** and throws. Only a loop that never stops requesting frames
   gets there; step it with `flush()` instead.
@@ -13817,6 +14040,8 @@ Rules worth knowing:
   of out of `requestAnimationFrame`). Rethrow inside it for errors you did not mean to swallow:
 
 ```ts
+import { stubAnimationFrame } from 'vitest-auto-spy/dom-stubs';
+
 const frames = stubAnimationFrame({
   onError: (error) => {
     if (!isExpectedReentrancy(error)) {
@@ -13830,13 +14055,129 @@ const frames = stubAnimationFrame({
 2^30, so compare with `lastHandle`:
 
 ```ts
+import { expect } from 'vitest';
+import { stubAnimationFrame } from 'vitest-auto-spy/dom-stubs';
+
+const frames = stubAnimationFrame({ mode: 'queued' });
+
+tooltip.show();
+tooltip.hide();
+
 expect(frames.cancelAnimationFrame).toHaveBeenLastCalledWith(frames.lastHandle);
 ```
 
 Handles start that high so the stub can tell its own from the environment's. A cancel for a handle the
 stub did not issue goes to the real `cancelAnimationFrame`. This matters when you install the stub
-after a render: zoneless Angular may already have a real frame pending, and its cancel still reaches
-it.
+after a render. Zoneless Angular may already have a real frame pending. When Angular cancels it, the
+real frame is cancelled.
+
+## Frames under zoneless Angular
+
+Angular 22 runs zoneless by default, in the app and in `TestBed`. Angular 20 needs
+`provideZonelessChangeDetection()` in the testing module.
+
+Zoneless Angular runs change detection from a race: a `setTimeout` against a
+`requestAnimationFrame`, whichever fires first. It starts the race inside the signal write that
+changed something.
+
+**Use `'queued'` mode in an Angular spec, and install it before `TestBed.createComponent`.** In
+`'immediate'` mode the race frame runs inside the write, and so does the whole change detection. When
+that change detection has an effect to run, Angular refuses, and the stub reports it:
+
+```text
+[vitest-auto-spy] stubAnimationFrame() ran a frame on the spot inside an Angular signal write, and Angular refused to run an effect there: "Schedulers cannot synchronously execute watches while scheduling." …
+```
+
+In `'queued'` mode Angular's timer wins the race, and `whenStable()` waits for it. The component's
+own frames run when you call `flush()`.
+
+Take a component that measures its host element one frame after render:
+
+```ts
+import { Component, ElementRef, effect, inject, signal } from '@angular/core';
+
+@Component({ selector: 'app-resize-handle', template: '{{ width() }}px' })
+export class ResizeHandleComponent {
+  readonly width = signal(0);
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  constructor() {
+    effect((onCleanup) => {
+      const frame = requestAnimationFrame(() => this.width.set(this.measure()));
+
+      onCleanup(() => cancelAnimationFrame(frame));
+    });
+  }
+
+  private measure(): number {
+    return this.host.nativeElement.getBoundingClientRect().width;
+  }
+}
+```
+
+The spec queues the frame, gives the host a width of 240, and runs the frame:
+
+```ts
+import { provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { beforeEach, expect, it } from 'vitest';
+import { stubAnimationFrame, stubElementRect } from 'vitest-auto-spy/dom-stubs';
+
+import { ResizeHandleComponent } from './resize-handle.component';
+
+beforeEach(() => {
+  TestBed.configureTestingModule({
+    providers: [provideZonelessChangeDetection()], // Angular 20 only; Angular 22 is zoneless by default
+  });
+});
+
+it('shows the measured width after the next frame', async () => {
+  const frames = stubAnimationFrame({ mode: 'queued' });
+  const fixture = TestBed.createComponent(ResizeHandleComponent);
+
+  stubElementRect(fixture.nativeElement, { width: 240 });
+
+  await fixture.whenStable();
+  frames.flush(); // the frame the component's effect requested
+  await fixture.whenStable();
+
+  expect(fixture.nativeElement.textContent).toContain('240px');
+});
+```
+
+### A stray frame reported from an Angular spec
+
+[Stray-timer tracking](https://asdalexey.github.io/vitest-auto-spy/utilities/setup#_4-cancelling-timers-that-outlive-their-file) is what
+`setupAutoSpy({ strayTimers: true })` turns on; `trackStrayTimers()` starts it by hand. It wraps the
+real `requestAnimationFrame` once per worker. A frame requested before the stub is installed, or in a
+spec that never installs one, goes to the real scheduler. If it is still pending when the file ends,
+the sweep reports it. Read the first stack line of the report to pick the fix:
+
+| The report points at                                             | What is pending                                                         | Fix                                                                                                                                                                           |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `new YourComponent`, a `timeout` and a `frame` together          | Angular's own race, in a test that neither waited nor tore TestBed down | `await fixture.whenStable()` before the test ends, or keep TestBed's default teardown, which cancels the race                                                                 |
+| The `requestAnimationFrame` call in your effect or method        | The component's own frame, never cancelled                              | Cancel it in `onCleanup` or `DestroyRef.onDestroy`. In the spec, also install a `'queued'` stub before `createComponent`. The stub alone only hides the frame from the report |
+| A frame that has to stay on the real scheduler, and that you own | Nothing wrong                                                           | Name it in `ignore`, below                                                                                                                                                    |
+
+The cancel in the component is the real fix, and it holds outside the test too: see the `onCleanup`
+in `ResizeHandleComponent` above. A `'queued'` stub without that cancel also makes the report go
+away. The stub takes the frame before the tracking sees it, and the frame never runs after the test. So a
+missing cancel stays hidden, and the leak remains in the app.
+
+`ignore` matches a substring or a RegExp against the stack of the call that requested the frame, so
+the component's file name is enough:
+
+```ts
+import { setupAutoSpy } from 'vitest-auto-spy/setup';
+
+setupAutoSpy({ strayTimers: { ignore: ['resize-handle.component.ts'] } });
+```
+
+Every timer and frame requested from that file is then left alone: not counted, not reported and not
+cancelled at the end of the file. Prefer a function name, such as `'measureAfterLayout'` for
+`effect(function measureAfterLayout() { … })`, when the file schedules other timers you still want
+checked.
 
 ## `stubElementRect(element, rect?)`
 
@@ -13844,6 +14185,8 @@ Makes `element.getBoundingClientRect()` return a box. `rect` is a `DOMRectInit`:
 and `height`, each `0` when left out.
 
 ```ts
+import { stubElementRect } from 'vitest-auto-spy/dom-stubs';
+
 stubElementRect(mapContainer, { width: 800, height: 600 });
 
 mapContainer.getBoundingClientRect(); // DOMRect { x: 0, y: 0, width: 800, height: 600, right: 800, bottom: 600, … }
@@ -13856,6 +14199,9 @@ mapContainer.getBoundingClientRect(); // DOMRect { x: 0, y: 0, width: 800, heigh
   to assert that the measurement happened:
 
 ```ts
+import { expect } from 'vitest';
+import { stubElementRect } from 'vitest-auto-spy/dom-stubs';
+
 const stub = stubElementRect(settingsTab, { width: 240 });
 
 component.selectTab('settings');
@@ -13871,8 +14217,12 @@ Call `stubElementRect` again after a reset.
 
 ## Taking them off
 
-Both install through `mockValueProp`. `restoreMockedProps()`, which `setupAutoSpy()` runs after every
-test, puts back the previous globals and the element's own method.
+With `setupAutoSpy()` in your setup file, you do nothing. It runs `restoreMockedProps()` after every
+test. That call puts back the previous globals and the element's own method. Without
+`setupAutoSpy()`, call `restoreMockedProps()` from `vitest-auto-spy` in a global `afterEach`.
+
+Both stubs install through `mockValueProp`, the library's property patch that records an undo.
+`restoreMockedProps()` replays those undos.
 
 Install them in `beforeEach` or in the test. A call in `beforeAll` or a `describe` body is removed
 after the first test and is gone for the rest.
@@ -19670,6 +20020,9 @@ Reports a run of `fixture.componentRef.setInput('name', value)` calls on one fix
 that name against nothing: a typo or a renamed input logs `NG0303` and changes nothing, and the test
 fails later on unrelated state. `setInputs` checks every name first and types the values.
 
+The rule stays silent in a file that never renders, because `setInputs` renders and `setInput` does
+not.
+
 ```ts
 it('shows the updated title', async () => {
   fixture.componentRef.setInput('title', 'Hi'); // ❌ an unknown name is an NG0303 and no change
@@ -19722,6 +20075,13 @@ which the edit then names, as long as the fixture is the same binding where the 
 - The input name must be a string literal. A computed name cannot be written as a key.
 - The call must be a statement of its own. A result used anywhere is an effect the rule cannot
   account for.
+- The file must render somewhere: `detectChanges`, `whenStable`, `whenRenderingDone`, `stable`,
+  `autoDetectChanges`, `ComponentFixtureAutoDetect`, `TestBed.tick()`, `render`, `renderShallow` or
+  `setInputs`, anywhere in it. A file with none of these sets inputs and reads the instance without
+  a render. There the suggestion would add the first render, and that render reports the required
+  input nobody set (`NG0950`), the provider nobody registered (`NG0201`) or the pipe the module never
+  declared (`NG0302`). On the 1771-file project that shape is 42 of the 122 rewritten files and 13 of
+  the 20 that stay red after the zone.js fix.
 - A run continues while the statements are adjacent, with no comment between them, on the same
   fixture, and name inputs the run has not set yet. **The same input twice ends the run:** the spec is
   saying "and now it changes", and merging them would duplicate a key.
@@ -22507,12 +22867,15 @@ The check stays quiet when either package is not installed.
 #### `analog-fast-compile-ctor-injection`
 
 **Reports** Analog's `fastCompile` turned on in JIT mode (`jit` not set to `false`, the default under
-Vitest), together with an `@Injectable` class that takes a constructor parameter known only by its
-type.
+Vitest), together with an `@Injectable` class whose constructor parameter gets no token. Below
+`@analogjs/vite-plugin-angular` 2.9.0 that is a parameter known only by its type; from 2.9.0 it is a
+parameter with a default value, `constructor(readonly tax = inject(TaxService))` included.
 
-**Why it matters:** in that mode Analog emits no parameter metadata for `@Injectable` classes, so
-Angular has no token for the parameter. `TestBed.inject`, `Injector.create` and `createWithAutoSpies`
-throw NG0202 ("dependency at index N of the parameter list is invalid").
+**Why it matters:** below 2.9.0 Analog emits no parameter metadata for `@Injectable` classes. From
+2.9.0 it does, but gives a parameter with a default value no type
+([analogjs/analog#2821](https://github.com/analogjs/analog/issues/2821)). Either way Angular has no token
+for the parameter, and `TestBed.inject`, `Injector.create` and `createWithAutoSpies` throw NG0202
+("dependency at index N of the parameter list is invalid").
 
 **Fix:** use one of these:
 
@@ -22530,10 +22893,10 @@ export class OrderService {
 }
 ```
 
-`ng generate @angular/core:inject` migrates a whole project to option 1. The third option is to leave
-`fastCompile` off until the plugin emits the metadata. Components, directives and pipes are not
-affected; a parameter with `@Inject(X)` or a default value is not reported. Checked against
-`@analogjs/vite-plugin-angular` 2.7.5.
+`ng generate @angular/core:inject` migrates a whole project to option 1. Below 2.9.0, upgrading the
+plugin also fixes a parameter known only by its type. The last option is to leave `fastCompile` off.
+A parameter with `@Inject(X)` is never reported. Measured on `@analogjs/vite-plugin-angular` 2.8.1,
+2.9.0, 2.9.8 and 3.0.1.
 
 #### `analog-module-cache-inline-styles`
 
@@ -22550,10 +22913,12 @@ component fails with:
 Cannot find module '/@id/__x00__virtual:angular:jit:style:inline;<hash>'
 ```
 
-**Fix:** turn the module cache off while the suite runs through Analog.
+**Fix:** upgrade `@analogjs/vite-plugin-angular` and `@analogjs/vitest-angular` to 2.9.0 or newer, or
+turn the module cache off until then.
 
-Verified on Analog 2.7.5, Angular 22.2 and Vitest 5.0.0; the check covers every Analog version until a
-release fixes it. `@angular/build:unit-test` does not have this problem, because it bundles the code
+Analog 2.9.0 fixed it ([analogjs/analog#2613](https://github.com/analogjs/analog/issues/2613)), so the
+check fires only below 2.9.0; measured broken on 2.8.1 and fixed on 2.9.0 and 3.0.1, with Angular 22.2
+and Vitest 5.0. `@angular/build:unit-test` does not have this problem, because it bundles the code
 before Vitest sees it.
 
 #### `analog-testbed-laxer-than-builder`
@@ -23140,8 +23505,8 @@ On CI the cache helps only if the job keeps that directory between pipelines. On
 is `experimental.fsModuleCache` and the directory is `node_modules/.experimental-vitest-cache`. The
 finding does not fire when you set `fsModuleCache` yourself, to any value.
 
-Under `@analogjs/vite-plugin-angular` with a component that has inline `styles`, the finding is a
-warning instead: a warm cache breaks those specs, as
+Under `@analogjs/vite-plugin-angular` below 2.9.0 with a component that has inline `styles`, the
+finding is a warning instead: a warm cache breaks those specs, as
 [`analog-module-cache-inline-styles`](#analog-module-cache-inline-styles) describes. Under
 `@angular/build:unit-test` the advice stands.
 
@@ -25757,25 +26122,61 @@ fixture.detectChanges();
 const truncate = findDirective(fixture, TruncateDirective);
 ```
 
-`findDirective(fixture, TruncateDirective)` returns the `TruncateDirective` instance itself.
-It searches the fixture root and its descendants, including template anchors for structural directives.
-It throws if there are no matches or more than one. For Bun, import it from `vitest-auto-spy/bun-angular`.
-
 | Option     | What it is                                                   |
 | ---------- | ------------------------------------------------------------ |
 | `template` | the host's template                                          |
 | `scope`    | the host's own `imports`: the directive, or its `NgModule`   |
 | `props`    | the host's properties; they type `fixture.componentInstance` |
 
-The host is always standalone and carries the module in its own `imports`. That matters under the
-unit-test builder: an `NgModule` in `TestBed.configureTestingModule({ imports })` contributes nothing
-there, while one in `@Component({ imports })` works. A `standalone: false` host written in a spec is
-worse: it compiles with no scope at all, not even `NgClass` or `AsyncPipe`.
+The last line gets the directive instance; see [`findDirective`](#get-the-directive-instance-finddirective) below.
 
-On Angular 22.2 and newer, a directive that needs no static host attribute, no `TemplateRef` and no
-sibling markup needs no host at all: `TestBed.createDirective(Dir, { tagName, bindings })` builds the
-element. `stable`, `hostElement` and `toHaveDirectiveApplied` take its `DirectiveFixture`. `setInputs`
-does not, since there is no `componentRef`: bind a signal with `inputBinding` and set the signal.
+The host is always standalone and lists `scope` in its own `@Component({ imports })`. This matters
+under the `@angular/build:unit-test` builder. There, an `NgModule` in
+`TestBed.configureTestingModule({ imports })` adds no directives to the template. The same `NgModule` in
+`@Component({ imports })` works. A host you write by hand with `standalone: false` is worse than the
+`TestBed` import. It compiles with no scope at all, without even `NgClass` or `AsyncPipe`.
+
+On Angular 22.2 and newer, some directives need no host component at all. That holds when the
+directive needs no static host attribute, no `TemplateRef` and no sibling markup. Then
+`TestBed.createDirective(Dir, { tagName, bindings })` builds the element for you. These helpers take
+its `DirectiveFixture`:
+
+- [`stable`](#zoneless-waiting) waits for change detection and effects.
+- [`hostElement`](#typed-elements-under-a-strict-lint) returns the typed host element.
+- [`toHaveDirectiveApplied`](#tohavedirectiveapplied) checks that the directive runs.
+
+[`setInputs`](#changing-an-input-mid-test) does not take it, since a `DirectiveFixture` has no
+`componentRef`. Bind a signal with `inputBinding` instead, and set that signal.
+
+### Get the directive instance: `findDirective`
+
+`findDirective(fixture, Directive)` returns the directive instance from any `ComponentFixture`. You
+do not need `createDirectiveHost` for it: an ordinary component fixture works.
+
+```ts
+import { TestBed } from '@angular/core/testing';
+import { findDirective } from 'vitest-auto-spy/angular';
+
+const fixture = TestBed.createComponent(SaveButtonComponent); // <button appTooltip="Save changes">
+fixture.detectChanges();
+
+const tooltip = findDirective(fixture, TooltipDirective);
+expect(tooltip.appTooltip()).toBe('Save changes'); // input(): call it; @Input(): read tooltip.appTooltip
+```
+
+It searches the fixture's root element and everything under it. It also finds a structural directive
+such as `*appIf`. Angular attaches that directive to a comment node, not to an element.
+
+It throws when there is no match or more than one. When the directive sits on several elements, pick
+one element with Angular's own query and read the directive from its injector:
+
+```ts
+import { By } from '@angular/platform-browser';
+
+const tooltip = fixture.debugElement.query(By.css('button.save')).injector.get(TooltipDirective);
+```
+
+For Bun, import `findDirective` from `vitest-auto-spy/bun-angular`.
 
 ### `toHaveDirectiveApplied`
 
@@ -25789,9 +26190,13 @@ registerDirectiveMatchers(); // once, in the setup file
 expect(fixture).toHaveDirectiveApplied(TruncateDirective, 'div');
 ```
 
-Angular reports a directive that is out of scope badly: `NG0303` points at the correct `@NgModule`,
-`NG0304` calls a directive a component, and a bare attribute directive reports nothing at all. The
-matcher's failure names the cause and the fix.
+Angular's own errors are misleading when a directive is out of scope:
+
+- `NG0303` sends you to the `@NgModule` that declares the directive. That module is already correct.
+- `NG0304` calls the missing directive a component.
+- A directive used as a plain attribute, with no binding, reports nothing at all.
+
+The matcher's failure names the real cause and the fix.
 
 - It takes a `ComponentFixture`, a `DirectiveFixture` or a `DebugElement`. Anything else throws.
 - It searches the fixture's root element and everything under it. A `hostDirectives` entry of the
@@ -25801,13 +26206,17 @@ matcher's failure names the cause and the fix.
 - The fix it suggests depends on the fixture. For the component under test, add the directive to
   that component's `hostDirectives` or `imports`. For a host from `createDirectiveHost` or
   `TestBed.createDirective`, it points at `createDirectiveHost({ template, scope })`. If the directive
-  is already in scope, it prints the directive's selector, since that is what matches nothing.
+  is already in scope, the problem is its selector: it matches nothing in the template. The failure
+  prints that selector so you can compare it with the template.
 - `schemas: [NO_ERRORS_SCHEMA]` next to a standalone component does nothing; the failure says so.
 
-Use it to guard an attribute a `hostDirectives` entry provides. An assertion on the attribute alone
-stays green when the entry is dropped but the attribute is also written elsewhere:
+Use it to check that a `hostDirectives` entry is really what sets an attribute. An assertion on the
+attribute alone stays green when the entry is dropped but the attribute is also written elsewhere:
 
 ```ts
+import { TestBed } from '@angular/core/testing';
+import { hostElement } from 'vitest-auto-spy/angular';
+
 const fixture = TestBed.createComponent(CardComponent); // hostDirectives: [TestIdDirective]
 
 expect(fixture).toHaveDirectiveApplied(TestIdDirective); // no selector: the root element counts
@@ -28725,17 +29134,16 @@ Analog needs 2.7.5 or newer for the same. The workaround for Vitest 4 is on
 
 ## Storybook
 
-### Why Storybook's `expect` rejects these spies
+### Why Storybook's `expect` accepts these spies
 
 `storybook/test` has an instrumented `expect`: each assertion shows up in the Interactions panel.
-With this library's spies it fails with `TypeError: [Function] is not a spy or a call to a spy!`.
-
 The instrumenter wraps every function argument of an instrumented call in a new arrow function,
-unless the function has its own enumerable keys. That rule recognises `vi.fn()`, whose `mock*`
-methods are its own properties. This library's spies keep those methods on a shared prototype, which
-is where their memory saving comes from. So the rule does not see them, and the matcher receives the
-wrapper. The `expect` from `vitest` is not instrumented and receives the spy itself. The two ways
-around it are on [Storybook with Angular](https://asdalexey.github.io/vitest-auto-spy/guides/storybook-angular#why-expect-comes-from-vitest).
+unless the function has its own enumerable keys. This library's spies keep their `mock*` methods on
+a shared prototype, which is where their memory saving comes from, so each spy carries one own
+enumerable key, `_isMockFunction`, as an accessor shared by every spy. The instrumenter sees it and
+hands the spy itself to the matcher. Up to 5.71.0 that key was missing, and the matcher received the
+wrapper and failed with `TypeError: [Function] is not a spy or a call to a spy!`; the workarounds
+for those versions are on [Storybook with Angular](https://asdalexey.github.io/vitest-auto-spy/guides/storybook-angular#why-expect-comes-from-vitest).
 
 ---
 
@@ -30830,7 +31238,9 @@ re-exports (barrels), `@angular/core` or relative imports can silently stop work
 work when you run fewer tests.
 
 [Replace the module mock with a provider or an argument](https://asdalexey.github.io/vitest-auto-spy/utilities/module-mocks#provide-a-real-seam).
-If you need to replace a package, use `vi.hoisted()`. `vi.spyOn` on a bundled export throws
+If you need to replace a package, share the fixture through
+[`vi.hoisted()`](https://asdalexey.github.io/vitest-auto-spy/utilities/module-mocks#what-this-does-not-do). Hoisting does not bring back a
+module boundary that the builder inlined into the bundle. `vi.spyOn` on a bundled export throws
 `Cannot redefine property`; this package's accessor spies report the property, target and fix.
 
 #### Call order across spy families
@@ -33783,7 +34193,8 @@ suite-wide default. See [precedence](https://asdalexey.github.io/vitest-auto-spy
 `{ errorValue, delay? }` or `{ complete?, delay? }`.
 
 **`createSpyClass` options**: `{ statics?: boolean }` copies the class's static members onto the
-double. See [statics](https://asdalexey.github.io/vitest-auto-spy/core/spy-typing#the-class-s-statics-—-statics-true).
+double. With the literal `{ statics: true }` the result's type includes them. See
+[statics](https://asdalexey.github.io/vitest-auto-spy/core/spy-typing#the-class-s-statics-—-statics-true).
 
 **`createComponentStub` options**: Pass `signalTransforms` when the stub should apply the same `input()` transform as the real component or directive. Here, `ChartComponent` declares `isCompact = input(false, { alias: 'compact', transform: booleanAttribute })`.
 
@@ -33834,9 +34245,9 @@ vitest-auto-spy (also re-exported by /bun, /node, /rstest, /react, /svelte, /vue
   ModuleNamespaceOptions, Mutable, NextValueConfig, NotAPublicKey, ObservableLike,
   ObservablePropSpyMethods, OnlyMethodKeysOf, OnlyObservablePropsOf, OnlyPropsOf,
   OutsideHookReaction, Overload, OverloadChoice, Overloads, PropStubValue, RestoreProp, Spy,
-  SpyClassOptions, SpyDisposable, SpyOptions, StrictSpyConfiguration, SubjectLike, SubjectOf,
-  SubscribableLike, UnstubbedCall, UnstubbedCallHandler, UnstubbedRead, UnstubbedReadHandler,
-  ValueConfig, ValueConfigPerCall, WithMockReturnValue
+  SpyClassOptions, SpyDisposable, SpyOptions, StaticSpies, StrictSpyConfiguration, SubjectLike,
+  SubjectOf, SubscribableLike, UnstubbedCall, UnstubbedCallHandler, UnstubbedRead,
+  UnstubbedReadHandler, ValueConfig, ValueConfigPerCall, WithMockReturnValue
 
 /rxjs (includes re-exports from the core)
   AddObservableSpyMethods, CompleteValueConfig, ErrorValueConfig, NextValueConfig,
@@ -34253,10 +34664,11 @@ Much of `vitest-mock-extended`'s traffic comes from one recipe. Prisma's testing
 `PrismaClient` with its `mockDeep`. Version 5.1.1 (2026-08-02) had 897 290 downloads in the week to
 2026-09-18.
 
-| Before you choose | vitest-mock-extended | vitest-auto-spy          |
-| ----------------- | -------------------- | ------------------------ |
-| Vitest peer range | `>=4.0.0`            | `>=2.1.0`                |
-| Runners           | Vitest only          | Vitest, Bun, `node:test` |
+| Before you choose | vitest-mock-extended | vitest-auto-spy                               |
+| ----------------- | -------------------- | --------------------------------------------- |
+| Vitest peer range | `>=4.0.0`            | `>=2.1.0`                                     |
+| Runners           | Vitest only          | Vitest, Bun, `node:test`                      |
+| `mockReset()`     | drops `calledWith`   | keeps `calledWith`; `resetAutoSpy` drops both |
 
 The same recipe with this package's `mockDeep` adds typed `resolveWith` / `rejectWith`,
 `resolveWithPerCall`, `resetAutoSpy` over the whole tree and an interactive `$transaction`. See
