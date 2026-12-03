@@ -106,6 +106,9 @@ function isSpySurfaceKey(spy: Func, key: PropertyKey): boolean {
  * Bun's `mock()` asserts `this instanceof Mock` inside `mockReturnValue` and friends, so an unbound
  * read would make every deep node unusable on `bun:test`. Cached, because binding per read
  * allocates a function per property access — and made `api.log.info !== api.log.info`.
+ *
+ * A method answering the spy itself (`mockReturnValue`, `mockImplementation`, …) answers the node
+ * instead, so a chain continued from it still materialises children and honours `selfReturning`.
  */
 function readSpyMember(target: Func, key: PropertyKey, state: DeepNodeState): unknown {
   const value: unknown = Reflect.get(target, key, target);
@@ -120,7 +123,12 @@ function readSpyMember(target: Func, key: PropertyKey, state: DeepNodeState): un
     return cached;
   }
 
-  const bound: Func = value.bind(target);
+  const method = value;
+  const bound: Func = (...args: unknown[]): unknown => {
+    const returned: unknown = Reflect.apply(method, target, args);
+
+    return returned === target ? state.node : returned;
+  };
   (state.boundSpyMethods ??= new Map()).set(key, bound);
 
   return bound;
