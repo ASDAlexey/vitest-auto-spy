@@ -2,7 +2,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { registerMockAdapter } from './mock-adapter';
 import { mockDeep } from './mock-deep';
-import { asSpy } from './spy-typing';
 import { vitestMockAdapter } from './vitest-adapter';
 
 beforeAll(() => {
@@ -37,7 +36,7 @@ describe('mockDeep spy methods that return the spy', () => {
     expect(configured).toBe(api.repo.count);
     expect(configured()).toBe(3);
 
-    asSpy<Counter>(configured).total.mockReturnValue(7);
+    configured.total.mockReturnValue(7);
 
     expect(api.repo.count.total()).toBe(7);
   });
