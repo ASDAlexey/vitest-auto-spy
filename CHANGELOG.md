@@ -10,6 +10,8 @@ The latest released version here must always match the one published on
 
 ## [Unreleased]
 
+## [5.73.0] - 2026-12-03
+
 ### Added
 
 - `createSpyClass(Class, config, { statics: true })` types the static side: static methods get the spy helpers (`SdkSpy.isSupported.mockReturnValue(false)`), a nested class is a spy that answers `new`, and data keeps its declared type, so a spec no longer needs `as unknown as typeof Class`. The types follow the literal `{ statics: true }`; a `SpyClassOptions` variable keeps returning `ConstructorSpy<T>`. `StaticSpies<Class>` is exported to name the static side.
@@ -10644,7 +10646,8 @@ by hand there, in more than one place, by more than one person.
   `mockAccessorsProp`.
 - Dual ESM + CJS build with type declarations; 100% test coverage.
 
-[Unreleased]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.72.0...HEAD
+[Unreleased]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.73.0...HEAD
+[5.73.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.72.0...v5.73.0
 [5.72.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.71.0...v5.72.0
 [5.71.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.70.3...v5.71.0
 [5.70.3]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.70.2...v5.70.3
