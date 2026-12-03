@@ -959,6 +959,7 @@ describe('setupAutoSpy, in file order', { shuffle: false }, () => {
     });
 
     it("stays quiet on this suite's own budgets, where the hook has the larger one", () => {
+      vi.setConfig({ testTimeout: 5_000, hookTimeout: 10_000 });
       const error = timedOutHook(10_000);
 
       annotateTimedOutHooks({ task: { result: { errors: [error] } } });
