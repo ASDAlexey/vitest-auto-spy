@@ -279,7 +279,9 @@ re-exports (barrels), `@angular/core` or relative imports can silently stop work
 work when you run fewer tests.
 
 [Replace the module mock with a provider or an argument](/utilities/module-mocks#provide-a-real-seam).
-If you need to replace a package, use `vi.hoisted()`. `vi.spyOn` on a bundled export throws
+If you need to replace a package, share the fixture through
+[`vi.hoisted()`](/utilities/module-mocks#what-this-does-not-do). Hoisting does not bring back a
+module boundary that the builder inlined into the bundle. `vi.spyOn` on a bundled export throws
 `Cannot redefine property`; this package's accessor spies report the property, target and fix.
 
 #### Call order across spy families

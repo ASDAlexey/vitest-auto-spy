@@ -18,9 +18,20 @@ import { fixRule, runRule } from './run-rule';
 
 const RULE = 'prefer-set-inputs';
 
-/** Lint one snippet with only this rule enabled. */
-function verify(code: string): LintMessage[] {
+/**
+ * A hook every snippet below is linted with, because the rule stays silent in a file that never
+ * renders; `fixed` strips it again, so the expected sources read as written.
+ */
+const RENDERS = '\n\nafterEach(() => fixture.detectChanges());';
+
+/** Lint one snippet as it stands, with only this rule enabled. */
+function lint(code: string): LintMessage[] {
   return runRule(RULE, code, { filename: 'card.component.spec.ts' });
+}
+
+/** Lint one snippet in a file that renders. */
+function verify(code: string): LintMessage[] {
+  return lint(`${code}${RENDERS}`);
 }
 
 /** How many reports a snippet draws. */
@@ -37,13 +48,13 @@ function count(code: string): number {
  * reports in one file share the range the import goes in.
  */
 function fixed(code: string): string {
-  let current = code;
+  let current = `${code}${RENDERS}`;
 
   for (let round = 0; round < 20; round += 1) {
-    const fix = verify(current).flatMap((message) => message.suggestions ?? [])[0]?.fix;
+    const fix = lint(current).flatMap((message) => message.suggestions ?? [])[0]?.fix;
 
     if (!fix) {
-      return current;
+      return current.slice(0, -RENDERS.length);
     }
 
     current = `${current.slice(0, fix.range[0])}${fix.text}${current.slice(fix.range[1])}`;
@@ -72,9 +83,9 @@ describe(RULE, () => {
 
     expect(report?.suggestions).toHaveLength(1);
     expect(report?.suggestions?.[0]?.desc).toBe('Set the inputs through setInputs() — an awaited call, so the callback becomes async');
-    expect(fixRule(RULE, test("  fixture.componentRef.setInput('title', 'Hi');"), { filename: 'card.component.spec.ts' }).fixed).toBe(
-      false,
-    );
+    expect(
+      fixRule(RULE, `${test("  fixture.componentRef.setInput('title', 'Hi');")}${RENDERS}`, { filename: 'card.component.spec.ts' }).fixed,
+    ).toBe(false);
   });
 
   it('rewrites one call, and makes the callback that now awaits it async', () => {
@@ -317,6 +328,34 @@ describe(RULE, () => {
     const code = "it('renders', () => {\n  if (wide) fixture.componentRef.setInput('title', 'Hi');\n});";
 
     expect(fixed(code)).toContain("if (wide) await setInputs(fixture, { title: 'Hi' });");
+  });
+
+  it('says nothing in a file that never renders, where setInputs would be the first render', () => {
+    const body = "  fixture.componentRef.setInput('title', 'Hi');\n  fixture.componentRef.setInput('count', 2);";
+
+    expect(lint(test(body))).toHaveLength(0);
+    expect(lint(`tick();\n${test(`${body}\n  tick(100);\n  zone.tick();\n  TestBed['tick']();`)}`)).toHaveLength(0);
+    expect(lint(`// fixture.detectChanges();\n${test(`${body}\n  expect(log).toBe('whenStable');`)}`)).toHaveLength(0);
+  });
+
+  it('reports in a file that renders anywhere, through any of the calls that do', () => {
+    const body = "  fixture.componentRef.setInput('title', 'Hi');";
+    const signals = [
+      'fixture.detectChanges();',
+      'await fixture.whenStable();',
+      'await fixture.whenRenderingDone();',
+      'await stable(fixture);',
+      'fixture.autoDetectChanges();',
+      'TestBed.configureTestingModule({ providers: [{ provide: ComponentFixtureAutoDetect, useValue: true }] });',
+      "await setInputs(fixture, { size: 'wide' });",
+      'await render(Card);',
+      'renderShallow(Card);',
+      'TestBed.tick();',
+    ];
+
+    signals.forEach((signal) => {
+      expect(lint(`it('renders first', async () => {\n  ${signal}\n});\n${test(body)}`)).toHaveLength(1);
+    });
   });
 
   it('reports a call at the top level of the file, and leaves it alone', () => {

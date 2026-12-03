@@ -53,6 +53,12 @@
  * owns. In a helper the spec declares, the same `async` changes a signature whose callers are not in
  * view — one that does not await it would keep running past the point it used to finish at, and
  * nothing reports that. Those keep the report alone: 53 of the 504 findings on the measured suite.
+ *
+ * **A file that never renders draws no report at all.** No `detectChanges()`, `whenStable()`,
+ * `stable()`, `autoDetectChanges`, `ComponentFixtureAutoDetect`, `TestBed.tick()`, `render`,
+ * `renderShallow` or `setInputs` anywhere in it is a file whose author wrote the raw call because it
+ * does not render. That shape is 42 of the 122 rewritten files and 13 of the 20 residual failures; the
+ * price is 29 findings there that would have been fine. It is read once per file, off its tokens.
  */
 import { isHookCallback } from './async-hooks';
 import { PACKAGE, bindingState, boundValueOf, findBinding, importNamed } from './bindings';
@@ -90,6 +96,40 @@ const FIXTURE_NAME = /fixture/iu;
 
 /** The calls that hand back a `ComponentFixture`, for a name that says nothing on its own. */
 const FIXTURE_SOURCES = new Set(['createComponent', 'render', 'renderShallow']);
+
+/** The names whose presence anywhere in a file says it renders a fixture, or already hands one to a renderer. */
+const RENDER_SIGNALS = new Set([
+  'detectChanges',
+  'whenStable',
+  'whenRenderingDone',
+  'stable',
+  'autoDetectChanges',
+  'ComponentFixtureAutoDetect',
+  'setInputs',
+  'render',
+  'renderShallow',
+]);
+
+interface EsToken {
+  type: string;
+  value: string;
+}
+
+/** Whether the file names a render anywhere — `TestBed.tick()` read as a sequence, since a bare `tick` is fakeAsync's. */
+function rendersAnywhere(context: RuleContext): boolean {
+  const tokens: EsToken[] = Reflect.get(context.sourceCode.ast, 'tokens');
+
+  return tokens.some(
+    ({ type, value }, index) =>
+      type === 'Identifier' &&
+      (RENDER_SIGNALS.has(value) ||
+        (value === 'tick' &&
+          tokens
+            .slice(index - 2, index)
+            .map((token) => token.value)
+            .join('') === 'TestBed.')),
+  );
+}
 
 /** One `setInput` call, read far enough to be rewritten. */
 interface InputCall {
@@ -334,12 +374,19 @@ export const preferSetInputs: RuleModule = defineRule({
   create: (context) => {
     // Runs are read per statement list, once, and every call of one answers from the same reading.
     const lists = new Map<EsNode, Map<EsNode, Run>>();
+    let renders: boolean | undefined;
 
     return {
       CallExpression: (node: EsCallExpression): void => {
         const call = readInputCall(context, node);
 
         if (!call || !isFixture(context, call.receiver)) {
+          return;
+        }
+
+        renders ??= rendersAnywhere(context);
+
+        if (!renders) {
           return;
         }
 
