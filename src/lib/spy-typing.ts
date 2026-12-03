@@ -10,7 +10,7 @@
 import { createSpyFromClass } from './create-spy-from-class';
 import { createFunctionSpy } from './function-spy';
 import type { FromClassOnly } from './internal-types';
-import type { ClassSpyConfiguration, ClassType, DeepMockProxy, Func, Spy, SpyOptions } from './types';
+import type { AddSpyMethodsByReturnTypes, ClassSpyConfiguration, ClassType, DeepMockProxy, Func, Spy, SpyOptions } from './types';
 
 /**
  * View a spy as the class it stands for, for APIs typed against `T`.
@@ -164,6 +164,21 @@ export interface SpyClassOptions {
   statics?: boolean;
 }
 
+type InstanceOf<Class> = Class extends ClassType<infer Instance> ? Instance : never;
+
+/**
+ * The static side {@link createSpyClass} carries with `{ statics: true }`: a function or a nested class
+ * becomes a spy, data keeps its type, and the double's own `calls` / `instances` win over a namesake.
+ */
+export type StaticSpies<Class> = {
+  [K in keyof Class as K extends 'calls' | 'instances' | 'prototype' ? never : K]: Class[K] extends Func
+    ? AddSpyMethodsByReturnTypes<Class[K]>
+    : Class[K] extends ClassType<infer Instance>
+      ? AddSpyMethodsByReturnTypes<(...args: ConstructorParameters<Class[K]>) => Instance> &
+          (new (...args: ConstructorParameters<Class[K]>) => Instance)
+      : Class[K];
+};
+
 /** Keys a function has by itself, plus the two this helper owns — none of them is a member of the class. */
 const NON_STATIC_KEYS = new Set<PropertyKey>(['prototype', 'length', 'name', 'caller', 'arguments', 'calls', 'instances']);
 
@@ -209,8 +224,18 @@ function copyStaticSpies(SpyClass: object, ObjectClass: object): void {
  * WorkerSpy.instances[0].postMessage.mockReturnValue(undefined);
  * ```
  */
+export function createSpyClass<Class extends ClassType<unknown>>(
+  ObjectClass: Class,
+  config: ClassSpyConfiguration<InstanceOf<Class>> | undefined,
+  options: SpyClassOptions & { statics: true },
+): ConstructorSpy<InstanceOf<Class>> & StaticSpies<Class>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- read only while a generic class argument is deferred; the class then decides `T`.
 export function createSpyClass<T = any>(
+  ObjectClass: ClassType<T>,
+  config?: FromClassOnly<T, ClassSpyConfiguration<T>>,
+  options?: SpyClassOptions,
+): ConstructorSpy<T>;
+export function createSpyClass<T>(
   ObjectClass: ClassType<T>,
   config?: FromClassOnly<T, ClassSpyConfiguration<T>>,
   options?: SpyClassOptions,

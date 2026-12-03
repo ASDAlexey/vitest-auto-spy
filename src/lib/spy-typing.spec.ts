@@ -86,9 +86,9 @@ describe('createSpyClass', () => {
   });
 
   it("carries the statics, its own and its base class', when asked", () => {
-    const SdkSpy = createSpyClass(Sdk, undefined, { statics: true }) as unknown as typeof Sdk;
+    const SdkSpy = createSpyClass(Sdk, undefined, { statics: true });
 
-    (SdkSpy.isSupported as unknown as { mockReturnValue(value: boolean): void }).mockReturnValue(false);
+    SdkSpy.isSupported.mockReturnValue(false);
 
     expect(SdkSpy.isSupported()).toBe(false);
     expect(SdkSpy.VERSION).toBe('2.1.0');
