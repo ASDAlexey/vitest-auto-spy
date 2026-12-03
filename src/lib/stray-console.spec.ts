@@ -7,6 +7,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../index';
+import type { AroundEachHook } from './console-scope';
 import { expectFailures } from './expected-failure.mock';
 import { mockValueProp } from './prop-mock';
 import { setupAutoSpy } from './setup-auto-spy';
@@ -23,6 +24,7 @@ import {
   reportTestConsole,
   resolveStrayConsole,
   restoreConsoleMethods,
+  scopeConsoleWindows,
   stopGuardingConsole,
   watchStrayConsole,
 } from './stray-console';
@@ -148,6 +150,94 @@ describe('the guard on a stand-in console', () => {
     }
 
     globalThis.__vitestAutoSpyStrayConsole__ = armedForRealConsole;
+  });
+
+  describe('in a file that runs a test concurrently', () => {
+    const concurrentSuite = { tasks: [{ tasks: [{ concurrent: true }] }] };
+    const contextOf = (name: string): { task: object } => ({ task: { name, suite: { filepath: 'cart.spec.ts' } } });
+
+    function scopedGuard(): { guard: ReturnType<typeof armConsoleGuard>; around: AroundEachHook } {
+      const aroundEach: AroundEachHook[] = [];
+      const guard = armConsoleGuard({ reaction: 'throw', allow: [] }, console$.host);
+
+      scopeConsoleWindows(guard, concurrentSuite, { TestRunner: { getSuiteHooks: () => ({ aroundEach }) } });
+
+      const [around] = aroundEach;
+
+      if (around === undefined) {
+        throw new Error('no aroundEach was added');
+      }
+
+      return { guard, around };
+    }
+
+    it('charges a line to the test whose async flow wrote it, not to the window opened last', async () => {
+      const { guard, around } = scopedGuard();
+      const reports: Record<string, string> = {};
+      let secondOpened = (): void => undefined;
+      const opened = new Promise<void>((resolve) => {
+        secondOpened = resolve;
+      });
+
+      await Promise.all([
+        around(async () => {
+          openConsoleWindow(guard, contextOf('first'));
+          await opened;
+          call(console$.host, 'log', 'from the first test');
+          reports['first'] = thrownBy(() => reportTestConsole(guard));
+        }, undefined),
+        around(async () => {
+          openConsoleWindow(guard, contextOf('second'));
+          secondOpened();
+          await Promise.resolve();
+          reports['second'] = thrownBy(() => reportTestConsole(guard));
+        }, undefined),
+      ]);
+
+      expect(reports['first']).toContain('"first" wrote to console.log 1 time');
+      expect(reports['second']).toBe('');
+    });
+
+    it('files what a window did not report: output before it opened, after it closed, and a test whose report never ran', async () => {
+      const { guard, around } = scopedGuard();
+
+      await around(async () => {
+        call(console$.host, 'log', 'before the window opened');
+        openConsoleWindow(guard, contextOf('reported'));
+        reportTestConsole(guard);
+        call(console$.host, 'log', 'after the report');
+      }, undefined);
+      await around(async () => {
+        openConsoleWindow(guard);
+        call(console$.host, 'warn', 'never reported');
+      }, undefined);
+
+      const message = thrownBy(() => finishConsoleFile(guard));
+
+      expect(message).toContain('wrote to the console 3 times');
+      expect(message).toMatch(/console\.log \(while importing\): before the window opened/);
+      expect(message).toMatch(/console\.log \(after its test ended\): after the report/);
+      expect(message).toContain(`(during "${expect.getState().currentTestName ?? ''}"): never reported`);
+    });
+
+    it('keeps the one slot where the runtime has no async context, the runner no hooks to add to, or no test runs concurrently', () => {
+      const aroundEach: AroundEachHook[] = [];
+      const runner = { TestRunner: { getSuiteHooks: () => ({ aroundEach }) } };
+      const guard = armConsoleGuard({ reaction: 'throw', allow: [] }, console$.host);
+
+      scopeConsoleWindows(guard, concurrentSuite, runner, () => undefined);
+      scopeConsoleWindows(guard, { tasks: [{ concurrent: false }] }, runner);
+      scopeConsoleWindows(guard, concurrentSuite, {});
+
+      expect(aroundEach).toEqual([]);
+
+      openConsoleWindow(guard, contextOf('a concurrent sibling'));
+      call(console$.host, 'log', 'in the slot');
+
+      expect(thrownBy(() => reportTestConsole(guard))).toContain(
+        `"${expect.getState().currentTestName ?? ''}" wrote to console.log 1 time`,
+      );
+    });
   });
 
   it('stops formatting once the report is full, and keeps counting', () => {

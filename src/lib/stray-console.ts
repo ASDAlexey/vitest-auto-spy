@@ -5,10 +5,13 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect } from 'vitest';
 
 import { consoleCause } from './console-causes';
+import { type AsyncScope, addAroundEach, createAsyncScope, hasConcurrentTest } from './console-scope';
 // Declares the console registry slots on `globalThis`; type-only, so this never loads the `/console` entry.
 import type {} from './console-spy';
+import { contextHook } from './context-hook';
 import type { GuardReaction } from './guard-reaction';
-import type { OpenStep } from './guard-registry';
+import type { HookContext, OpenStep } from './guard-registry';
+import { taskName } from './message-text';
 import { currentSpecFile } from './spec-file';
 import { ownFrames, stackFrames } from './stack-frames';
 import { describeStrayConsole } from './stray-console-report';
@@ -92,6 +95,13 @@ interface EnvironmentConsole {
   readonly originals: Map<string, unknown>;
 }
 
+/** One test's window in a file that runs a test concurrently: the output it made reaches it through the async context. */
+interface ConsoleWindow {
+  test: string | undefined;
+  bucket: CallBucket;
+  state: 'closed' | 'open' | 'pending';
+}
+
 interface ConsoleGuard {
   readonly host: object;
   readonly originals: Map<string, unknown>;
@@ -107,6 +117,10 @@ interface ConsoleGuard {
   snapshot: Map<string, unknown>;
   inTest: CallBucket;
   outsideTest: CallBucket;
+  /** Made the first time a file runs a test concurrently; `undefined` where the runtime has no async context. */
+  scope: AsyncScope<ConsoleWindow> | undefined;
+  /** The scope again, while this file's tests run in windows of their own. */
+  windows: AsyncScope<ConsoleWindow> | undefined;
 }
 
 declare global {
@@ -226,12 +240,19 @@ function phaseNow(guard: ConsoleGuard): Exclude<StrayConsolePhase, 'test'> {
   return starting ? 'beforeAll' : 'afterTest';
 }
 
+/** The window the running code belongs to; only read in a file that runs a test concurrently. */
+function windowOf(guard: ConsoleGuard): ConsoleWindow | undefined {
+  return guard.windows?.getStore();
+}
+
 function record(guard: ConsoleGuard, method: string, args: readonly unknown[], boundary: unknown): void {
   if (!guard.recording || writesNothing(method, args)) {
     return;
   }
 
-  const bucket = guard.test === undefined ? guard.outsideTest : guard.inTest;
+  const window = windowOf(guard);
+  const test = window === undefined ? guard.test : window.state === 'open' ? window.test : undefined;
+  const bucket = test === undefined ? guard.outsideTest : (window?.bucket ?? guard.inTest);
 
   // Nothing left to quote and nothing to match against: the call is counted and not formatted, so a
   // test that logs whole store states pays no `JSON.stringify` past the five calls a report quotes.
@@ -251,7 +272,7 @@ function record(guard: ConsoleGuard, method: string, args: readonly unknown[], b
   bucket.total += 1;
 
   if (bucket.calls.length < QUOTED_CALLS) {
-    const phase = guard.test === undefined ? phaseNow(guard) : 'test';
+    const phase = test === undefined ? (window?.state === 'closed' ? 'afterTest' : phaseNow(guard)) : 'test';
     const cause = consoleCause(output);
     const file = currentSpecFile();
 
@@ -259,7 +280,7 @@ function record(guard: ConsoleGuard, method: string, args: readonly unknown[], b
       method,
       text,
       frame: callerFrame(boundary),
-      test: guard.test,
+      test,
       phase,
       ...(cause === undefined ? {} : { cause }),
       ...(typeof file === 'string' ? { file } : {}),
@@ -351,6 +372,7 @@ export function armConsoleGuard(
   moveBucket(guard.inTest, guard.outsideTest);
   guard.test = undefined;
   guard.outsidePhase = 'import';
+  guard.windows = undefined;
 
   return guard;
 }
@@ -376,6 +398,8 @@ function createGuard(host: object, environment: object | undefined, previous: Co
     snapshot: new Map(),
     inTest: emptyBucket(),
     outsideTest: emptyBucket(),
+    scope: undefined,
+    windows: undefined,
   };
 
   RESTORED_METHODS.forEach((method) => {
@@ -424,12 +448,72 @@ export function stopGuardingConsole(): void {
   globalThis.__vitestAutoSpyStrayConsole__ = undefined;
 }
 
+function currentTestName(): string {
+  return expect.getState().currentTestName ?? '';
+}
+
+/** The runner's current test is whichever started last, so a window names its test from the hook's context. */
+function testNameOf(context: HookContext | undefined): string {
+  const task = context?.task;
+
+  return task === undefined ? currentTestName() : taskName(Object(task));
+}
+
 /** Open the per-test window; a previous test whose teardown never ran hands its calls to the file. */
-export function openConsoleWindow(guard: ConsoleGuard): void {
-  moveBucket(guard.inTest, guard.outsideTest);
+export function openConsoleWindow(guard: ConsoleGuard, context?: HookContext): void {
+  const window = windowOf(guard);
+
+  if (window === undefined) {
+    moveBucket(guard.inTest, guard.outsideTest);
+    guard.test = currentTestName();
+  } else {
+    window.test = testNameOf(context);
+    window.state = 'open';
+  }
+
   guard.recording = true;
-  guard.test = expect.getState().currentTestName ?? '';
   guard.snapshot = new Map(RESTORED_METHODS.map((method) => [method, Reflect.get(guard.host, method)]));
+}
+
+/** A window whose report never ran hands its calls to the file, and output it still makes is late. */
+function closeWindow(guard: ConsoleGuard, window: ConsoleWindow): void {
+  moveBucket(window.bucket, guard.outsideTest);
+  window.state = 'closed';
+}
+
+/**
+ * Give every test under `suite` a window of its own when one of them runs concurrently. Elsewhere,
+ * and where the runtime or the runner offers no way in, the one shared slot stays.
+ */
+export function scopeConsoleWindows(
+  guard: ConsoleGuard,
+  suite: unknown,
+  runner?: object,
+  makeScope: () => AsyncScope<ConsoleWindow> | undefined = createAsyncScope,
+): void {
+  if (!hasConcurrentTest(suite)) {
+    return;
+  }
+
+  const scope = (guard.scope ??= makeScope());
+
+  if (scope === undefined) {
+    return;
+  }
+
+  const runInWindow = async (runTest: () => Promise<void>): Promise<void> => {
+    const window: ConsoleWindow = { test: undefined, bucket: emptyBucket(), state: 'pending' };
+
+    try {
+      await scope.run(window, runTest);
+    } finally {
+      closeWindow(guard, window);
+    }
+  };
+
+  if (addAroundEach(suite, runInWindow, runner)) {
+    guard.windows = scope;
+  }
 }
 
 function moveBucket(from: CallBucket, to: CallBucket): void {
@@ -465,11 +549,18 @@ function react(guard: ConsoleGuard, message: string, inTest: boolean): void {
 
 /** Close the per-test window and report what reached the console during it. */
 export function reportTestConsole(guard: ConsoleGuard): void {
-  const bucket = guard.inTest;
-  const name = guard.test;
+  const window = windowOf(guard);
+  const bucket = window?.bucket ?? guard.inTest;
+  const name = window === undefined ? guard.test : window.test;
 
-  guard.inTest = emptyBucket();
-  guard.test = undefined;
+  if (window === undefined) {
+    guard.inTest = emptyBucket();
+    guard.test = undefined;
+  } else {
+    window.bucket = emptyBucket();
+    window.state = 'closed';
+  }
+
   guard.outsidePhase = 'afterTest';
 
   if (bucket.total > 0) {
@@ -493,6 +584,7 @@ export function closeConsoleFile(guard: ConsoleGuard): (() => void) | undefined 
   guard.test = undefined;
   guard.recording = false;
   guard.outsidePhase = 'import';
+  guard.windows = undefined;
 
   const bucket = guard.outsideTest;
 
@@ -534,15 +626,18 @@ export function watchStrayConsole(
   }
 
   const guard = armConsoleGuard(options);
-  const openWindow = (): void => openConsoleWindow(guard);
+  const openWindow = (context: HookContext): void => openConsoleWindow(guard, context);
 
   // Registered from the setup file, so it runs before any `beforeAll` of the spec, and after its import.
-  beforeAll(() => {
+  beforeAll(function (): void {
     guard.outsidePhase = 'beforeAll';
+    // The suite is the last argument (Vitest 5 passes fixtures first); no named parameter, as in `contextHook`.
+    // eslint-disable-next-line prefer-rest-params -- a rest parameter is exactly what the fixture parser rejects
+    scopeConsoleWindows(guard, arguments[arguments.length - 1]);
   });
 
   if (open === undefined) {
-    beforeEach(openWindow);
+    beforeEach(contextHook(openWindow));
     afterAll(() => {
       finishConsoleFile(guard);
     });
