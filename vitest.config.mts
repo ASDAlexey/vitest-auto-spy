@@ -1,4 +1,5 @@
 import angular from '@analogjs/vite-plugin-angular';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 // The CLI reads the per-user git excludes; the developer's own must not prune the temp repos.
@@ -72,18 +73,23 @@ export const singleProject = defineConfig({
   },
 });
 
+const perfRunner =
+  process.env['VITEST_AUTO_SPY_PERF_ELU'] === '1' && process.env['VITEST_AUTO_SPY_PERF_OUT']
+    ? { runner: fileURLToPath(new URL('./src/perf-elu-runner.ts', import.meta.url)) }
+    : {};
+
 export default defineConfig({
   test: {
     coverage,
     projects: [
       {
         ...singleProject,
-        test: { ...singleProject.test, name: 'dom', exclude: [...exclude, ...nodeSpecs] },
+        test: { ...singleProject.test, name: 'dom', exclude: [...exclude, ...nodeSpecs], ...perfRunner },
       },
       {
         // The same transform as the dom project, so istanbul maps a shared module identically in both.
         plugins,
-        test: { name: 'node', globals: true, environment: 'node', pool: 'vmThreads', env, include: nodeSpecs, ...budgets },
+        test: { name: 'node', globals: true, environment: 'node', pool: 'vmThreads', env, include: nodeSpecs, ...budgets, ...perfRunner },
       },
     ],
   },
