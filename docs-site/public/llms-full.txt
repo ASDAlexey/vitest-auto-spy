@@ -30,47 +30,24 @@ Source: https://asdalexey.github.io/vitest-auto-spy/core/introduction
 
 # Getting started
 
-Use `vitest-auto-spy` to replace a service in a test without writing `vi.fn()` for every method.
-Each method spy returns the response you set and records how it was called:
-
-```ts
-import { expect, it } from 'vitest';
-import { createSpyFromClass } from 'vitest-auto-spy';
-
-class ApiService {
-  async get(url: string): Promise<{ id: number; name: string }> {
-    throw new Error(`Unexpected request: ${url}`);
-  }
-}
-
-it('uses a preset response instead of the real method', async () => {
-  const api = createSpyFromClass(ApiService);
-  api.get.resolveWith({ id: 1, name: 'Ada' });
-
-  await expect(api.get('/users/1')).resolves.toEqual({ id: 1, name: 'Ada' });
-  expect(api.get).toHaveBeenCalledWith('/users/1');
-});
-```
-
-The steps below use the same idea in Angular: register a spy in `TestBed`, then test the service
-that depends on it.
+Test that `UserService` requests the right user without sending an HTTP request.
+Replace `ApiService` with a spy that returns a preset response and records the requested URL.
 
 ## 1. Install
+
+In an Angular project where `ng test` already runs Vitest, install the package:
 
 ```bash
 npm i -D vitest-auto-spy
 ```
 
-This page assumes an Angular project that runs Vitest through `ng test` (the
-`@angular/build:unit-test` builder). You do not need to change any config. Plain Vitest, Bun and
-other setups are on [Installation](https://asdalexey.github.io/vitest-auto-spy/core/installation#wiring-it-up).
+Using Vitest without Angular, or another runner? Follow the [installation guide](https://asdalexey.github.io/vitest-auto-spy/core/installation#wiring-it-up).
 
 ## 2. Write the spec
 
-Say `UserService` loads a user through `ApiService`:
+Create `user.service.ts` with these two services. The test will call the real `UserService.load`.
 
 ```ts
-// user.service.ts
 import { Injectable, inject } from '@angular/core';
 
 export interface User {
@@ -96,49 +73,25 @@ export class UserService {
 }
 ```
 
-The spec replaces `ApiService` with spies and tests the real `UserService`:
+Save the test beside it as `user.service.spec.ts`. Register the spy with `provideAutoSpy(ApiService)`.
+Use `injectSpy(ApiService)` to set the response on the same spy that `UserService` will call.
 
 ```ts
-// user.service.spec.ts
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { injectSpy, provideAutoSpy } from 'vitest-auto-spy/angular';
 
 import { ApiService, UserService } from './user.service';
 
-describe('UserService', () => {
-  beforeEach(() => {
-    TestBed.configureTestingModule({
-      providers: [provideAutoSpy(ApiService)],
-    });
-  });
+it('loads a user through the API', async () => {
+  TestBed.configureTestingModule({ providers: [provideAutoSpy(ApiService)] });
+  const api = injectSpy(ApiService);
+  api.get.resolveWith({ id: 1, name: 'Ada' });
 
-  it('loads the user from the API', async () => {
-    const api = injectSpy(ApiService);
-    api.get.resolveWith({ id: 1, name: 'Ada' });
-
-    const user = await TestBed.inject(UserService).load(1);
-
-    expect(user.name).toBe('Ada');
-    expect(api.get).toHaveBeenCalledTimes(1);
-    expect(api.get).toHaveBeenCalledWith('/users/1');
-  });
+  await expect(TestBed.inject(UserService).load(1)).resolves.toEqual({ id: 1, name: 'Ada' });
+  expect(api.get).toHaveBeenCalledWith('/users/1');
 });
 ```
-
-What each line does:
-
-- `provideAutoSpy(ApiService)` registers a stand-in for `ApiService` in `TestBed`. Every method on it
-  is a spy, and the real `ApiService` never runs.
-- `injectSpy(ApiService)` gets that stand-in from `TestBed`, typed as `Spy<ApiService>`. Call it
-  inside a test or `beforeEach`, after `configureTestingModule`.
-- `api.get.resolveWith(...)` makes `get` return a `Promise` that resolves with that value. Only
-  methods that return a `Promise` have `resolveWith`; methods that return an `Observable` have
-  `nextWith` instead.
-- `toHaveBeenCalledTimes` and `toHaveBeenCalledWith` are the usual Vitest assertions: every spy
-  records its calls.
-- `TestBed` builds a new module for every test, so each test starts with fresh spies and no
-  recorded calls.
 
 ## 3. Run it
 
@@ -146,55 +99,12 @@ What each line does:
 ng test
 ```
 
-On plain Vitest the same spec runs with `npx vitest`.
+The test passes when `load(1)` returns the preset user and calls the spy with `/users/1`.
 
 ## Next steps
 
-- [Angular](https://asdalexey.github.io/vitest-auto-spy/adapters/angular): components, signals and the rest of the `TestBed` helpers.
-- [`createSpyFromClass`](https://asdalexey.github.io/vitest-auto-spy/core/create-spy-from-class): the same spies without `TestBed`, and every option.
-- [Control helpers](https://asdalexey.github.io/vitest-auto-spy/core/control-helpers): `resolveWith`, `nextWith`, `calledWith` and the rest.
-- [Auto-mock by type](https://asdalexey.github.io/vitest-auto-spy/core/auto-mock-by-type): spies from an interface when there is no class.
-- [Fixtures without casts](https://asdalexey.github.io/vitest-auto-spy/utilities/fixtures): test data objects with `createMock` and
-  `createFixtureFactory`.
-- [Installation](https://asdalexey.github.io/vitest-auto-spy/core/installation): other runners, the setup file and the entry point list.
-- [Migrating from jest-auto-spies](https://asdalexey.github.io/vitest-auto-spy/migrating): the API is the same, so migration is mostly a
-  change of import.
-- [How it works](https://asdalexey.github.io/vitest-auto-spy/core/how-it-works): why the constructor never runs and how the helpers follow the
-  return type.
-
-## Spy, stub or mock
-
-A **spy** records how it was called. A **stub** answers with preset values. A **mock** is told which
-calls to expect and fails on the others. A **fake** is a simplified working implementation.
-
-Outside `TestBed`, `createSpyFromClass(ApiService)` builds the same object directly. Both it and
-`provideAutoSpy` give you a spy and a stub at once, for every method:
-
-- each call is recorded, so `toHaveBeenCalledWith` works;
-- each method answers what you configured (`mockReturnValue`, `resolveWith`, `calledWith(...)`), or
-  `undefined` when you configured nothing.
-
-It acts as a mock only when you ask. `mustBeCalledWith(...)` throws on a call with other arguments,
-and [strict mode](https://asdalexey.github.io/vitest-auto-spy/core/strict-mode) throws on a method you did not configure. It is never a fake,
-because the real class never runs.
-
-Two related tools: `vi.spyOn(realObject, 'method')` wraps one method of a real object and calls the
-real code. `createMock<T>()` builds a plain stub with no spies, for values the code only reads. The
-[Glossary](https://asdalexey.github.io/vitest-auto-spy/glossary) has the full list of terms.
-
-## Where it runs
-
-Your Angular spec imports from `vitest-auto-spy/angular`. Outside Angular, the library works the same
-on four test runners; import from the entry point for yours:
-
-```ts
-import { createSpyFromClass } from 'vitest-auto-spy'; // Vitest
-import { createSpyFromClass } from 'vitest-auto-spy/bun'; // Bun (bun:test)
-import { createSpyFromClass } from 'vitest-auto-spy/node'; // node:test
-import { createSpyFromClass } from 'vitest-auto-spy/rstest'; // Rstest
-```
-
-Angular's `TestBed` also runs on Bun: see [Angular on Bun](https://asdalexey.github.io/vitest-auto-spy/runtimes/bun-angular).
+- [Compare the four factories](https://asdalexey.github.io/vitest-auto-spy/core/auto-mock-by-type#what-each-factory-gives-you-by-default) to choose a double for a class, interface, nested object or plain data.
+- [Set a signal on a dependency or component](https://asdalexey.github.io/vitest-auto-spy/recipes#set-a-signal-on-a-dependency-or-on-the-component) when the code under test reads a signal.
 
 ---
 
@@ -4774,12 +4684,12 @@ double is "untouched" when the test calls none of its methods.
 ends. This is how `isolate: false` works, not a leak. With it, memory, not time, is what runs out
 first.
 
-| Question                             | Short answer                                                                                          | Details                                                      |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| What does one untouched double hold? | Under 300 B, however wide the class is.                                                               | [Retained memory per double](#retained-memory-per-double)    |
-| What does a called method hold?      | About 1.1 kB, against 5.8 kB for a hand-written `vi.fn()`.                                            | [What a single spy costs](#what-a-single-spy-costs)          |
-| What happens across a big suite?     | 10 000 tests, 100-method class: peak RSS 2.1 GB with the library, 6.4 GB with hand-written `vi.fn()`. | [Memory under `isolate: false`](#memory-under-isolate-false) |
-| Does the Node version change memory? | Yes: on the same suite Node 26 peaks about 15 % lower than Node 24.                                   | [Which Node version](#which-node-version)                    |
+| Question                                           | Short answer                                                                                          | Details                                                      |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| What does one untouched double hold?               | 0.42 kB per double in the Vitest release probe.                                                       | [Retained memory per double](#retained-memory-per-double)    |
+| What is the average after calling all 100 methods? | 0.88 kB per method after all methods were called in that probe.                                       | [What a single spy costs](#what-a-single-spy-costs)          |
+| What happens across a big suite?                   | 10 000 tests, 100-method class: peak RSS 2.1 GB with the library, 6.4 GB with hand-written `vi.fn()`. | [Memory under `isolate: false`](#memory-under-isolate-false) |
+| Does the Node version change memory?               | Yes: on the same suite Node 26 peaks about 15 % lower than Node 24.                                   | [Which Node version](#which-node-version)                    |
 
 **Which knobs matter**, largest effect first:
 
@@ -5638,6 +5548,15 @@ default stays a plain object. `lazySpies: true` opts a wide class out.
 
 ### What a single spy costs
 
+Release probe, 2026-12-06, working tree against 5.73.0; 1,000 doubles with 100 methods each, median
+of three runs. The root entry on Vitest (forks) retained 0.42 kB per untouched double and 0.88 kB
+per method after every method was called. Plain Node with `/node` retained 0.51 and 2.78 kB
+respectively. The per-method number divides retained memory by the total number of methods. It
+does not say how much memory one call adds.
+
+**Historical comparison: materialising one method.** The numbers below come from an older Vitest
+setup. Use them to compare those mock implementations on that setup, not to estimate current memory.
+
 On Vitest, a built method spy is the library's own, not the runner's mock. It retains **1 906 B**,
 where `vi.fn()` retains 5 783 B on the same machine and runner. On Bun and `node:test` the runner's
 mock is still the floor.
@@ -6085,7 +6004,7 @@ a separate entry, and a project pays only for the ones it imports:
 | `vitest-auto-spy/angular/doubles`             |     27.0 kB |
 | `vitest-auto-spy/angular/diagnostics`         |      8.2 kB |
 | `vitest-auto-spy/angular/matchers`            |      3.2 kB |
-| `vitest-auto-spy/react` / `/vue` / `/svelte`  |     32.7 kB |
+| `vitest-auto-spy/react` / `/vue` / `/svelte`  |     32.8 kB |
 | `vitest-auto-spy/setup`                       |     32.6 kB |
 | `vitest-auto-spy/node`                        |     32.0 kB |
 | `vitest-auto-spy/dom-stubs`                   |     13.6 kB |
@@ -21484,6 +21403,9 @@ package is installed, the CLI needs no separate config, network connection, or t
 npx vitest-auto-spy doctor
 ```
 
+Run `npx vitest-auto-spy --help` to list the commands. Add `--help` after a command, for example
+`npx vitest-auto-spy perf --help`, to see only its options and examples.
+
 | Command                                                                          | Use it when                                                       | Writes files               |
 | -------------------------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------- |
 | [`doctor`](#doctor-—-defects-that-never-fail)                                    | you want to find setup mistakes that leave the run green          | only with `--code-quality` |
@@ -29175,7 +29097,7 @@ describe('AuthService', () => {
     }).compile();
 
     auth = moduleRef.get(AuthService);
-    users = injectSpy(moduleRef, UserService);
+    users = injectSpy(moduleRef, UserService, { requireMethods: ['findByEmail'] });
   });
 
   it('signs in a known user', async () => {
@@ -29196,9 +29118,9 @@ describe('AuthService', () => {
 `AuthService` is listed as is, so Nest builds the real class under test. `UserService` is listed
 through `provideAutoSpy`, so the service gets a spy instead.
 
-Under Vitest, compile with `unplugin-swc` and decorator metadata on: Vite's default transform
-(esbuild) does not emit the metadata Nest needs. Details in
-[The metadata comes from your compiler](#the-metadata-comes-from-your-compiler).
+Starting with a new NestJS Vitest setup? Copy the config from [Nest’s Vitest guide](https://docs.nestjs.com/recipes/swc#vitest).
+It uses `unplugin-swc` to emit the decorator metadata Nest needs. If your Nest tests already run,
+keep your compiler setup. `requireMethods` checks the listed methods; it does not add methods.
 
 How to set an answer on a spy method:
 
@@ -29208,14 +29130,23 @@ How to set an answer on a spy method:
 
 All answer helpers are listed in [Control helpers](https://asdalexey.github.io/vitest-auto-spy/core/control-helpers).
 
-**`injectSpy` takes two arguments here**
-The Angular `injectSpy(token)` reads from a global `TestBed`. Nest has no global module, so the
-Nest version is **`injectSpy(moduleRef, token)`**: the module reference comes first.
+**Pass the module reference first**
+The Angular `injectSpy(token)` reads from a global `TestBed`. In Nest, pass the module reference
+first: **`injectSpy(moduleRef, token, options?)`**.
 
-**Common mistake:** you list the class itself (`providers: [UserService]`) and call `injectSpy` on
-it. You get the real service with a spy type, and the first answer you set on it fails with
-`TypeError: users.findByEmail.resolveWith is not a function`. List it through
-`provideAutoSpy(UserService)`.
+Pass `requireMethods` to check the methods your test uses. Each listed method must be a function
+mock created by vitest-auto-spy. Otherwise `injectSpy` throws immediately and names the service and
+method. If a listed spy is lazy, reading the method creates it without calling it. Methods not
+listed are not checked.
+
+The check works with `provideAutoSpy` or a `useValue` you supply yourself: a `createSpyFromClass`
+or `createAutoMock` result, or an object with methods made by `createFunctionSpy`. Native runner
+mocks such as `vi.fn()` without the library's marker pass through only with the unchecked
+`injectSpy(moduleRef, token)` call.
+
+**Common mistake:** if you register `UserService` directly, the unchecked call returns the real
+service typed as `Spy<UserService>`. Register `provideAutoSpy(UserService)` if you need a spy. If you
+want the real service, use `moduleRef.get(UserService)`.
 
 If you do not want a testing module at all, [`createNestUnit`](#building-the-unit-from-its-metadata)
 builds the service and all its spies in one synchronous call.
@@ -29225,7 +29156,7 @@ builds the service and all its spies in one synchronous call.
 | Export                                           | What it does                                                          |
 | ------------------------------------------------ | --------------------------------------------------------------------- |
 | `provideAutoSpy(Class, config?)`                 | returns `{ provide: Class, useValue: spy }` for `providers`           |
-| `injectSpy(moduleRef, token)`                    | reads a provider from the compiled module, typed as `Spy<T>`          |
+| `injectSpy(moduleRef, token, options?)`          | reads a provider as `Spy<T>` and optionally checks listed methods     |
 | `createNestUnit(Target, options?)`               | builds `Target` from its DI metadata, with a spy for every dependency |
 | [`trackInjections`](https://asdalexey.github.io/vitest-auto-spy/utilities/track-injections) | records which providers a unit actually asked for                     |
 
@@ -34050,7 +33981,7 @@ registered, and on Vitest builds one from `vi`. Does not re-export the core.
 | Export                                                    | What it does                                                                      | Docs                                                                      |
 | --------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | `provideAutoSpy(Class, methodsOrConfig?)`                 | A `{ provide, useValue }` provider with a spy                                     | [NestJS](https://asdalexey.github.io/vitest-auto-spy/adapters/nestjs)                                                |
-| `injectSpy(moduleRef, token)`                             | Gets that spy from the testing module, typed `Spy<T>`                             | same                                                                      |
+| `injectSpy(moduleRef, token, options?)`                   | Gets a `Spy<T>`; `options.requireMethods` checks the listed methods               | same                                                                      |
 | `createNestUnit(Class, options?)`                         | Builds a provider from its DI metadata with every dependency spied                | [Building the unit](https://asdalexey.github.io/vitest-auto-spy/adapters/nestjs#building-the-unit-from-its-metadata) |
 | `createHttpExecutionContext(options?)`                    | Supplies an HTTP context without starting Nest                                    | [HTTP context](https://asdalexey.github.io/vitest-auto-spy/adapters/nestjs#createhttpexecutioncontext)               |
 | `invokeNestParamDecorator(Class, method, index, context)` | Runs a custom parameter factory with its recorded data; refuses pipes and schemas | [Parameter decorators](https://asdalexey.github.io/vitest-auto-spy/adapters/nestjs#invokenestparamdecorator)         |
