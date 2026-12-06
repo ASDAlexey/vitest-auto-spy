@@ -29,7 +29,7 @@ describe('AuthService', () => {
     }).compile();
 
     auth = moduleRef.get(AuthService);
-    users = injectSpy(moduleRef, UserService);
+    users = injectSpy(moduleRef, UserService, { requireMethods: ['findByEmail'] });
   });
 
   it('signs in a known user', async () => {
@@ -50,9 +50,9 @@ describe('AuthService', () => {
 `AuthService` is listed as is, so Nest builds the real class under test. `UserService` is listed
 through `provideAutoSpy`, so the service gets a spy instead.
 
-Under Vitest, compile with `unplugin-swc` and decorator metadata on: Vite's default transform
-(esbuild) does not emit the metadata Nest needs. Details in
-[The metadata comes from your compiler](#the-metadata-comes-from-your-compiler).
+Starting with a new NestJS Vitest setup? Copy the config from [Nest’s Vitest guide](https://docs.nestjs.com/recipes/swc#vitest).
+It uses `unplugin-swc` to emit the decorator metadata Nest needs. If your Nest tests already run,
+keep your compiler setup. `requireMethods` checks the listed methods; it does not add methods.
 
 How to set an answer on a spy method:
 
@@ -62,15 +62,24 @@ How to set an answer on a spy method:
 
 All answer helpers are listed in [Control helpers](/core/control-helpers).
 
-::: warning `injectSpy` takes two arguments here
-The Angular `injectSpy(token)` reads from a global `TestBed`. Nest has no global module, so the
-Nest version is **`injectSpy(moduleRef, token)`**: the module reference comes first.
+::: warning Pass the module reference first
+The Angular `injectSpy(token)` reads from a global `TestBed`. In Nest, pass the module reference
+first: **`injectSpy(moduleRef, token, options?)`**.
 :::
 
-**Common mistake:** you list the class itself (`providers: [UserService]`) and call `injectSpy` on
-it. You get the real service with a spy type, and the first answer you set on it fails with
-`TypeError: users.findByEmail.resolveWith is not a function`. List it through
-`provideAutoSpy(UserService)`.
+Pass `requireMethods` to check the methods your test uses. Each listed method must be a function
+mock created by vitest-auto-spy. Otherwise `injectSpy` throws immediately and names the service and
+method. If a listed spy is lazy, reading the method creates it without calling it. Methods not
+listed are not checked.
+
+The check works with `provideAutoSpy` or a `useValue` you supply yourself: a `createSpyFromClass`
+or `createAutoMock` result, or an object with methods made by `createFunctionSpy`. Native runner
+mocks such as `vi.fn()` without the library's marker pass through only with the unchecked
+`injectSpy(moduleRef, token)` call.
+
+**Common mistake:** if you register `UserService` directly, the unchecked call returns the real
+service typed as `Spy<UserService>`. Register `provideAutoSpy(UserService)` if you need a spy. If you
+want the real service, use `moduleRef.get(UserService)`.
 
 If you do not want a testing module at all, [`createNestUnit`](#building-the-unit-from-its-metadata)
 builds the service and all its spies in one synchronous call.
@@ -80,7 +89,7 @@ builds the service and all its spies in one synchronous call.
 | Export                                           | What it does                                                          |
 | ------------------------------------------------ | --------------------------------------------------------------------- |
 | `provideAutoSpy(Class, config?)`                 | returns `{ provide: Class, useValue: spy }` for `providers`           |
-| `injectSpy(moduleRef, token)`                    | reads a provider from the compiled module, typed as `Spy<T>`          |
+| `injectSpy(moduleRef, token, options?)`          | reads a provider as `Spy<T>` and optionally checks listed methods     |
 | `createNestUnit(Target, options?)`               | builds `Target` from its DI metadata, with a spy for every dependency |
 | [`trackInjections`](/utilities/track-injections) | records which providers a unit actually asked for                     |
 

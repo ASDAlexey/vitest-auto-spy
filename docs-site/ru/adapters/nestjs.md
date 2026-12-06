@@ -29,7 +29,7 @@ describe('AuthService', () => {
     }).compile();
 
     auth = moduleRef.get(AuthService);
-    users = injectSpy(moduleRef, UserService);
+    users = injectSpy(moduleRef, UserService, { requireMethods: ['findByEmail'] });
   });
 
   it('signs in a known user', async () => {
@@ -50,9 +50,9 @@ describe('AuthService', () => {
 `AuthService` указан как есть, поэтому Nest создаёт настоящий класс — его и тестируем. `UserService`
 указан через `provideAutoSpy`, поэтому сервис получает спай.
 
-Под Vitest компилируйте через `unplugin-swc` с включёнными метаданными декораторов: стандартная
-трансформация Vite (esbuild) не пишет метаданные, которые нужны Nest. Подробнее — в разделе
-[Метаданные пишет ваш компилятор](#the-metadata-comes-from-your-compiler).
+Если только настраиваете Vitest в NestJS, возьмите конфигурацию из [руководства Nest по Vitest](https://docs.nestjs.com/recipes/swc#vitest).
+В ней `unplugin-swc` включает метаданные декораторов, нужные Nest. Если тесты Nest уже запускаются,
+оставьте настройки компилятора. `requireMethods` проверяет указанные методы, а не добавляет их.
 
 Как задать ответ методу спая:
 
@@ -62,15 +62,24 @@ describe('AuthService', () => {
 
 Все хелперы для ответов — на странице [Хелперы управления](/ru/core/control-helpers).
 
-::: warning Здесь `injectSpy` принимает два аргумента
-В Angular `injectSpy(token)` читает из глобального `TestBed`. В Nest глобального модуля нет, поэтому
-здесь **`injectSpy(moduleRef, token)`**: сначала ссылка на модуль.
+::: warning Передайте ссылку на модуль первым аргументом
+В Angular `injectSpy(token)` читает из глобального `TestBed`. В Nest сначала передайте ссылку на
+модуль: **`injectSpy(moduleRef, token, options?)`**.
 :::
 
-**Частая ошибка:** в `providers` указан сам класс (`providers: [UserService]`), а потом на нём
-вызывают `injectSpy`. Вы получаете настоящий сервис с типом спая, и первый же заданный ответ падает
-с `TypeError: users.findByEmail.resolveWith is not a function`. Указывайте его через
-`provideAutoSpy(UserService)`.
+Укажите в `requireMethods` методы, которые использует тест. Каждый из них должен быть функцией-моком
+от vitest-auto-spy. Иначе `injectSpy` сразу выбросит ошибку с именем сервиса и метода. Он читает
+только указанные методы. Если спай ленивый, чтение создаёт его, но не вызывает. Остальные методы
+не проверяются.
+
+Проверка работает с `provideAutoSpy` и с `useValue`, который вы задали сами: результатом
+`createSpyFromClass` или `createAutoMock` либо объектом с методами от `createFunctionSpy`.
+Встроенные моки раннера без метки библиотеки, например `vi.fn()`, проходят только без проверки:
+`injectSpy(moduleRef, token)`.
+
+**Частая ошибка:** если зарегистрировать `UserService` напрямую, вызов без проверки вернёт настоящий
+сервис с типом `Spy<UserService>`. Если нужен спай, зарегистрируйте `provideAutoSpy(UserService)`.
+Если нужен настоящий сервис, вызовите `moduleRef.get(UserService)`.
 
 Если тестовый модуль вообще не нужен, [`createNestUnit`](#building-the-unit-from-its-metadata)
 собирает сервис и все его спаи одним синхронным вызовом.
@@ -80,7 +89,7 @@ describe('AuthService', () => {
 | Экспорт                                             | Что делает                                                            |
 | --------------------------------------------------- | --------------------------------------------------------------------- |
 | `provideAutoSpy(Class, config?)`                    | возвращает `{ provide: Class, useValue: spy }` для `providers`        |
-| `injectSpy(moduleRef, token)`                       | достаёт провайдер из скомпилированного модуля с типом `Spy<T>`        |
+| `injectSpy(moduleRef, token, options?)`             | достаёт провайдер как `Spy<T>` и может проверить указанные методы     |
 | `createNestUnit(Target, options?)`                  | создаёт `Target` по его DI-метаданным, со спаем на каждую зависимость |
 | [`trackInjections`](/ru/utilities/track-injections) | записывает, какие провайдеры юнит на самом деле запросил              |
 

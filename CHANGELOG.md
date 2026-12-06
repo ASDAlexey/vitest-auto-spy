@@ -10,6 +10,21 @@ The latest released version here must always match the one published on
 
 ## [Unreleased]
 
+### Added
+
+- NestJS `injectSpy(moduleRef, token, { requireMethods: [...] })` checks that the listed methods are auto-spy mocks and fails at lookup if a real method was injected. Calls without the option remain unchecked.
+
+### Changed
+
+- The English and Russian getting-started pages take you through one Angular test and link to the factory chooser and signal recipe. Unrelated sidebar groups start collapsed.
+- `vitest-auto-spy --help` lists the commands. Run a command with `--help` to see its options and examples without the other commands' options.
+- The two new diagnostics links add 322 bytes to the bundled import graph of `/signal-forms` and `/zone`. `/nestjs` grows by 114 bytes min+gzip for the opt-in provider check. No entry imports an additional module.
+
+### Fixed
+
+- The documentation home page uses higher-contrast code and captions, wraps long code lines, and pairs each metric with its label in the markup.
+- The errors from `calledWith(…).times(0)` and `expectEmissionsSync(…, 0)` link directly to the sections on call limits and synchronous emission assertions.
+
 ## [5.73.0] - 2026-12-03
 
 ### Added

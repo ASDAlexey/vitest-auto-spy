@@ -52,8 +52,8 @@ Use `createSpyFromClass()` instead of writing a `vi.fn()` for each method. Set a
   `invokeNestParamDecorator` runs a custom parameter decorator with its recorded data.
 - **One API on every runner**: Vitest, Bun, `node:test` and Rstest; helpers for Angular, NestJS,
   React, Vue / Pinia and Svelte.
-- **Checks that make silent tests fail**: strict mode, Observable assertions, cleanup between tests,
-  57 ESLint rules.
+- **Checks that catch silent failures**: strict mode, Observable assertions, cleanup between tests,
+  and [ESLint rules](#eslint-plugin).
 - **Zero runtime dependencies.**
 
 ## Contents
@@ -1282,7 +1282,8 @@ Full list, with measurements: [Upgrading to 4.0](https://asdalexey.github.io/vit
 
 ## The CLI — `doctor`, `perf`, `codemod`, `init` and `ng-test`
 
-The package ships one command-line tool. It has no dependencies and needs no config.
+The package ships one command-line tool. It has no dependencies and needs no config. Use `--help`
+for the command list or `npx vitest-auto-spy perf --help` for a command's options and examples.
 
 ```bash
 npx vitest-auto-spy doctor   # finds suite defects that never fail a run; exits 1 on a finding
@@ -2947,7 +2948,7 @@ beforeEach(async () => {
     providers: [AuthService, provideAutoSpy(UserService)],
   }).compile();
 
-  userServiceSpy = injectSpy(moduleRef, UserService);
+  userServiceSpy = injectSpy(moduleRef, UserService, { requireMethods: ['findByEmail'] });
 });
 
 it('logs in a known user', () => {
@@ -2958,6 +2959,9 @@ it('logs in a known user', () => {
   expect(userServiceSpy.findByEmail).toHaveBeenCalledWith('ada@example.com');
 });
 ```
+
+`requireMethods` checks that each listed method is a spy from this library. Omit the option to read
+the provider without checking it.
 
 When the class under test does not need a `TestingModule`, `createNestUnit` builds it from its own
 DI metadata and spies every dependency. A constructor change does not touch the spec:

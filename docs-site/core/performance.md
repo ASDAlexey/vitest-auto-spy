@@ -27,12 +27,12 @@ double is "untouched" when the test calls none of its methods.
 ends. This is how `isolate: false` works, not a leak. With it, memory, not time, is what runs out
 first.
 
-| Question                             | Short answer                                                                                          | Details                                                      |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| What does one untouched double hold? | Under 300 B, however wide the class is.                                                               | [Retained memory per double](#retained-memory-per-double)    |
-| What does a called method hold?      | About 1.1 kB, against 5.8 kB for a hand-written `vi.fn()`.                                            | [What a single spy costs](#what-a-single-spy-costs)          |
-| What happens across a big suite?     | 10 000 tests, 100-method class: peak RSS 2.1 GB with the library, 6.4 GB with hand-written `vi.fn()`. | [Memory under `isolate: false`](#memory-under-isolate-false) |
-| Does the Node version change memory? | Yes: on the same suite Node 26 peaks about 15 % lower than Node 24.                                   | [Which Node version](#which-node-version)                    |
+| Question                                           | Short answer                                                                                          | Details                                                      |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| What does one untouched double hold?               | 0.42 kB per double in the Vitest release probe.                                                       | [Retained memory per double](#retained-memory-per-double)    |
+| What is the average after calling all 100 methods? | 0.88 kB per method after all methods were called in that probe.                                       | [What a single spy costs](#what-a-single-spy-costs)          |
+| What happens across a big suite?                   | 10 000 tests, 100-method class: peak RSS 2.1 GB with the library, 6.4 GB with hand-written `vi.fn()`. | [Memory under `isolate: false`](#memory-under-isolate-false) |
+| Does the Node version change memory?               | Yes: on the same suite Node 26 peaks about 15 % lower than Node 24.                                   | [Which Node version](#which-node-version)                    |
 
 **Which knobs matter**, largest effect first:
 
@@ -893,6 +893,15 @@ default stays a plain object. `lazySpies: true` opts a wide class out.
 
 ### What a single spy costs
 
+Release probe, 2026-12-06, working tree against 5.73.0; 1,000 doubles with 100 methods each, median
+of three runs. The root entry on Vitest (forks) retained 0.42 kB per untouched double and 0.88 kB
+per method after every method was called. Plain Node with `/node` retained 0.51 and 2.78 kB
+respectively. The per-method number divides retained memory by the total number of methods. It
+does not say how much memory one call adds.
+
+**Historical comparison: materialising one method.** The numbers below come from an older Vitest
+setup. Use them to compare those mock implementations on that setup, not to estimate current memory.
+
 On Vitest, a built method spy is the library's own, not the runner's mock. It retains **1 906 B**,
 where `vi.fn()` retains 5 783 B on the same machine and runner. On Bun and `node:test` the runner's
 mock is still the floor.
@@ -1342,7 +1351,7 @@ a separate entry, and a project pays only for the ones it imports:
 | `vitest-auto-spy/angular/doubles`             |     27.0 kB |
 | `vitest-auto-spy/angular/diagnostics`         |      8.2 kB |
 | `vitest-auto-spy/angular/matchers`            |      3.2 kB |
-| `vitest-auto-spy/react` / `/vue` / `/svelte`  |     32.7 kB |
+| `vitest-auto-spy/react` / `/vue` / `/svelte`  |     32.8 kB |
 | `vitest-auto-spy/setup`                       |     32.6 kB |
 | `vitest-auto-spy/node`                        |     32.0 kB |
 | `vitest-auto-spy/dom-stubs`                   |     13.6 kB |
