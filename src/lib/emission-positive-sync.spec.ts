@@ -153,7 +153,19 @@ describe('synchronous positive emissions', () => {
     expect(unsubscribe).toHaveBeenCalledTimes(2);
   });
 
-  it.each([0, -1, 1.5, NaN, Infinity])('rejects invalid count %s before subscribing', (count) => {
+  it('links to the synchronous assertion docs when the count is zero', () => {
+    const subscribe = vi.fn();
+
+    expect(() => expectEmissionsSync({ subscribe }, 0)).toThrow(
+      new Error(
+        '[vitest-auto-spy] expectEmissionsSync(source$): count must be a positive integer; received 0. Use expectNoEmissionSync for zero emissions.\n' +
+          'Docs: https://asdalexey.github.io/vitest-auto-spy/core/observable-assertions#synchronous-outputs-without-subscriptions',
+      ),
+    );
+    expect(subscribe).not.toHaveBeenCalled();
+  });
+
+  it.each([-1, 1.5, NaN, Infinity])('rejects invalid count %s before subscribing', (count) => {
     const subscribe = vi.fn();
 
     expect(() => expectEmissionsSync({ subscribe }, count)).toThrow('count must be a positive integer');

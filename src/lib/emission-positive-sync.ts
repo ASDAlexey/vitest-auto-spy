@@ -1,3 +1,4 @@
+import * as DOCS_LINKS from './docs-links';
 import { type StackAnchor, captureAnchor, ownFailure } from './error-anchor';
 import {
   type CallbackSubscribable,
@@ -8,6 +9,7 @@ import {
   subscribeAndCollect,
   timeoutError,
 } from './expect-emission';
+import { withDocs } from './message-link';
 
 /** Options for a synchronous assertion: there is no timeout or asynchronous observation window. */
 export type SyncEmissionOptions<T> = Omit<EmissionOptions<T>, 'timeout'>;
@@ -50,7 +52,12 @@ function collectSync<T>(
   const failure = (message: string, cause?: unknown): Error => anchor(ownFailure(`[vitest-auto-spy] ${name}: ${message}`, { cause }));
 
   if (!Number.isInteger(count) || count < 1) {
-    throw failure(`count must be a positive integer; received ${String(count)}. Use expectNoEmissionSync for zero emissions.`);
+    throw failure(
+      withDocs(
+        `count must be a positive integer; received ${String(count)}. Use expectNoEmissionSync for zero emissions.`,
+        DOCS_LINKS.observableSynchronousOutputs,
+      ),
+    );
   }
 
   const values: T[] = [];
