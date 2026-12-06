@@ -16,7 +16,7 @@
  *   node scripts/generate-llms-txt.mjs           # write the files
  *   node scripts/generate-llms-txt.mjs --check    # fail if the committed files are stale
  */
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,6 +27,11 @@ const CONFIG = join(DOCS_DIR, '.vitepress', 'config.mts');
 
 const HOSTNAME = 'https://asdalexey.github.io/vitest-auto-spy/';
 const REPO = 'https://github.com/ASDAlexey/vitest-auto-spy';
+const MARKDOWN_PAGES = [
+  ['installation', '/core/installation', 'Installation and adapter errors', 'Установка и ошибки адаптера'],
+  ['choose-a-factory', '/core/auto-mock-by-type', 'Choosing a factory', 'Выбор фабрики'],
+  ['strict-mode', '/core/strict-mode', 'Fixing strict-mode errors', 'Исправление ошибок строгого режима'],
+];
 
 /** Files under `docs-site/` that are deliberately not published pages. */
 const NOT_A_PAGE = new Set(['README.md']);
@@ -225,8 +230,11 @@ function buildIndex(pages) {
   }
 
   const sections = [...groups].map(([group, lines]) => `## ${group}\n\n${lines.join('\n')}`);
+  const markdown = MARKDOWN_PAGES.map(
+    ([name, , en, ru]) => `- [${en}](${HOSTNAME}markdown/${name}.md) · [${ru}](${HOSTNAME}markdown/ru/${name}.md)`,
+  );
 
-  return `${HEADER}\n${sections.join('\n\n')}\n\n## Optional\n\n- [Changelog](${REPO}/blob/master/CHANGELOG.md): every released change, newest first.\n- [Full README](${REPO}#readme): the same material as one page, with extra recipes.\n`;
+  return `${HEADER}\n## Markdown quick links\n\n${markdown.join('\n')}\n\n${sections.join('\n\n')}\n\n## Optional\n\n- [Changelog](${REPO}/blob/master/CHANGELOG.md): every released change, newest first.\n- [Full README](${REPO}#readme): the same material as one page, with extra recipes.\n`;
 }
 
 /**
@@ -284,6 +292,16 @@ function main() {
   const outputs = [
     ['llms.txt', buildIndex(pages)],
     ['llms-full.txt', buildFull(pages)],
+    ...MARKDOWN_PAGES.flatMap(([name, link]) =>
+      ['', 'ru/'].map((locale) => {
+        const source = `/${locale}${link.slice(1)}`;
+        const { body } = splitFrontmatter(readFileSync(pagePath(source), 'utf8'));
+        const url = pageUrl(source);
+        const markdown = flatten(body, source).replace(/\]\((#[^)\s]+)\)/g, `](${url}$1)`);
+
+        return [`markdown/${locale}${name}.md`, `Source: ${url}\n\n${markdown}\n`];
+      }),
+    ),
   ];
 
   for (const [name, content] of outputs) {
@@ -305,12 +323,13 @@ function main() {
       continue;
     }
 
+    mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, content);
-    process.stdout.write(`${relative(ROOT, path)} — ${pages.length} pages, ${(content.length / 1024).toFixed(1)} KB\n`);
+    process.stdout.write(`${relative(ROOT, path)} — ${(Buffer.byteLength(content) / 1024).toFixed(1)} KB\n`);
   }
 
   if (check) {
-    process.stdout.write('llms.txt and llms-full.txt are up to date\n');
+    process.stdout.write('LLM index, full documentation and Markdown copies are up to date\n');
   }
 }
 
