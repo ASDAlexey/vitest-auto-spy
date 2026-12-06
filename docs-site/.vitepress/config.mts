@@ -89,7 +89,7 @@ const RU_LABEL: Record<string, string> = {
 const SIDEBAR = [
   {
     text: 'Core',
-    collapsed: false,
+    collapsed: true,
     items: [
       { text: 'Getting started', link: '/core/introduction' },
       { text: 'Installation', link: '/core/installation' },
@@ -108,7 +108,7 @@ const SIDEBAR = [
   },
   {
     text: 'Spec patterns',
-    collapsed: false,
+    collapsed: true,
     items: [
       { text: 'Patterns that hold up', link: '/recipes' },
       { text: 'Mocking classes', link: '/guides/mocking-classes' },
@@ -122,7 +122,7 @@ const SIDEBAR = [
   },
   {
     text: 'Runtimes',
-    collapsed: false,
+    collapsed: true,
     items: [
       { text: 'Vitest', link: '/runtimes/vitest' },
       { text: 'Bun', link: '/runtimes/bun' },
@@ -134,7 +134,7 @@ const SIDEBAR = [
   },
   {
     text: 'Utilities',
-    collapsed: false,
+    collapsed: true,
     items: [
       { text: 'Explaining a double', link: '/utilities/explain-spy' },
       { text: 'Console spies', link: '/utilities/console' },
@@ -161,7 +161,7 @@ const SIDEBAR = [
   },
   {
     text: 'Adapters',
-    collapsed: false,
+    collapsed: true,
     items: [
       { text: 'Angular', link: '/adapters/angular' },
       { text: 'Angular HTTP', link: '/adapters/angular-http' },
@@ -179,7 +179,7 @@ const SIDEBAR = [
   },
   {
     text: 'Upgrading',
-    collapsed: false,
+    collapsed: true,
     items: [
       { text: 'To 5.0 — the Angular and rxjs peer floors', link: '/upgrading-5' },
       { text: 'To 4.0 — rxjs out of your program', link: '/upgrading-4' },
@@ -437,7 +437,7 @@ export default defineConfig({
           'solitary unit test, sociable unit test, nestjs unit test without Test.createTestingModule, ' +
           'nestjs mock all dependencies, nestjs auto mock providers, nest service unit test vitest, ' +
           'nestjs testing module too slow, nest constructor changed test broke, mock nestjs injected service, ' +
-          'NestJS ExecutionContext mock, NestJS ArgumentsHost mock, test NestJS custom parameter decorator, ' +
+          'NestJS injectSpy requireMethods, NestJS real provider instead of mock, NestJS ExecutionContext mock, NestJS ArgumentsHost mock, test NestJS custom parameter decorator, ' +
           'createHttpExecutionContext, invokeNestParamDecorator, ' +
           '@Inject token test, nestjs optional dependency test, nest property injection test, ' +
           'reflect-metadata emitDecoratorMetadata test, suites alternative, migrate off suites, ' +
