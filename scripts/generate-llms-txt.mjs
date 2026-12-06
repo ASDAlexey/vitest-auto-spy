@@ -147,6 +147,8 @@ function flatten(body, link) {
 
   return (
     body
+      .replace(/^<script setup>\n[\s\S]*?^<\/script>\n/m, '')
+      .replace(/^.*\{\{ release\.\w+ \}\}.*\n?/gm, '')
       // `::: tip Title` … `:::` → a bold lead-in, which reads the same without VitePress.
       .replace(/^:::[ \t]*(danger|info|tip|warning)[ \t]*(.*)$/gm, (_all, kind, title) => `**${title || kind.toUpperCase()}**`)
       .replace(/^:::[ \t]*$/gm, '')
