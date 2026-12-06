@@ -6,7 +6,7 @@
  * forever, silently ignoring every `nextWith` after it.
  */
 import { type Observable, firstValueFrom, of } from 'rxjs';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createAutoMock } from './auto-mock';
 import { createSpyFromClass } from './create-spy-from-class';
@@ -531,6 +531,168 @@ describe('nextWithValues on a property somebody is already subscribed to', () =>
     }
 
     expect(warnings).toEqual([]);
+  });
+});
+
+describe('nextWithValues in push mode', () => {
+  it('pushes to existing subscribers in strict mode and only replays the latest value', () => {
+    const items$ = createObservablePropSpy<number>();
+    const first: number[] = [];
+    const second: number[] = [];
+    const a = items$.subscribe((value) => first.push(value));
+    const b = items$.subscribe((value) => second.push(value));
+    setMisconfigurationReaction('throw');
+
+    try {
+      items$.nextWithValues([{ value: 0 }, { complete: false }, {}, { complete: false, value: 2 }], { mode: 'push' });
+      const late: number[] = [];
+      const c = items$.subscribe((value) => late.push(value));
+      items$.nextWith(3);
+
+      expect([first, second, late]).toEqual([
+        [0, 2, 3],
+        [0, 2, 3],
+        [2, 3],
+      ]);
+      expect(items$.subscriberCount()).toBe(3);
+      c.unsubscribe();
+    } finally {
+      a.unsubscribe();
+      b.unsubscribe();
+      setMisconfigurationReaction(undefined);
+    }
+  });
+
+  it('starts delays at configuration and completes current and late subscribers', async () => {
+    await withFakeTimers(async () => {
+      const items$ = createObservablePropSpy<number>();
+      const first: (number | string)[] = [];
+      const late: (number | string)[] = [];
+      const events = (seen: (number | string)[]) => ({ next: (value: number) => seen.push(value), complete: () => seen.push('done') });
+      items$.subscribe(events(first));
+      items$.nextWithValues([{ value: 1 }, { value: 2, delay: 10 }, { complete: true, delay: 5 }, { value: 3 }], { mode: 'push' });
+
+      await advanceTimers(9);
+      expect(first).toEqual([1]);
+      await advanceTimers(1);
+      expect(first).toEqual([1, 2]);
+      await advanceTimers(4);
+      expect(items$.subscriberCount()).toBe(1);
+      await advanceTimers(1);
+
+      items$.subscribe(events(late));
+      expect([first, late, items$.subscriberCount()]).toEqual([[1, 2, 'done'], [2, 'done'], 0]);
+    });
+  });
+
+  it('errors the backing subject and starts fresh on the next push', async () => {
+    await withFakeTimers(async () => {
+      const items$ = createObservablePropSpy<number>();
+      const first: unknown[] = [];
+      const late: unknown[] = [];
+      const events = (seen: unknown[]) => ({ next: (value: number) => seen.push(value), error: (error: unknown) => seen.push(error) });
+      items$.subscribe(events(first));
+      items$.nextWithValues([{ value: 1 }, { value: 2 }, { errorValue: '', delay: 10 }, { value: 3 }], { mode: 'push' });
+      await advanceTimers(9);
+      expect(first).toEqual([1, 2]);
+      await advanceTimers(1);
+      items$.subscribe(events(late));
+      items$.nextWithValues([{ value: 4 }], { mode: 'push' });
+
+      expect([first, late]).toEqual([
+        [1, 2, ''],
+        [2, ''],
+      ]);
+      await expect(firstValueFrom(items$)).resolves.toBe(4);
+    });
+  });
+
+  it('keeps the cold configuration for an empty push and replaces it for a nonempty push', async () => {
+    const items$ = createObservablePropSpy<number>();
+    items$.nextWithValues([{ value: 1 }]);
+    items$.nextWithValues([], { mode: 'push' });
+    const current: number[] = [];
+    const subscription = items$.subscribe((value) => current.push(value));
+    items$.nextWithValues([{ value: 2 }, { value: 3 }], { mode: 'push' });
+    const late = await firstValueFrom(items$);
+    subscription.unsubscribe();
+
+    expect([current, late]).toEqual([[1, 2, 3], 3]);
+  });
+
+  it('replays the full cold sequence per subscriber without a stale pushed value', () => {
+    const items$ = createObservablePropSpy<number>();
+    items$.nextWithValues([{ value: 1 }], { mode: 'push' });
+    items$.nextWithValues([{ value: 4 }, { value: 5 }]);
+    const first: number[] = [];
+    const second: number[] = [];
+    items$.subscribe((value) => first.push(value)).unsubscribe();
+    items$.subscribe((value) => second.push(value)).unsubscribe();
+
+    expect([first, second]).toEqual([
+      [4, 5],
+      [4, 5],
+    ]);
+  });
+
+  it('keeps an existing cold sequence running when the shared subject completes', async () => {
+    await withFakeTimers(async () => {
+      const items$ = createObservablePropSpy<number>();
+      const current: (number | string)[] = [];
+      items$.nextWithValues([{ value: 1, delay: 10 }]);
+      const subscription = items$.subscribe({ next: (value) => current.push(value), complete: () => current.push('done') });
+      items$.nextWithValues([{ value: 2 }, { complete: true }], { mode: 'push' });
+
+      expect([current, subscription.closed]).toEqual([[2], false]);
+      await advanceTimers(10);
+      expect([current, subscription.closed]).toEqual([[2, 1, 'done'], true]);
+    });
+  });
+
+  it('cancels another push when an overlapping call completes', async () => {
+    await withFakeTimers(async () => {
+      const items$ = createObservablePropSpy<number>();
+      items$.nextWithValues([{ errorValue: new Error('cancelled'), delay: 10 }], { mode: 'push' });
+      expect(vi.getTimerCount()).toBe(1);
+      items$.nextWithValues([{ value: 2 }, { complete: true }], { mode: 'push' });
+
+      expect(vi.getTimerCount()).toBe(0);
+      await expect(firstValueFrom(items$)).resolves.toBe(2);
+    });
+  });
+
+  it('does not cancel a new push when a subject kept before reset closes', async () => {
+    await withFakeTimers(async () => {
+      const items$ = createObservablePropSpy<number>();
+      const previous = items$.returnSubject();
+      resetAutoSpy(items$);
+      items$.nextWithValues([{ value: 1, delay: 10 }], { mode: 'push' });
+      const first = firstValueFrom(items$);
+      previous.complete();
+      expect(vi.getTimerCount()).toBe(1);
+
+      await advanceTimers(10);
+      await expect(first).resolves.toBe(1);
+    });
+  });
+
+  it.each(['reset', 'complete'] as const)('cancels pending pushes on %s', async (stop) => {
+    await withFakeTimers(async () => {
+      const items$ = createObservablePropSpy<number>();
+      const seen: number[] = [];
+      const subscription = items$.subscribe((value) => seen.push(value));
+      items$.nextWithValues([{ value: 1 }, { value: 2, delay: 10 }], { mode: 'push' });
+      const end = { reset: () => resetAutoSpy(items$), complete: () => items$.returnSubject().complete() };
+      expect(vi.getTimerCount()).toBe(1);
+      end[stop]();
+      expect(vi.getTimerCount()).toBe(0);
+      await advanceTimers(10);
+      items$.nextWith(3);
+      subscription.unsubscribe();
+
+      expect(seen).toEqual([1]);
+      await expect(firstValueFrom(items$)).resolves.toBe(3);
+    });
   });
 });
 

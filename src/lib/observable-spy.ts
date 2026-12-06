@@ -11,10 +11,12 @@ import {
   EMPTY,
   Observable,
   ReplaySubject,
+  Subject,
   concatMap,
   defer,
   delay,
   from,
+  map,
   merge,
   of,
   switchMap,
@@ -139,19 +141,19 @@ abstract class ObservableTarget<T> {
     const { complete, error } = subject;
 
     subject.complete = (): void => {
-      this.terminate();
+      this.terminate(subject);
       complete.call(subject);
     };
 
     subject.error = (reason: unknown): void => {
-      this.terminate();
+      this.terminate(subject);
       error.call(subject, reason);
     };
 
     return subject;
   }
 
-  terminate(): void {
+  terminate(_subject: ReplaySubject<T>): void {
     this.terminated = true;
   }
 
@@ -247,7 +249,7 @@ type Resolve<Self, Target> = (self: Self, helper: string) => Target;
 function closeAndPublish<T>(target: ObservableTarget<T>, close: (subject: ReplaySubject<T>) => void): void {
   const subject = target.get();
   close(subject);
-  target.terminate();
+  target.terminate(subject);
   target.publishSubject(subject);
 }
 
@@ -485,6 +487,7 @@ class PropObservableTarget<T> extends ObservableTarget<T> {
   published$: Observable<T> = defer(() => this.get());
   fed = false;
   #warnedAboutLateValues = false;
+  #stopPush: Subject<void> | undefined;
   readonly #name: string | undefined;
 
   constructor(name?: string) {
@@ -497,8 +500,57 @@ class PropObservableTarget<T> extends ObservableTarget<T> {
     this.fed = true;
   }
 
+  pushValues(valuesConfigs: ValueConfig<T>[]): void {
+    if (valuesConfigs.length === 0) {
+      return;
+    }
+
+    const subject = this.get();
+    this.publishSubject(subject);
+    const stop = (this.#stopPush ??= new Subject<void>());
+
+    from(valuesConfigs)
+      .pipe(
+        concatMap((config) => {
+          let emit: () => void;
+
+          if (isCompleteConfig(config) && config.complete) {
+            emit = (): void => subject.complete();
+          } else if (isNextValueConfig(config)) {
+            emit = (): void => {
+              this.holdsValue = true;
+              subject.next(config.value);
+            };
+          } else if (isErrorConfig(config)) {
+            emit = (): void => subject.error(config.errorValue);
+          } else {
+            return EMPTY;
+          }
+
+          return config.delay ? timer(config.delay).pipe(map(() => emit)) : of(emit);
+        }),
+        takeUntil(stop),
+      )
+      .subscribe((emit) => emit());
+  }
+
+  override terminate(subject: ReplaySubject<T>): void {
+    super.terminate(subject);
+
+    if (subject === this.subject) {
+      this.#cancelPushes();
+    }
+  }
+
+  #cancelPushes(): void {
+    const stop = this.#stopPush;
+    this.#stopPush = undefined;
+    stop?.next();
+  }
+
   /** `resetAutoSpy` drops the buffered value and the published stream, as it does for a function spy. */
   override reset(): void {
+    this.#cancelPushes();
     super.reset();
     this.published$ = defer(() => this.get());
     this.fed = false;
@@ -542,11 +594,11 @@ class PropObservableTarget<T> extends ObservableTarget<T> {
 export function createObservablePropSpy<T>(
   onUnfedSubscription?: UnfedSubscriptionListener,
   name?: string,
-): AddObservableSpyMethods<T> & Observable<T> & ObservablePropSpyMethods {
+): AddObservableSpyMethods<T, true> & Observable<T> & ObservablePropSpyMethods {
   const target = new PropObservableTarget<T>(name);
+  const helpers = observableHelpers<Observable<T>, T>(() => target);
   let active = 0;
-  // Read back as the plain `Observable<T>` it is at the type level: a prop spy carries the six
-  // stream helpers but not `nextWithPerCall`, and the public type below claims the full set.
+  // Read back as the plain `Observable<T>` it is at the type level: a prop spy does not carry `nextWithPerCall`.
   const observableSpy: Observable<T> = decorate(
     new Observable<T>((subscriber) => {
       if (onUnfedSubscription && !target.fed) {
@@ -562,7 +614,17 @@ export function createObservablePropSpy<T>(
         inner.unsubscribe();
       };
     }),
-    { ...observableHelpers<Observable<T>, T>(() => target), subscriberCount: (): number => active },
+    {
+      ...helpers,
+      nextWithValues(this: Observable<T>, valuesConfigs: ValueConfig<T>[], options?: { mode: 'push' }): void {
+        if (options?.mode === 'push') {
+          target.pushValues(valuesConfigs);
+        } else {
+          helpers.nextWithValues.call(this, valuesConfigs);
+        }
+      },
+      subscriberCount: (): number => active,
+    },
   );
 
   markAsStream(observableSpy, target);
@@ -571,5 +633,5 @@ export function createObservablePropSpy<T>(
   // observable at runtime, as methods that read `this`; the assertion restates them as the
   // public interface, whose methods carry no `this` parameter.
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the helpers are assembled at runtime via `decorate`; their `this`-typed signatures cannot be stated as the public interface without an assertion.
-  return observableSpy as AddObservableSpyMethods<T> & Observable<T> & ObservablePropSpyMethods;
+  return observableSpy as AddObservableSpyMethods<T, true> & Observable<T> & ObservablePropSpyMethods;
 }
