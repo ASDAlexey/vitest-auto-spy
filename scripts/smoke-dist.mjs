@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = new URL('..', import.meta.url);
 const DIST = new URL('dist/', ROOT);
 
-// Four entries refuse to load outside the host they patch, by design and with a message saying so.
+// These entries need their own host or runner context.
 // They are named here with their reason rather than skipped quietly, and the suite that does cover
 // each one is the gate for it.
 const REQUIRES_HOST = new Map([
@@ -39,6 +39,33 @@ const REQUIRES_HOST = new Map([
  * case can import exactly the entries it is about and nothing else.
  */
 const CROSS_ENTRY = [
+  {
+    name: '/nestjs checks a method built by /node and rejects a real provider',
+    entries: ['./node', './nestjs'],
+    body: `
+      const { createAutoMock } = await import(NODE);
+      const { injectSpy } = await import(NESTJS);
+
+      class Users {
+        find() { return 'real'; }
+      }
+
+      const users = createAutoMock();
+      const opts = { requireMethods: ['find'] };
+      const injected = injectSpy({ get: () => users }, Users, opts);
+      assert(injected === users, '/nestjs rejected or replaced the /node spy');
+      injected.find.calledWith().returnValue('mocked');
+      assert(injected.find() === 'mocked', 'the injected spy lost its configured response');
+
+      let failure;
+      try {
+        injectSpy({ get: () => new Users() }, Users, opts);
+      } catch (error) {
+        failure = error;
+      }
+      assert(failure instanceof TypeError && failure.message.includes('find is not an auto-spy method'), String(failure));
+    `,
+  },
   {
     name: 'diagnostics/explainSpy reads a double built by the root entry',
     entries: ['./node', './diagnostics'],
