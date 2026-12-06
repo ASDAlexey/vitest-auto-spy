@@ -205,7 +205,7 @@ export type JasmineSpy<T> = JasmineAccessorSpies<T> &
     [K in keyof T]: Required<T>[K] extends Func
       ? JasmineMethodSpy<Required<T>[K]>
       : T[K] extends ObservableLike<infer O>
-        ? AddObservableSpyMethods<O> & ObservablePropSpyMethods & T[K]
+        ? AddObservableSpyMethods<O, true> & ObservablePropSpyMethods & T[K]
         : T[K];
   };
 
