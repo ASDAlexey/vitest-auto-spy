@@ -11,6 +11,7 @@
  *   node scripts/check.mjs --serial    # one stage at a time, in the same order
  *   node scripts/check.mjs --verbose   # print the output of passing stages too
  *   node scripts/check.mjs --no-cache  # no prettier / tsc / ESLint caches
+ *   node scripts/check.mjs --audit     # audit-kit already runs build and invariants
  */
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -20,12 +21,15 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = new Set(process.argv.slice(2));
-const unknown = [...argv].filter((flag) => !['--serial', '--verbose', '--no-cache'].includes(flag));
+const known = ['--serial', '--verbose', '--no-cache', '--audit'];
+const unknown = [...argv].filter((flag) => !known.includes(flag));
 
 if (unknown.length > 0) {
-  process.stderr.write(`check: unknown option ${unknown.join(', ')} (known: --serial, --verbose, --no-cache)\n`);
+  process.stderr.write(`check: unknown option ${unknown.join(', ')} (known: ${known.join(', ')})\n`);
   process.exit(2);
 }
+
+const AUDIT = argv.has('--audit');
 
 const SERIAL = argv.has('--serial');
 const VERBOSE = argv.has('--verbose');
@@ -199,7 +203,15 @@ async function main() {
   const started = performance.now();
   const timings = [];
 
+  if (AUDIT) {
+    process.stdout.write('check: build and test:invariants run separately in audit-kit\n');
+  }
+
   for (const wave of WAVES) {
+    if (AUDIT && (wave.name === 'build' || wave.name === 'invariants')) {
+      continue;
+    }
+
     const waveStarted = performance.now();
     process.stdout.write(`\n▶ ${wave.name}\n`);
 
