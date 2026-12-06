@@ -13,15 +13,21 @@
 // The check fails when the cut lands outside the comment, when a code fence above it is left open,
 // or when a section the npm page must carry has moved below it.
 //
+// It also fails when the repository root holds a second file named `README` or `README.*`. npm
+// packs every such file and, on publish, takes the registry readme from whichever its glob lists
+// first, so a `README.ru.md` there made `npm view vitest-auto-spy readme` Russian. A translation
+// lives under a name outside that glob, such as `README-ru.md`.
+//
 // Usage:
 //   node scripts/check-readme-npm-cut.mjs          # exit 1 when npm's copy would end mid-document
 //   node scripts/check-readme-npm-cut.mjs --write  # resize the filler around the current cut
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { argv, exit, stderr, stdout } from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-const README = join(fileURLToPath(new URL('..', import.meta.url)), 'README.md');
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const README = join(ROOT, 'README.md');
 const LIMIT = 65_536;
 // Room the cut keeps inside the comment when the text above it shrinks, in characters.
 const SHRINK_ROOM = 2_000;
@@ -74,6 +80,17 @@ function openFence(text) {
   }
 
   return fence === undefined ? undefined : line;
+}
+
+const rivals = readdirSync(ROOT).filter((name) => /^readme(\.|$)/i.test(name) && name !== 'README.md');
+
+if (rivals.length > 0) {
+  fail(
+    rivals.map(
+      (name) =>
+        `${name} matches npm's README glob, so the registry may publish it as the readme instead of README.md — rename it (README-ru.md, not README.ru.md).`,
+    ),
+  );
 }
 
 const text = readFileSync(README, 'utf8');
