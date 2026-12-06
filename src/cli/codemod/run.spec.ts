@@ -323,13 +323,14 @@ describe('codemod', () => {
     expect(output).toContain('  jasmine-aliases');
   });
 
-  it('is listed on the help screen', () => {
+  it('explains the preview default and Jasmine alias in codemod help', async () => {
     const io = recorder();
 
-    runCli(['help'], io);
+    expect(await runCli(['codemod', '--help'], io)).toBe(0);
+    const help = io.stdout.join('\n');
 
-    expect(io.stdout.join('\n')).toContain('codemod   Migrate a suite off jest-auto-spies');
-    expect(io.stdout.join('\n')).toContain('--from <pkg>');
+    expect(help).toContain('Writes nothing unless you pass --write.');
+    expect(help).toContain('jasmine-auto-spies (alias: jasmine)');
   });
 
   it('prints one JSON document under --format json, and nothing else', async () => {

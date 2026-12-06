@@ -9,7 +9,7 @@ import { LIST_FLAGS, OPTIONAL_VALUE_FLAGS, VALUE_FLAGS, flagEnabled, flagList, f
 import { failOnOf, formatOf, minSeverityOf } from './cli-options';
 import { DOCTOR_CHECKS } from './docs';
 import { isDirectory } from './fs-scan';
-import { HELP } from './help';
+import { helpFor } from './help';
 import type { InitAction, InitResult } from './init';
 import { parseShard } from './ng-test-select';
 import { ownVersion } from './self';
@@ -363,7 +363,7 @@ export function runCli(argv: readonly string[], io: CliIo): Promise<number> | nu
   }
 
   if (args.command === 'help' || flagEnabled(args, 'help')) {
-    io.out(HELP);
+    io.out(helpFor(args.command));
 
     return 0;
   }

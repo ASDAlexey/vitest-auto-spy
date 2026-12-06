@@ -70,10 +70,82 @@ describe('runCli', () => {
     ]);
   });
 
-  it('treats an explicit help request as a success', async () => {
-    expect(await runCli(['help'], recorder())).toBe(0);
-    expect(await runCli(['doctor', '--help'], recorder())).toBe(0);
-    expect(await runCli(['--help'], recorder())).toBe(0);
+  it('shows a command map and common options in general help', async () => {
+    const io = recorder();
+
+    expect(await runCli(['--help'], io)).toBe(0);
+    const text = io.stdout.join('\n');
+
+    expect(text).toContain('npx vitest-auto-spy <command> --help');
+    expect(Array.from(text.matchAll(/^ {2}([\w-]+) {2,}\S/gm), (match) => match[1])).toEqual([
+      'doctor',
+      'perf',
+      'init',
+      'codemod',
+      'ng-test',
+    ]);
+    expect(text.match(/--[\w-]+/g)).toEqual(['--help', '--cwd', '--help', '--version']);
+    expect(io.stderr).toEqual([]);
+  });
+
+  it.each([
+    { argv: ['-h'] },
+    { argv: ['help'] },
+    { argv: ['help', 'doctor'] },
+    { argv: ['deploy', '--help'] },
+    { argv: ['constructor', '--help'] },
+  ])('keeps general help for $argv', async ({ argv }) => {
+    const general = recorder();
+    await runCli(['--help'], general);
+    const io = recorder();
+
+    expect(await runCli(argv, io)).toBe(0);
+    expect(io.stdout).toEqual(general.stdout);
+    expect(io.stderr).toEqual([]);
+  });
+
+  it.each([
+    ['doctor', '--format json'],
+    ['perf', 'src --gate --max-test-ms 1500'],
+    ['init', '--dry-run'],
+    ['codemod', 'src --from jest-auto-spies'],
+    ['ng-test', '--shard 2/4 -- --coverage'],
+  ])('shows the flags and an example for %s only', async (command, example) => {
+    const validation = recorder();
+    expect(await runCli([command, '--not-a-supported-option'], validation)).toBe(2);
+    const accepted = validation.stderr.at(-1)?.match(/--[\w-]+/g);
+    const io = recorder();
+
+    expect(await runCli([command, '--help'], io)).toBe(0);
+    const text = io.stdout.join('\n');
+    const documented = Array.from(text.matchAll(/^ {2}(?:-[hv], )?(--[\w-]+)\b/gm), (match) => match[1]).sort();
+
+    expect(text).toContain(`Usage\n  npx vitest-auto-spy ${command} `);
+    expect(text).toContain(`Example\n  npx vitest-auto-spy ${command} ${example}\n\nOptions`);
+    expect(documented).toEqual(accepted);
+    expect(io.stderr).toEqual([]);
+  });
+
+  it('honors short and leading help before checking options or accessing the repository', async () => {
+    const expected = recorder();
+    await runCli(['init', '--help'], expected);
+    const root = createTempRepo(HEALTHY);
+    const short = recorder();
+    const leading = recorder();
+
+    expect(await runCli(['init', '-h', '--unknown', '--cwd', join(root, 'missing')], short)).toBe(0);
+    expect(await runCli(['--help', 'init', '--cwd', root], leading)).toBe(0);
+    expect(short).toEqual(expect.objectContaining({ stdout: expected.stdout, stderr: [] }));
+    expect(leading).toEqual(expect.objectContaining({ stdout: expected.stdout, stderr: [] }));
+    expect(readTextFile(join(root, 'AGENTS.md'))).toBe(HEALTHY['AGENTS.md']);
+  });
+
+  it('does not take help from forwarded arguments or an explicitly disabled flag', async () => {
+    const io = recorder();
+
+    expect(await runCli(['doctor', '--help=false', '--', '--help'], io)).toBe(2);
+    expect(io.stdout).toEqual([]);
+    expect(io.stderr).toEqual(['Only `ng-test` takes arguments after `--`. Nothing ran.']);
   });
 
   it('prints the installed version', async () => {
@@ -81,6 +153,11 @@ describe('runCli', () => {
 
     expect(await runCli(['--version'], io)).toBe(0);
     expect(io.stdout[0]).toMatch(/^\d+\.\d+\.\d+/);
+    const short = recorder();
+
+    expect(await runCli(['doctor', '--help', '-v'], short)).toBe(0);
+    expect(short.stdout).toEqual(io.stdout);
+    expect(short.stderr).toEqual([]);
   });
 
   it('rejects an unknown command on stderr', async () => {

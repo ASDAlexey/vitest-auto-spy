@@ -4,6 +4,12 @@ Only work that is still to be taken. Shipped work lives in `CHANGELOG.md` and in
 questions that were asked, measured and closed with a "no" live in [`DECISIONS.md`](./DECISIONS.md),
 which is where this file's `[~]` entries went on 2026-09-10 — a decision is not a task.
 
+## Documentation and adoption
+
+- [ ] **Try the Angular 22 example with first-time readers.** Give them one runnable test with a deliberate failure, then measure whether they can fix it from the message and find the right factory without help. Try both languages before redesigning the rest of the site.
+- [ ] **Verify accessibility in the rendered site.** Check keyboard navigation, screen-reader announcements, zoom and the narrow layout in both languages. Confirm whether the theme's sidebar and appearance controls still produce the issues detected in the static HTML.
+- [ ] **Pilot Markdown copies of the most useful pages.** Start with installation, choosing a factory and fixing common errors. Compare how much an assistant reads before finding a correct answer; keep the existing full download.
+
 ## Types
 
 - [ ] **A typed partial matcher, so a nested `expect.objectContaining` stops leaking `any`.** Vitest

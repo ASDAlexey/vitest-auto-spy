@@ -12,6 +12,9 @@ package is installed, the CLI needs no separate config, network connection, or t
 npx vitest-auto-spy doctor
 ```
 
+Run `npx vitest-auto-spy --help` to list the commands. Add `--help` after a command, for example
+`npx vitest-auto-spy perf --help`, to see only its options and examples.
+
 | Command                                                                          | Use it when                                                       | Writes files               |
 | -------------------------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------- |
 | [`doctor`](#doctor-—-defects-that-never-fail)                                    | you want to find setup mistakes that leave the run green          | only with `--code-quality` |
