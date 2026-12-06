@@ -1,6 +1,6 @@
 import type { Theme } from 'vitepress';
 import DefaultTheme from 'vitepress/theme';
-import { h } from 'vue';
+import { h, watch } from 'vue';
 
 import './custom.css';
 import { applyLocalePreference } from './locale-preference';
@@ -10,7 +10,7 @@ import { applyLocalePreference } from './locale-preference';
 // rather than a component file the repo would need a Vue toolchain to format.
 const HERO_PANEL = `
   <div class="vas-panel__bar"><span class="vas-panel__tab">user.service.spec.ts</span></div>
-  <pre class="vas-panel__code"><code><span class="k">const</span> users = <span class="f">createSpyFromClass</span>(<span class="t">UserService</span>);
+  <pre class="vas-panel__code" tabindex="0"><code><span class="k">const</span> users = <span class="f">createSpyFromClass</span>(<span class="t">UserService</span>);
 
 users.load.<span class="f">resolveWith</span>(user);
 users.save.<span class="f">rejectWith</span>(<span class="k">new</span> <span class="t">HttpError</span>(<span class="n">409</span>));
@@ -30,5 +30,14 @@ export default {
     }),
   enhanceApp({ router }) {
     applyLocalePreference(router);
+    // transformHtml gives the home layout its main landmark in the static HTML; this covers arriving by
+    // client-side navigation, where the element is rendered fresh.
+    if (typeof window !== 'undefined') {
+      watch(
+        () => router.route.path,
+        () => document.querySelector('.VPHome:not([role])')?.setAttribute('role', 'main'),
+        { flush: 'post' },
+      );
+    }
   },
 } satisfies Theme;
