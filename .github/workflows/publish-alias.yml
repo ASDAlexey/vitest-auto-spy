@@ -9,13 +9,10 @@ name: Publish alias
 # hand is what let it sit at 1.9.3 for two majors, without `/bun-angular`, `/setup`, `/zone` or
 # `/eslint-plugin`.
 #
-# Called by `auto-release.yml` — but only on a manual `alias_ref` dispatch right now. The automatic
-# call after the canonical publish is switched off (2026-09-03): the npm name `vitest-auto-spies` is
-# still held by a tombstone, so no trusted publisher exists for it and every run ends in ENEEDAUTH.
-# See the note above the `publish-alias` job in auto-release.yml for how to turn it back on.
+# The alias needs a successful OIDC publish before the automatic call is re-enabled.
+# For now, use a manual `alias_ref` dispatch in `auto-release.yml`.
 #
-# It authenticates with npm Trusted Publishing (OIDC) — no `NPM_TOKEN`. The trusted publisher
-# registered on npmjs.com for `vitest-auto-spies` names **auto-release.yml**, not this file: npm
+# Configure `auto-release.yml` as the alias's Trusted Publisher, not this file. npm
 # validates the workflow that *entered* the run, and for a reusable workflow that is the caller.
 # Which is why there is no `workflow_dispatch` here — a hand-started run of this file would present
 # `publish-alias.yml` as its workflow ref and npm would refuse the token. To republish the alias by
