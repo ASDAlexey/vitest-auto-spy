@@ -33,6 +33,19 @@ describe('ArgsMap', () => {
     ]);
   });
 
+  it('compares a large config by its rendering, the way a small one is compared', () => {
+    // A symbol renders by its description, so a large key holding one matches a call holding another
+    // symbol of that description, exactly as `[Symbol('id')]` matches on the small path.
+    const map = new ArgsMap();
+    const body = 'x'.repeat(51_000);
+    map.set([{ body, tag: Symbol('id') }], 'hit');
+    const call = [{ body, tag: Symbol('id') }];
+
+    expect(map.get(call)).toBe('hit');
+    expect(map.configuredEntries().map((entry) => entry.matches(call))).toEqual([true]);
+    expect(map.get([{ body, tag: Symbol('other') }])).toBeUndefined();
+  });
+
   it('matches a large unshared config with both full and shortened call keys', () => {
     const map = new ArgsMap();
     const part = { body: 'x'.repeat(51_000) };
@@ -197,8 +210,19 @@ describe('ArgsMap', () => {
   it('returns undefined for a non-array lookup', () => {
     const map = new ArgsMap();
     map.set([expect.any(Number)], 'num');
+    map.set([expect.anything()], 'anything');
 
     expect(map.get('not-an-array')).toBeUndefined();
+    // A one-character string has the arity of the config and a first "argument" the matcher accepts.
+    expect(map.get('x')).toBeUndefined();
+  });
+
+  it('knows the arities of exact and matcher configs alike', () => {
+    const map = new ArgsMap();
+    map.set([1], 'exact');
+    map.set([expect.any(Number), 'x'], 'matcher');
+
+    expect([0, 1, 2, 3].map((length) => map.hasArity(length))).toEqual([false, true, true, false]);
   });
 
   it('keeps a non-array key out of the arity index', () => {
@@ -530,6 +554,20 @@ describe('ArgsMap', () => {
     expect(entries.map((entry) => entry.args)).toEqual(map.configured());
   });
 
+  it('numbers and renders every asymmetric entry after the exact ones', () => {
+    const map = new ArgsMap();
+    map.set([1], 'one');
+    map.set([1, expect.any(Number)], 'number');
+    map.set([2, expect.any(String)], 'string');
+
+    const entries = map.configuredEntries();
+
+    expect(entries.map((entry) => entry.index)).toEqual([1, 2, 3]);
+    expect(entries.map((entry) => entry.args)).toEqual(['[1]', '[1,Any<Number>]', '[2,Any<String>]']);
+    expect(entries.map((entry) => entry.matches([1, 5]))).toEqual([false, true, false]);
+    expect(entries.map((entry) => entry.matches([2, 'x']))).toEqual([false, false, true]);
+  });
+
   it('answers, per entry, whether an actual call hit that config', () => {
     const map = new ArgsMap();
     map.set([1], 'one');
@@ -560,6 +598,10 @@ describe('ArgsMap', () => {
 
       expect(new BundledTwice() instanceof ArgsMap).toBe(false);
       expect(isArgsMap(new BundledTwice())).toBe(true);
+    });
+
+    it('keys the brand by a registry name every published version shares', () => {
+      expect(isArgsMap({ [Symbol.for('vitest-auto-spy.args-map')]: true })).toBe(true);
     });
 
     it('recognises its own instances and nothing else', () => {
