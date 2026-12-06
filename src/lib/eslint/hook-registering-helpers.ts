@@ -16,3 +16,18 @@ export const hookRegisteringHelpers: readonly string[] = Object.freeze([
   'useConsoleSpies',
   'useCountingClock',
 ]);
+export const matcherRegisteringHelpers: readonly string[] = Object.freeze([
+  'registerDirectiveMatchers',
+  'registerFocusMatchers',
+  'registerFormMatchers',
+  'registerJasmineMatchers',
+  'registerResourceMatchers',
+  'registerSignalMatchers',
+]);
+export const installOnceHelpers: readonly string[] = Object.freeze([
+  'enableJasmineCompat',
+  'registerAutoSpyDefaults',
+  'trackStrayListeners',
+  'trackStrayRejections',
+  'trackStrayTimers',
+]);

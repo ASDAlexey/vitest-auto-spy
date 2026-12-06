@@ -76,6 +76,10 @@ reaches an agent in five forms:
 | [Spec patterns](/recipes)                                                         | the docs site                                                             | the shapes a real suite converged on, with the frequencies |
 | A Claude Code skill                                                               | the [plugin](#claude-code-plugin), or `.claude/skills/` written by `init` | Claude Code, loaded only when a spec mentions the library  |
 
+Read a single topic as Markdown: <a href="./markdown/installation.md">installation and adapter errors</a>,
+<a href="./markdown/choose-a-factory.md">choosing a factory</a>, or <a href="./markdown/strict-mode.md">fixing strict-mode errors</a>.
+Each copy comes from the same source as its HTML page.
+
 [`llms.txt`](https://llmstxt.org) is a convention: a link-only map at the site root, so an agent
 fetches one page instead of scraping ten. Both `llms` files are generated from this site's sidebar
 and checked in CI, so they stay in sync.

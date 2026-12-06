@@ -135,7 +135,8 @@ describe('the plugin', () => {
     expect(plugin.configs.recommended.rules['vitest-auto-spy/no-real-wait-in-test']).toBe('warn');
     expect(plugin.configs.recommended.rules['vitest-auto-spy/no-inline-test-data']).toBe('warn');
     expect(plugin.configs.recommended.rules['vitest-auto-spy/no-redundant-as-instance']).toBe('warn');
-    expect(levels.filter((level) => level !== 'error')).toHaveLength(13);
+    expect(plugin.configs.recommended.rules['vitest-auto-spy/prefer-typed-overrides']).toBe('warn');
+    expect(levels.filter((level) => level !== 'error')).toHaveLength(14);
     expect(levels).toHaveLength(Object.keys(rules).length);
   });
 

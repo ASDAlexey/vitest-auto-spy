@@ -1,18 +1,21 @@
-/**
- * The list is checked against the source, not restated: a TypeScript program over every public entry
- * follows each exported function through the calls it makes, and a function that reaches
- * `beforeEach` / `afterEach` / `beforeAll` / `afterAll` on the way registers a hook when called.
- */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 import plugin from '../../eslint-plugin';
+import { enableJasmineCompat } from '../enable-jasmine';
+import { getJasmineSupport, registerJasmineSupport, resetJasmineSupport } from '../jasmine-support';
+import { countMockedProps } from '../prop-mock';
+import { clearAutoSpyDefaults, registerAutoSpyDefaults } from '../spy-defaults';
+import { trackStrayListeners } from '../stray-listeners';
+import { trackStrayRejections } from '../stray-rejections';
+import { trackStrayTimers } from '../stray-timers';
 
+const { hookRegisteringHelpers, matcherRegisteringHelpers, installOnceHelpers } = plugin;
 const HOOKS = new Set(['beforeEach', 'afterEach', 'beforeAll', 'afterAll']);
-
 const ROOT = process.cwd();
+const SOURCE_PREFIX = `${join(ROOT, 'src').replaceAll('\\', '/')}/`;
 
 interface PackageManifest {
   exports: Record<string, string | { import?: string | { default?: string } }>;
@@ -21,37 +24,34 @@ interface PackageManifest {
 function publicEntries(): string[] {
   const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as PackageManifest;
 
-  return Object.entries(manifest.exports).flatMap(([subpath, target]) => {
+  return Object.values(manifest.exports).flatMap((target) => {
     const file = typeof target === 'string' ? target : typeof target.import === 'string' ? target.import : target.import?.default;
     const match = /^\.\/dist\/(.+)\.js$/.exec(file ?? '');
 
-    return match && subpath !== './eslint-plugin' && subpath !== './perf-reporter' ? [join(ROOT, 'src', `${match[1]}.ts`)] : [];
+    return match ? [join(ROOT, 'src', `${match[1]}.ts`)] : [];
   });
 }
 
-type FunctionLike = ts.FunctionDeclaration | ts.FunctionExpression | ts.ArrowFunction | ts.MethodDeclaration;
+function functionBody(symbol: ts.Symbol | undefined): ts.Node | undefined {
+  for (const declaration of symbol?.declarations ?? []) {
+    if ((ts.isFunctionDeclaration(declaration) || ts.isMethodDeclaration(declaration)) && declaration.body !== undefined) {
+      return declaration.body;
+    }
 
-function functionOf(declaration: ts.Declaration | undefined): FunctionLike | undefined {
-  if (declaration === undefined) {
-    return undefined;
-  }
+    if (ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined) {
+      const fn = declaration.initializer;
 
-  if (ts.isFunctionDeclaration(declaration) || ts.isMethodDeclaration(declaration)) {
-    return declaration;
-  }
-
-  if (ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined) {
-    const initializer = declaration.initializer;
-
-    return ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer) ? initializer : undefined;
+      if (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) {
+        return fn.body;
+      }
+    }
   }
 
   return undefined;
 }
 
-function hookRegisteringExports(): Set<string> {
-  const entries = publicEntries();
-  const program = ts.createProgram(entries, {
+function collectSetupExports() {
+  const program = ts.createProgram(publicEntries(), {
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
@@ -59,82 +59,129 @@ function hookRegisteringExports(): Set<string> {
     noEmit: true,
   });
   const checker = program.getTypeChecker();
-  const memo = new Map<FunctionLike, boolean>();
+  const hooks = new Set<string>();
+  const matchers = new Set<string>();
+  const patchedInstallers = new Set<string>();
+  const unalias = (symbol: ts.Symbol | undefined): ts.Symbol | undefined =>
+    symbol !== undefined && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
 
-  const resolve = (node: ts.Node): FunctionLike | undefined => {
-    let symbol = checker.getSymbolAtLocation(node);
-
-    if (symbol !== undefined && symbol.flags & ts.SymbolFlags.Alias) {
-      symbol = checker.getAliasedSymbol(symbol);
-    }
-
-    const declaration = symbol?.declarations?.[0];
-
-    return declaration?.getSourceFile().fileName.startsWith(join(ROOT, 'src')) ? functionOf(declaration) : undefined;
-  };
-
-  const registersHook = (fn: FunctionLike): boolean => {
-    const known = memo.get(fn);
-
-    if (known !== undefined) {
-      return known;
-    }
-
-    memo.set(fn, false);
-
-    let found = false;
+  const visitExport = (exported: ts.Symbol): void => {
+    const name = exported.getName();
+    const seen = new Set<ts.Node>();
     const visit = (node: ts.Node): void => {
-      if (found) {
+      if (seen.has(node)) {
         return;
       }
 
+      seen.add(node);
+
       if (ts.isCallExpression(node)) {
         const callee = node.expression;
-        const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : undefined;
-        const target = resolve(ts.isPropertyAccessExpression(callee) ? callee.name : callee);
+        const member = ts.isPropertyAccessExpression(callee);
+        const identifier = member ? callee.name : callee;
+        const target = unalias(checker.getSymbolAtLocation(identifier));
 
-        found = (name !== undefined && HOOKS.has(name)) || (target !== undefined && registersHook(target));
+        if (ts.isIdentifier(identifier) && HOOKS.has(identifier.text)) {
+          hooks.add(name);
+        }
+
+        if (member && callee.name.text === 'extend' && ts.isIdentifier(callee.expression) && callee.expression.text === 'expect') {
+          matchers.add(name);
+        }
+
+        if (installOnceHelpers.includes(name) && target?.getName() === 'mockValueProp') {
+          patchedInstallers.add(name);
+        }
+
+        const body = functionBody(target);
+
+        if (body?.getSourceFile().fileName.startsWith(SOURCE_PREFIX)) {
+          visit(body);
+        }
       }
 
       ts.forEachChild(node, visit);
     };
+    const body = functionBody(unalias(exported));
 
-    if (fn.body !== undefined) {
-      ts.forEachChild(fn.body, visit);
+    if (body !== undefined) {
+      visit(body);
     }
-
-    memo.set(fn, found);
-
-    return found;
   };
 
-  const names = new Set<string>();
-
-  for (const entry of entries) {
+  for (const entry of program.getRootFileNames()) {
     const source = program.getSourceFile(entry);
-    const moduleSymbol = source && checker.getSymbolAtLocation(source);
+    const module = source && checker.getSymbolAtLocation(source);
 
-    for (const exported of moduleSymbol ? checker.getExportsOfModule(moduleSymbol) : []) {
-      const target = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
-      const fn = functionOf(target.declarations?.[0]);
-
-      if (fn !== undefined && registersHook(fn)) {
-        names.add(exported.getName());
-      }
+    for (const exported of module ? checker.getExportsOfModule(module) : []) {
+      visitExport(exported);
     }
   }
 
-  return names;
+  return { hooks: [...hooks].sort(), matchers: [...matchers].sort(), patchedInstallers: [...patchedInstallers] };
 }
 
-describe('hookRegisteringHelpers', () => {
-  it('names exactly the public helpers that register a runner hook when called', { timeout: 60_000 }, () => {
-    const expected = [...hookRegisteringExports()].sort();
+function installJasmineCompat(): () => void {
+  const previous = getJasmineSupport();
 
-    expect([...plugin.hookRegisteringHelpers].sort()).toStrictEqual(expected);
+  enableJasmineCompat();
+
+  return () => (previous ? registerJasmineSupport(previous) : resetJasmineSupport());
+}
+
+function installDefaults(): () => void {
+  class UserService {
+    load(): string {
+      return 'user';
+    }
+  }
+
+  registerAutoSpyDefaults(UserService, { returns: { load: 'default' } });
+
+  return () => clearAutoSpyDefaults(UserService);
+}
+
+const installers = {
+  enableJasmineCompat: installJasmineCompat,
+  registerAutoSpyDefaults: installDefaults,
+  trackStrayListeners: () => trackStrayListeners([{ name: 'events', target: new EventTarget() }]),
+  trackStrayRejections: () => trackStrayRejections({ Promise, Zone: { __symbol__: (name) => `__zone_symbol__${name}` } }),
+  trackStrayTimers: () => trackStrayTimers({ setTimeout, clearTimeout, setInterval, clearInterval }),
+};
+
+describe('helper lists for vitest/require-hook', () => {
+  it('matches the public hook and matcher registrars and keeps install-once helpers free of mockValueProp', { timeout: 60_000 }, () => {
+    expect(collectSetupExports()).toStrictEqual({
+      hooks: [...hookRegisteringHelpers],
+      matchers: [...matcherRegisteringHelpers],
+      patchedInstallers: [],
+    });
   });
 
-  it('is frozen, so a consumer spreading it into allowedFunctionCalls cannot change it for the next', () => {
-    expect(Object.isFrozen(plugin.hookRegisteringHelpers)).toBe(true);
+  it('lists only the declared install-once helpers', () => {
+    expect(installOnceHelpers).toStrictEqual(Object.keys(installers));
+  });
+
+  it.each(Object.entries(installers))('%s installs without journaling a per-test patch', (_name, install) => {
+    const before = countMockedProps();
+    const undo = install();
+
+    try {
+      expect(countMockedProps()).toBe(before);
+    } finally {
+      undo();
+    }
+  });
+
+  it('keeps per-test patches out of allowedFunctionCalls', () => {
+    const allowed = [...hookRegisteringHelpers, ...matcherRegisteringHelpers, ...installOnceHelpers];
+
+    const perTestPatches = ['blockNetwork', 'mockValueProp', 'stubIntersectionObserver', 'stubMutationObserver', 'stubResizeObserver'];
+
+    expect(allowed.filter((name) => perTestPatches.includes(name))).toStrictEqual([]);
+  });
+
+  it('freezes every list', () => {
+    expect([hookRegisteringHelpers, matcherRegisteringHelpers, installOnceHelpers].every(Object.isFrozen)).toBe(true);
   });
 });

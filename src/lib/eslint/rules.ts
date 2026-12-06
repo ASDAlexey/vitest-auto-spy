@@ -71,6 +71,7 @@ import { noExpectInSubscribe } from './no-expect-in-subscribe';
 import { noFloatingAssertion } from './no-floating-assertion';
 import { noImportTimeSpread } from './no-import-time-spread';
 import { noInjectBeforeOverride } from './no-inject-before-override';
+import { noMockReturnValueOverCalledWith } from './no-mock-return-value-over-called-with';
 import { noMockedForSpy } from './no-mocked-for-spy';
 import { noObjectDefineProperty } from './no-object-define-property';
 import { noResetAllMocks } from './no-reset-all-mocks';
@@ -81,6 +82,7 @@ import { noOverriddenProvider } from './overridden-provider';
 import { preferInjectSpy } from './prefer-inject-spy';
 import { preferRenderShallow } from './prefer-render-shallow';
 import { preferToHaveSignalValue } from './prefer-to-have-signal-value';
+import { preferTypedOverrides } from './prefer-typed-overrides';
 import { noPrivateMemberAccess } from './private-access';
 import { preferProvideAutoSpy } from './provide-auto-spy';
 import { noRealComponentProvider } from './real-component-provider';
@@ -120,6 +122,8 @@ export const rules: Record<string, RuleModule> = {
   'no-done-callback': noDoneCallback,
   'no-floating-assertion': noFloatingAssertion,
   'no-bare-called-with': noBareCalledWith,
+  'no-mock-return-value-over-called-with': noMockReturnValueOverCalledWith,
+  'prefer-typed-overrides': preferTypedOverrides,
   'no-overridden-provider': noOverriddenProvider,
   'no-inject-before-override': noInjectBeforeOverride,
   'no-private-member-access': noPrivateMemberAccess,
