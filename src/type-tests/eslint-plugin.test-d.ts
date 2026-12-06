@@ -21,4 +21,13 @@ describe('the eslint-plugin default export', () => {
     expectTypeOf(autoSpy.configs.strict).toExtend<ConfigObject>();
     expectTypeOf(autoSpy.configs.typeErrors).toExtend<ConfigObject>();
   });
+
+  it('publishes readonly helper lists that can be spread into allowedFunctionCalls', () => {
+    expectTypeOf(autoSpy.hookRegisteringHelpers).toEqualTypeOf<readonly string[]>();
+    expectTypeOf(autoSpy.matcherRegisteringHelpers).toEqualTypeOf<readonly string[]>();
+    expectTypeOf(autoSpy.installOnceHelpers).toEqualTypeOf<readonly string[]>();
+    expectTypeOf([...autoSpy.hookRegisteringHelpers, ...autoSpy.matcherRegisteringHelpers, ...autoSpy.installOnceHelpers]).toEqualTypeOf<
+      string[]
+    >();
+  });
 });

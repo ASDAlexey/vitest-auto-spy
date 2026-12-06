@@ -59,7 +59,26 @@ describe('ObserverSpy', () => {
 describe('an observable prop spy', () => {
   class Feed {
     items$!: Observable<number>;
+
+    load(_page: number): Observable<number> {
+      throw new Error('Not implemented');
+    }
   }
+
+  it('types push mode only on observable properties', () => {
+    const feed = createSpyFromClass(Feed, { observablePropsToSpyOn: ['items$'] });
+
+    expectTypeOf(feed.items$.nextWithValues([{ value: 1 }], { mode: 'push' })).toBeVoid();
+    expectTypeOf(feed.items$.nextWithValues([{ value: 1 }])).toBeVoid();
+    // @ts-expect-error -- the value must match the property emission type
+    feed.items$.nextWithValues([{ value: '1' }], { mode: 'push' });
+    // @ts-expect-error -- push is the only supported mode
+    feed.items$.nextWithValues([{ value: 1 }], { mode: 'replace' });
+    // @ts-expect-error -- method spies do not support push mode
+    feed.load.nextWithValues([{ value: 1 }], { mode: 'push' });
+    // @ts-expect-error -- argument-matched method spies do not support push mode
+    feed.load.calledWith(1).nextWithValues([{ value: 1 }], { mode: 'push' });
+  });
 
   it('counts its open subscriptions', () => {
     const feed = createSpyFromClass(Feed, { observablePropsToSpyOn: ['items$'] });
