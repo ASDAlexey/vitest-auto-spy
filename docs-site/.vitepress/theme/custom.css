@@ -21,7 +21,9 @@
   --vas-grid-line: rgba(15, 118, 110, 0.06);
   --vas-glow: rgba(20, 184, 166, 0.12);
   --vas-hairline: var(--vp-c-divider);
-  --vas-label: var(--vp-c-text-3);
+  --vas-label: var(--vp-c-text-2);
+  --vas-code-type: #0369a1;
+  --vas-code-number: #92400e;
 
   --vp-home-hero-name-color: transparent;
   --vp-home-hero-name-background: linear-gradient(104deg, #0f766e 8%, #0d9488 46%, #0891b2 100%);
@@ -48,6 +50,8 @@
 
   --vas-grid-line: rgba(94, 234, 212, 0.06);
   --vas-glow: rgba(45, 212, 191, 0.13);
+  --vas-code-type: #38bdf8;
+  --vas-code-number: #f59e0b;
 
   --vp-home-hero-name-background: linear-gradient(104deg, #5eead4 6%, #2dd4bf 44%, #38bdf8 100%);
 }
@@ -300,12 +304,15 @@
 }
 
 .vas-fact {
+  display: flex;
+  flex-direction: column;
   background: var(--vp-c-bg-soft);
   padding: 18px 16px;
 }
 
-.vas-fact b {
-  display: block;
+.vas-fact dd {
+  order: -1;
+  margin: 0;
   font-family: var(--vas-font-display);
   font-size: 1.6rem;
   font-weight: 700;
@@ -314,8 +321,7 @@
   line-height: 1.1;
 }
 
-.vas-fact span {
-  display: block;
+.vas-fact dt {
   margin-top: 4px;
   font-size: 0.8rem;
   line-height: 1.45;
@@ -464,7 +470,8 @@
 .vas-panel__code {
   margin: 0;
   padding: 20px 20px 22px;
-  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-family: var(--vas-font-mono);
   font-size: 13px;
   line-height: 1.85;
@@ -472,7 +479,7 @@
 }
 
 .vas-panel__code .k {
-  color: var(--vp-c-text-3);
+  color: var(--vas-label);
 }
 
 .vas-panel__code .f {
@@ -480,11 +487,11 @@
 }
 
 .vas-panel__code .t {
-  color: #38bdf8;
+  color: var(--vas-code-type);
 }
 
 .vas-panel__code .n {
-  color: #f59e0b;
+  color: var(--vas-code-number);
 }
 
 .vas-panel__out {
@@ -505,5 +512,5 @@
 }
 
 .vas-panel__dim {
-  color: var(--vp-c-text-3);
+  color: var(--vas-label);
 }
