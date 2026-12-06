@@ -47,6 +47,13 @@ describe('createFunctionSpy', () => {
 
     expect(load()).toBe('configured');
   });
+
+  it('points to the call-limit documentation when times receives zero', () => {
+    const load = createFunctionSpy<() => string>('load');
+    expect(() => load.calledWith().times(0)).toThrow(
+      /\nDocs: https:\/\/asdalexey\.github\.io\/vitest-auto-spy\/core\/control-helpers#one-call-or-n-—-once-times$/,
+    );
+  });
 });
 
 describe('createFunctionSpy — strict mode', () => {

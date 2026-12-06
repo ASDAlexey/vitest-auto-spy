@@ -504,7 +504,12 @@ function addMethodsToCalledWith(chain: CalledWithObject, calledWithArgs: unknown
  */
 function limitedHandle(argsToValuesMap: ArgsMap, calledWithArgs: unknown[], count: number): CalledWithObject {
   if (!Number.isInteger(count) || count < 1) {
-    throw new RangeError(`[vitest-auto-spy] calledWith(…).times() takes a positive whole number of calls, got ${String(count)}.`);
+    throw new RangeError(
+      withDocs(
+        `[vitest-auto-spy] calledWith(…).times() takes a positive whole number of calls, got ${String(count)}.`,
+        DOCS_LINKS.calledWithLimits,
+      ),
+    );
   }
 
   const stack = (container: ReturnValueContainer): void => {
