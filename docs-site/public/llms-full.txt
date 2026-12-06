@@ -109,6 +109,7 @@ Try it: pass `{ strict: true }` as the second argument to `provideAutoSpy`, remo
 
 - [Compare the four factories](https://asdalexey.github.io/vitest-auto-spy/core/auto-mock-by-type#what-each-factory-gives-you-by-default) to choose a double for a class, interface, nested object or plain data.
 - [Set a signal on a dependency or component](https://asdalexey.github.io/vitest-auto-spy/recipes#set-a-signal-on-a-dependency-or-on-the-component) when the code under test reads a signal.
+- [Check the real HTTP request](https://asdalexey.github.io/vitest-auto-spy/adapters/angular-http) when the test must see the URL, body and response instead of a spied service.
 
 ---
 
@@ -121,6 +122,9 @@ Install the package as a dev dependency:
 ```bash
 npm i -D vitest-auto-spy
 ```
+
+Minor versions come out often. [Release cadence](#release-cadence) explains what each kind of
+release may change and how to pin a version.
 
 If you already use Vitest, import the factory in your spec. No setup file is required for basic spies:
 
@@ -212,9 +216,9 @@ setup file only for two optional features:
   throws `Cannot set base providers because it has already been called`. (Rare case: if one file
   serves both `ng test` and plain `vitest`, guard that call with `isAngularUnitTestBuilder()` from
   `vitest-auto-spy/setup`.)
-- Keep `import 'vitest-auto-spy/rxjs'` in the setup file, not in another `.ts` file. From `@angular/build` 22.2 the builder
-  does not compile other helper files, even ones listed in `tsconfig.spec.json`. The setup file needs
-  no `tsconfig` entry.
+- Keep `import 'vitest-auto-spy/rxjs'` in the setup file, not in another `.ts` file. The setup file
+  needs no `tsconfig` entry. Another helper file does not work: from `@angular/build` 22.2 the
+  builder does not compile it, even when `tsconfig.spec.json` lists it.
 
 Every check of `setupAutoSpy()` and its default is listed on [Test-run hygiene](https://asdalexey.github.io/vitest-auto-spy/utilities/setup).
 To check that everything works, run the spec from [Getting started](https://asdalexey.github.io/vitest-auto-spy/core/introduction). The next page,
@@ -377,7 +381,8 @@ import { injectSpy, provideAutoSpy } from 'vitest-auto-spy/angular';
 file instead. It works with whichever runner entry you already import.
 
 **Common mistake:** a spy built before any entry point is imported fails with
-`No mock adapter registered`. The message names the runner it detected and the import to add.
+`No mock adapter registered`. The message names the runner it detected and the import to add. See
+[Troubleshooting](#no-mock-adapter-registered).
 
 ## TypeScript
 
@@ -400,7 +405,47 @@ otherwise the Observable helpers are typed loosely. The setup file from
 `Spy<T>` is not assignable to `T`, because it leaves out `private` and `#private` members. Declare the
 variable as `Spy<T>`, or convert with [`asInstance` / `asSpy`](https://asdalexey.github.io/vitest-auto-spy/core/spy-typing).
 
+## Release cadence
+
+Releases are cut automatically when a change reaches `master`, and the version follows
+[Semantic Versioning](https://semver.org):
+
+| Release | What it may contain                                  | Example         |
+| ------- | ---------------------------------------------------- | --------------- |
+| patch   | bug fixes                                            | 5.70.2 → 5.70.3 |
+| minor   | new helpers, options, lint rules and `doctor` checks | 5.72.0 → 5.73.0 |
+| major   | removed or renamed API, raised peer ranges           | 4.x → 5.0.0     |
+
+A minor release often carries a single feature, so several can come out in one week. A minor is
+meant to keep your specs compiling and passing. One 5.x minor broke that: 5.21.0 moved 32 Angular
+setup-file exports from `vitest-auto-spy/angular` to three narrower entries, and its changelog
+section lists the new imports. Before you upgrade a large suite, read the changelog sections you
+skip: the package ships the last ten releases in `node_modules/vitest-auto-spy/CHANGELOG.md`,
+and the [full changelog](https://github.com/ASDAlexey/vitest-auto-spy/blob/master/CHANGELOG.md) is
+on GitHub. To move from one major to the next, follow [Upgrading to 5.0](https://asdalexey.github.io/vitest-auto-spy/upgrading-5).
+
+How to pin the version in `package.json`:
+
+| Range     | Installs                  | Use it when                                   |
+| --------- | ------------------------- | --------------------------------------------- |
+| `^5.73.0` | every 5.x minor and patch | you want new helpers (the `npm i` default)    |
+| `~5.73.0` | patches of 5.73 only      | you upgrade minors by hand                    |
+| `5.73.0`  | that version only         | you review each upgrade; `npm i -E` writes it |
+
 ## Troubleshooting
+
+### No mock adapter registered
+
+**Symptom:** creating a spy throws
+`[vitest-auto-spy] No mock adapter registered: a spy was built before … was imported`.
+
+**Cause:** the factory you called does not know which runner's mock function to use. Each runner
+entry (`vitest-auto-spy`, `/bun`, `/node`, `/rstest`) connects one when it is imported. No such
+import ran before the spy was built.
+
+**Fix:** import the factories from the entry for your runner, in the spec or once in a setup file. The
+message names the runner it detected and the import to add. The table is in
+[Entry points](#entry-points).
 
 ### Two copies of the Angular testing module
 
@@ -1094,6 +1139,9 @@ To set responses after creating the spy, use [control helpers](https://asdalexey
 
 The second argument is an options object. Every option is optional.
 
+Several rows below mention _discovery_: the library reads every method on the class prototype,
+including base classes, and every method it finds becomes a spy.
+
 | Option                   | Type                                                                           | Default                                 | Meaning                                                                                                                                   |
 | ------------------------ | ------------------------------------------------------------------------------ | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `returns`                | `{ method: value }`                                                            | none                                    | what a method answers; it stays a spy ([details](#returns-—-the-value-where-the-spy-is-built))                                            |
@@ -1114,8 +1162,7 @@ The second argument is an options object. Every option is optional.
 | `autoSpyAccessors`       | `boolean`                                                                      | `false`                                 | spy every getter and setter on the prototype chain                                                                                        |
 | `lazySpies`              | `boolean \| 'proxy'`                                                           | by class width                          | when each method's spy is built ([details](#lazy-spies-—-lazyspies))                                                                      |
 
-"Discovery" means the library reads every method on the class prototype, including base classes.
-Every method it finds becomes a spy.
+Four ways to choose what is spied:
 
 ```ts
 // 1. all discovered methods (the default)
@@ -1139,9 +1186,18 @@ createSpyFromClass(UserService, {
 
 **Common mistake:** passing an array to spy on _only_ those methods. An array **adds** names to the
 discovered set (as in `jest-auto-spies`), and discovery already finds every prototype method. To spy on
-nothing but a list, use `onlyMethodsToSpyOn`. A name in `onlyMethodsToSpyOn` that the class does not have
-prints a warning; the additive lists stay silent, because naming members the prototype lacks is their
-purpose.
+nothing but a list, use `onlyMethodsToSpyOn`.
+
+**Common mistake:** expecting every list to report a name the class does not have. Only
+`onlyMethodsToSpyOn` warns, because there a misspelling silently leaves the real method out:
+
+```
+createSpyFromClass(UserService): onlyMethodsToSpyOn names 'lod' (did you mean 'load'?), not a method of UserService.
+```
+
+`methodsToSpyOn`, `instanceMethodsToSpyOn` and the array stay silent, because naming members the
+prototype lacks is their purpose. In a TypeScript spec the compiler still checks every list against the
+class.
 
 ### `strict` — a method nobody configured
 
@@ -1162,8 +1218,7 @@ configured, and `onUnstubbedCall` for recording instead of failing: [Strict mode
 ### `instanceMethodsToSpyOn` — callables that are not on the prototype
 
 Discovery reads the **prototype**, where `class` methods live. A function stored in an _instance field_
-is not there: an arrow-function property, an Angular `signal()` / `computed()` field, a method of an ngrx
-`signalStore()` (which [`fillMissing`](#fill-missing) covers by default). Name such members:
+is not there, so name it in `instanceMethodsToSpyOn`:
 
 ```ts
 class TaskStore {
@@ -1176,6 +1231,12 @@ createSpyFromClass(TaskStore, {
   instanceMethodsToSpyOn: ['count', 'reload'],
 });
 ```
+
+Members that live on the instance:
+
+- an arrow-function property;
+- an Angular `signal()` / `computed()` field;
+- a method of an ngrx `signalStore()`, which [`fillMissing`](#fill-missing) covers by default.
 
 `instanceMethodsToSpyOn` and `methodsToSpyOn` behave the same: both **add** to what discovery found.
 Prefer `instanceMethodsToSpyOn` in new code, because the name says why the member is listed. Neither
@@ -1266,6 +1327,33 @@ reported:
   belongs.
 
 A misspelled `onlyMethodsToSpyOn` entry is reported the same way.
+
+**Common mistake:** a wrong name in `observablePropsToSpyOn`. Nothing reports it at runtime, so the
+compiler is the only check, and its message never mentions observables:
+
+```ts
+class UserService {
+  readonly users$: Observable<User[]> = of([]);
+  load(): Observable<User[]> {
+    return of([]);
+  }
+}
+
+createSpyFromClass(UserService, { observablePropsToSpyOn: ['load'] }); // ❌
+```
+
+```
+error TS2345: Argument of type '{ observablePropsToSpyOn: "load"[]; }' is not assignable to parameter of type '"load"[] | ClassSpyConfiguration<UserService> | undefined'.
+  Types of property 'observablePropsToSpyOn' are incompatible.
+    Type '"load"[]' is not assignable to type '"users$"[]'.
+      Type '"load"' is not assignable to type '"users$"'.
+```
+
+The last line lists what the option accepts: the class's `Observable` **properties**. `load` is a
+method that returns an `Observable`, so its spy already has `nextWith`: drop it from the list and call
+`users.load.nextWith([])`. A class with no `Observable` property accepts nothing, and the line reads
+`Type 'string' is not assignable to type 'never'`. Both cases:
+[Reading the type error for a wrong key](https://asdalexey.github.io/vitest-auto-spy/core/spy-typing#reading-the-type-error-for-a-wrong-key).
 
 ## `returns` or `overrides`
 
@@ -1692,6 +1780,10 @@ registerAutoSpyDefaults([
   ]);
   ```
 
+  A class with no `Observable` property rejects every `observablePropsToSpyOn` name with
+  `Type 'string' is not assignable to type 'never'`, reported on the name itself
+  ([why `never`](https://asdalexey.github.io/vitest-auto-spy/core/spy-typing#reading-the-type-error-for-a-wrong-key)).
+
 - **Rows apply in order**, so a later row for the same class replaces an earlier one, as a second call
   would. A table and single calls write to the same registry.
 - `AutoSpyDefaultEntry<T>` is the row type, for a row built outside the literal.
@@ -2088,22 +2180,41 @@ Source: https://asdalexey.github.io/vitest-auto-spy/core/control-helpers
 
 # Control helpers
 
-Every method of a spy gets helpers that tell it what to answer. Which helpers it gets depends on the
-method's return type: a `Promise` method gets `resolveWith`, an `Observable` method gets `nextWith`,
-and every method gets `calledWith` to answer only for certain arguments.
+Every method of a spy gets helpers that tell it what to answer. A `Promise` method gets `resolveWith`;
+an `Observable` method gets `nextWith`. Every method gets `calledWith`, which answers only for certain
+arguments.
 
 ```ts
+import { Observable, of } from 'rxjs';
 import { createSpyFromClass } from 'vitest-auto-spy';
 
 import 'vitest-auto-spy/rxjs';
 
 // once per project, for the Observable helpers
 
+interface User {
+  id: number;
+  name: string;
+}
+
+class UserService {
+  isAdmin(id: number): boolean {
+    return id === 0;
+  }
+  getName(id: number): string {
+    return `User ${id}`;
+  }
+  async save(user: User): Promise<void> {}
+  load(id: number): Observable<User> {
+    return of({ id, name: 'Guest' });
+  }
+}
+
 const users = createSpyFromClass(UserService);
 
-users.isAdmin.calledWith(7).mockReturnValue(true); // boolean isAdmin(id): true for 7, undefined for others
-users.save.resolveWith(undefined); // Promise<void> save(user)
-users.load.nextWith({ id: 7, name: 'Ann' }); // Observable<User> load(id)
+users.isAdmin.calledWith(7).mockReturnValue(true); // true for 7, undefined for any other id
+users.save.resolveWith(undefined);
+users.load.nextWith({ id: 7, name: 'Ann' });
 ```
 
 | The method returns | Helpers                                                                                                      | Section                                                               |
@@ -2147,16 +2258,22 @@ not matter: `mockReturnValue` replaces the chain's dispatch, so every call answe
 chain decides nothing. To drop the chain on purpose, call `resetAutoSpy(spy)` first; `mockReset()`
 leaves the chain in place. The library reports this as a misconfiguration (a warning, or a
 throw under [`setupAutoSpy({ misconfiguration: 'throw' })`](https://asdalexey.github.io/vitest-auto-spy/utilities/setup) and the `strict`
-preset). For "this value for these arguments, that value for everything else", put the fallback in
-[`returns`](https://asdalexey.github.io/vitest-auto-spy/core/create-spy-from-class#returns-—-the-value-where-the-spy-is-built) or use
-`resolveWith` / `nextWith` / `failWith`. A `calledWith` chain wins over those:
+preset).
+
+**One value for these arguments, another for every other call.** Put the fallback in
+[`returns`](https://asdalexey.github.io/vitest-auto-spy/core/create-spy-from-class#returns-—-the-value-where-the-spy-is-built) and the specific
+answer on a `calledWith` chain. The chain wins for its arguments:
 
 ```ts
-import { injectSpy, provideAutoSpy } from 'vitest-auto-spy/angular';
+const users = createSpyFromClass(UserService, { returns: { getName: 'Guest' } });
+users.getName.calledWith(1).mockReturnValue('Ann');
 
-provideAutoSpy(ProductsService, { returns: { find: FALLBACK } });
-injectSpy(ProductsService).find.calledWith(7).mockReturnValue(SPECIFIC); // both work
+expect(users.getName(1)).toBe('Ann');
+expect(users.getName(2)).toBe('Guest');
 ```
+
+`resolveWith`, `nextWith` and `failWith` work as the fallback the same way, and so does
+`returns` in Angular's `provideAutoSpy(Service, { returns })`.
 
 Use `mockReturnValue` only when it is meant to be the whole answer. Not reported as a mix:
 
@@ -2164,9 +2281,8 @@ Use `mockReturnValue` only when it is meant to be the whole answer. Not reported
   from `spy.getMockImplementation()`;
 - the `Once` family (`mockReturnValueOnce` …). Its queue runs out and the chain answers again.
 
-The report comes from the library's own spy engine. You get it on Vitest and Rstest, but not under
-`setSpyEngine('runner')`, on Bun or on `node:test`: there the runner installs the implementation where
-the library cannot see it.
+**Where the report works:** Vitest and Rstest. Bun, `node:test` and `setSpyEngine('runner')` do not
+have it, because there the runner installs the implementation where the library cannot see it.
 
 ### A chain kept in a variable
 
@@ -4228,6 +4344,7 @@ one cause. None of these messages mentions spies.
 | a mismatch between `AddPromiseSpyMethods<unknown>` and `WithMockReturnValue<…>`      | —         | [A generic class needs its type argument](#a-generic-class-needs-its-type-argument)                       |
 | `'x' does not exist in type 'MethodReturns<{ …: any; }>'`                            | —         | [A generic class needs its type argument](#a-generic-class-needs-its-type-argument)                       |
 | `TS2540` on an assignment to a spy member                                            | —         | [`readonly` survives onto the double](#readonly-survives-onto-the-double-and-mockvalueprop-is-the-answer) |
+| `Type 'string' is not assignable to type 'never'` under `observablePropsToSpyOn`     | —         | [Reading the type error for a wrong key](#reading-the-type-error-for-a-wrong-key)                         |
 
 `TS2352` often appears in many files at once after a migration from `jest-auto-spies`, whose guides
 write `TestBed.inject(X) as Spy<X>`. Replace each one with `asSpy(TestBed.inject(X))`.
@@ -4235,6 +4352,63 @@ write `TestBed.inject(X) as Spy<X>`. Replace each one with `asSpy(TestBed.inject
 The error count does not always drop one by one. TypeScript stops checking a call at the first bad
 argument, so "one error left" can hide several more (one file went 40 → 1 → 1 → 1 → 0). If a file
 already needed one `asInstance`, look for more in the same file.
+
+## Reading the type error for a wrong key
+
+`observablePropsToSpyOn` accepts the names of the class's `Observable` **properties** and nothing else.
+A wrong name fails to compile, but the message talks about string types, not observables, and points at
+the whole options object. Read its last line.
+
+```ts
+import { Observable, of } from 'rxjs';
+import { createSpyFromClass } from 'vitest-auto-spy';
+
+class UserService {
+  readonly users$: Observable<User[]> = of([]);
+  load(): Observable<User[]> {
+    return of([]);
+  }
+}
+
+class NoticeService {
+  load(): Observable<Notice[]> {
+    return of([]);
+  }
+}
+
+createSpyFromClass(UserService, { observablePropsToSpyOn: ['usres$'] }); // ❌ a typo
+createSpyFromClass(NoticeService, { observablePropsToSpyOn: ['load'] }); // ❌ a method, not a property
+```
+
+A typo: the last line names the key it accepts.
+
+```
+error TS2345: Argument of type '{ observablePropsToSpyOn: "usres$"[]; }' is not assignable to parameter of type '"load"[] | ClassSpyConfiguration<UserService> | undefined'.
+  Types of property 'observablePropsToSpyOn' are incompatible.
+    Type '"usres$"[]' is not assignable to type '"users$"[]'.
+      Type '"usres$"' is not assignable to type '"users$"'.
+```
+
+A method that returns an `Observable`, on a class with no `Observable` property:
+
+```
+error TS2345: Argument of type '{ observablePropsToSpyOn: string[]; }' is not assignable to parameter of type '"load"[] | ClassSpyConfiguration<NoticeService> | undefined'.
+  Types of property 'observablePropsToSpyOn' are incompatible.
+    Type 'string[]' is not assignable to type 'never[]'.
+      Type 'string' is not assignable to type 'never'.
+```
+
+- `never` means the class has no key the option accepts. The name shows as `string`, not `"load"`,
+  because no literal type fits.
+- Naming `load` on `UserService`, which does have `users$`, gives the first shape instead:
+  `Type '"load"' is not assignable to type '"users$"'`.
+- The fix for a method is to drop it from the list. A method that returns an `Observable` is already a
+  spy with `nextWith`, `throwWith` and the rest: `notices.load.nextWith([])`.
+- In a `registerAutoSpyDefaults` row the same mistake is `TS2322: Type 'string' is not assignable to
+type 'never'`, on the name itself. `createAutoMock<T>({ observablePropsToSpyOn: [...] })` starts with
+  `No overload matches this call`; the line under `Overload 2 of 2` is the one to read.
+- The method lists work the same way in reverse: `methodsToSpyOn: ['users$']` fails with
+  `Type '"users$"' is not assignable to type '"load"'`.
 
 ## The stub is checked too, not only the call
 
@@ -6067,19 +6241,22 @@ How each row got to its current size is under
 
 ### What is in the download
 
-The published tarball is **1 019 kB** over **114 files** (`npm pack --dry-run`, 2026-09-26). It is
-3.5 MB unpacked. It carries the 5.x changelog only; the full history is in the repository.
+The published tarball of 5.73.0 is **1 029 kB** over **148 files**, 3.6 MB unpacked. Measured
+2026-12-06 with `npm pack vitest-auto-spy@5.73.0`, which downloads the file npm serves. It carries
+the changelog of the last ten releases and the npm part of the README; the full texts are in the
+repository.
 
 Where the bytes are:
 
 | File                           |   Size | Loaded by a spec run?                                            |
 | ------------------------------ | -----: | ---------------------------------------------------------------- |
-| the `vitest-auto-spy` CLI      | 252 kB | no: it is the command-line tool                                  |
-| the ESLint plugin (`.cjs`)     | 180 kB | no: ESLint loads it                                              |
-| the root entry                 | 170 kB | always                                                           |
-| the `/angular` entry           |  59 kB | on Angular; it imports the core from the root                    |
-| `README.md`                    | 417 kB | no                                                               |
-| `AGENTS.md` with `agent-docs/` | 389 kB | no: the reference for coding agents that read the installed copy |
+| the `vitest-auto-spy` CLI      | 332 kB | no: it is the command-line tool                                  |
+| the ESLint plugin (`.cjs`)     | 204 kB | no: ESLint loads it                                              |
+| the root entry                 | 210 kB | always                                                           |
+| the `/angular` entry           |  76 kB | on Angular; it imports the core from the root                    |
+| `README.md`                    |  41 kB | no                                                               |
+| `AGENTS.md` with `agent-docs/` | 479 kB | no: the reference for coding agents that read the installed copy |
+| `skills/vitest-auto-spy/`      | 116 kB | no: the same reference as an installable skill                   |
 
 `/setup` and `/node` are built as one file each. Each used to reach twelve to fourteen modules
 through the loader. Per spec file, Node 24, median of 25 runs:
@@ -6365,7 +6542,8 @@ The tarball's own history:
 | (same tree) | 751 kB, 82 files    | after the standalone bundles, before the repair round              |
 | 2026-09-17  | 818 kB, 84 files    |                                                                    |
 | 2026-09-20  | 867 kB, 96 files    | twelve files from the Angular split and two CLI JSON reports       |
-| 2026-09-26  | 1 019 kB, 114 files | current                                                            |
+| 2026-09-26  | 1 019 kB, 114 files |                                                                    |
+| 2026-12-03  | 1 029 kB, 148 files | 5.73.0, current; measured from the registry on 2026-12-06          |
 
 An older edition presented the v2.0.0 figures as a reduction. They were correct for that package,
 which was a different package from today's.
@@ -7345,6 +7523,310 @@ factory. Then the approach at the top of this page applies.
   `stubConstructor` for anything the code under test builds with `new`.
 - [Module mocks that did nothing](https://asdalexey.github.io/vitest-auto-spy/utilities/module-mocks): `assertMocked`, for a `vi.mock` that
   silently did not apply.
+
+---
+
+Source: https://asdalexey.github.io/vitest-auto-spy/guides/angular-mock-service
+
+# Mock an Angular service in Vitest
+
+To mock an Angular service in a Vitest spec, add `provideAutoSpy(UserService)` to the `TestBed`
+providers and get the spy back with `injectSpy(UserService)`. Every method of the service becomes a
+`vi.fn()` spy typed against the class. The real service is never created, so its own dependencies
+(`HttpClient` here) need no providers.
+
+```ts
+// greeting.service.spec.ts
+import { TestBed } from '@angular/core/testing';
+import { firstValueFrom } from 'rxjs';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { type Spy, injectSpy, provideAutoSpy } from 'vitest-auto-spy/angular';
+
+import 'vitest-auto-spy/rxjs';
+
+import { GreetingService } from './greeting.service';
+import { UserService } from './user.service';
+
+describe('GreetingService', () => {
+  let users: Spy<UserService>;
+  let greetings: GreetingService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideAutoSpy(UserService)] });
+    users = injectSpy(UserService);
+    greetings = TestBed.inject(GreetingService);
+  });
+
+  it('greets the user by name', async () => {
+    users.load.calledWith(1).nextWith({ id: 1, name: 'Ada' });
+
+    await expect(firstValueFrom(greetings.greet(1))).resolves.toBe('Hello, Ada');
+    expect(users.load).toHaveBeenCalledWith(1);
+    expect(users.save).not.toHaveBeenCalled();
+  });
+});
+```
+
+The services in this example:
+
+```ts
+// user.service.ts
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import type { Observable } from 'rxjs';
+
+export interface User {
+  id: number;
+  name: string;
+}
+
+@Injectable({ providedIn: 'root' })
+export class UserService {
+  private readonly http = inject(HttpClient);
+
+  load(id: number): Observable<User> {
+    return this.http.get<User>(`/api/users/${id}`);
+  }
+
+  save(user: User): Observable<void> {
+    return this.http.put<void>(`/api/users/${user.id}`, user);
+  }
+}
+
+// greeting.service.ts
+import { Injectable, inject } from '@angular/core';
+import { type Observable, map } from 'rxjs';
+
+import { UserService } from './user.service';
+
+@Injectable({ providedIn: 'root' })
+export class GreetingService {
+  private readonly users = inject(UserService);
+
+  greet(id: number): Observable<string> {
+    return this.users.load(id).pipe(map((user) => `Hello, ${user.name}`));
+  }
+}
+```
+
+What each piece does:
+
+- **`provideAutoSpy(UserService)`** is a `{ provide: UserService, useValue: spy }` provider built from
+  the class. It wins over `providedIn: 'root'`, so `GreetingService` receives the spy.
+- **`injectSpy(UserService)`** returns that spy typed as `Spy<UserService>`. `TestBed.inject` would
+  type it as `UserService` and hide the spy helpers.
+- **`calledWith(1).nextWith(...)`** makes `load(1)` emit that user. Both are checked against the
+  class: `calledWith('1')` or a value that is not a `User` does not compile. A call with another id
+  gets no answer, so a wrong id fails the test.
+- **`import 'vitest-auto-spy/rxjs'`** turns on `nextWith` and the other Observable helpers. Put it
+  once in your setup file instead of in every spec. See [RxJS](https://asdalexey.github.io/vitest-auto-spy/runtimes/rxjs).
+- **`users.save`** is a spy too, although the test never configured it, so
+  `not.toHaveBeenCalled()` works.
+
+The spec needs a `TestBed` environment: the `@angular/build:unit-test` builder or Analog's Vite
+plugin with a setup file. [Installation](https://asdalexey.github.io/vitest-auto-spy/core/installation) covers both.
+
+## Compared with a hand-written `vi.fn()` object
+
+The common recipe writes the double by hand and passes it with `useValue`:
+
+```ts
+const users = { load: vi.fn() };
+
+TestBed.configureTestingModule({ providers: [{ provide: UserService, useValue: users }] });
+users.load.mockReturnValue(of({ id: 1, name: 'Ada' }));
+```
+
+This works. The differences show up as the service changes:
+
+|                                    | `useValue: { load: vi.fn() }`                                         | `provideAutoSpy(UserService)`            |
+| ---------------------------------- | --------------------------------------------------------------------- | ---------------------------------------- |
+| Methods on the double              | the ones you write                                                    | every method of the class                |
+| A method the code starts calling   | missing: production code throws `this.users.save is not a function`   | already a spy, no spec change            |
+| Argument and answer types          | none; `vi.fn<UserService['load']>()` types one method at a time       | from the class, for every method         |
+| An answer for one argument only    | `mockImplementation((id) => (id === 1 ? of(ada) : EMPTY))`            | `calledWith(1).nextWith(ada)`            |
+| Checked against the service        | no: Angular accepts any object in `useValue`                          | built from the class                     |
+| Getting the double in a later hook | keep the object in a variable; `TestBed.inject` returns `UserService` | `injectSpy(UserService)`, typed as a spy |
+
+A hand-written object is still fine for a one-method dependency used in a single test.
+
+## Next steps
+
+- [Pick a factory](https://asdalexey.github.io/vitest-auto-spy/core/auto-mock-by-type#what-each-factory-gives-you-by-default): a class, an
+  interface, a nested object or plain data. For an `InjectionToken`, use
+  [`provideAutoSpyForToken`](https://asdalexey.github.io/vitest-auto-spy/adapters/angular#a-dependency-behind-an-injectiontoken).
+- [Angular](https://asdalexey.github.io/vitest-auto-spy/adapters/angular): answers set in the provider, signals, components and shallow
+  rendering.
+- [Migrating from jasmine-auto-spies](https://asdalexey.github.io/vitest-auto-spy/migrating-jasmine): moving a Karma or Jasmine suite to Vitest.
+  Coming from `jasmine.createSpyObj`? See [its Vitest equivalent](https://asdalexey.github.io/vitest-auto-spy/guides/createspyobj-vitest).
+
+---
+
+Source: https://asdalexey.github.io/vitest-auto-spy/guides/createspyobj-vitest
+
+# `jasmine.createSpyObj` equivalent in Vitest
+
+Vitest has no `createSpyObj`: `vi.fn()` makes one function at a time. The closest equivalent is
+`createSpyFromClass(CartApi)` from `vitest-auto-spy`. One call builds the whole object of spies,
+reads the method names from the class instead of a string list, and types every spy against it. With
+only an interface, use `createAutoMock<CartApi>()`. To keep existing `jasmine.createSpyObj` calls
+as they are during a migration, import `createSpyObj` from
+[`vitest-auto-spy/jasmine`](#keep-the-calls-as-they-are).
+
+```ts
+// Jasmine
+const api = jasmine.createSpyObj<CartApi>('CartApi', ['load', 'save']);
+api.load.and.returnValue(Promise.resolve([{ sku: 'a', price: 2 }]));
+
+// Vitest
+const api = createSpyFromClass(CartApi);
+api.load.resolveWith([{ sku: 'a', price: 2 }]);
+```
+
+A complete spec:
+
+```ts
+// cart.spec.ts
+import { beforeEach, describe, expect, it } from 'vitest';
+import { type Spy, createSpyFromClass } from 'vitest-auto-spy';
+
+import { Cart } from './cart';
+import { CartApi } from './cart-api';
+
+describe('Cart', () => {
+  let api: Spy<CartApi>;
+  let cart: Cart;
+
+  beforeEach(() => {
+    api = createSpyFromClass(CartApi);
+    cart = new Cart(api);
+  });
+
+  it('adds up the loaded items', async () => {
+    api.load.calledWith('c1').resolveWith([
+      { sku: 'a', price: 2 },
+      { sku: 'b', price: 3 },
+    ]);
+
+    await expect(cart.total('c1')).resolves.toBe(5);
+    expect(api.save).not.toHaveBeenCalled();
+  });
+});
+```
+
+The classes in this example:
+
+```ts
+// cart-api.ts
+export interface CartItem {
+  sku: string;
+  price: number;
+}
+
+export class CartApi {
+  ready = false;
+
+  async load(cartId: string): Promise<CartItem[]> {
+    const response = await fetch(`/api/carts/${cartId}`);
+    return response.json();
+  }
+
+  async save(cartId: string, items: CartItem[]): Promise<void> {
+    await fetch(`/api/carts/${cartId}`, { method: 'PUT', body: JSON.stringify(items) });
+  }
+}
+
+// cart.ts
+import type { CartApi } from './cart-api';
+
+export class Cart {
+  constructor(private readonly api: CartApi) {}
+
+  async total(cartId: string): Promise<number> {
+    const items = await this.api.load(cartId);
+    return items.reduce((sum, item) => sum + item.price, 0);
+  }
+}
+```
+
+- **No list of names.** `api.save` is a spy although nothing named it. A method added to `CartApi`
+  later is a spy in every spec, with no spec change.
+- **Typed answers.** `resolveWith` accepts only a `CartItem[]`, and `calledWith` only a `string`.
+  A misspelled method is a compile error, not an `undefined` at run time.
+- **`calledWith('c1')`** answers only for that cart id, like `withArgs('c1')` in Jasmine.
+
+## Translate each `createSpyObj` form
+
+| Jasmine                                              | Vitest with `vitest-auto-spy`                                                |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `createSpyObj('CartApi', ['load', 'save'])`          | `createSpyFromClass(CartApi)`                                                |
+| the same, with only an interface `CartApi`           | `createAutoMock<CartApi>()`                                                  |
+| only some methods are spies                          | `createSpyFromClass(CartApi, { onlyMethodsToSpyOn: ['load'] })`              |
+| `createSpyObj('CartApi', { load: promise })`         | `createSpyFromClass(CartApi, { returns: { load: promise } })`                |
+| `createSpyObj('CartApi', ['load'], { ready: true })` | `createSpyFromClass(CartApi, { overrides: { ready: true } })`, a plain value |
+| `spy.and.returnValue(x)`                             | `spy.mockReturnValue(x)`                                                     |
+| `spy.and.returnValue(Promise.resolve(x))`            | `spy.resolveWith(x)`                                                         |
+| `spy.withArgs('c1').and.returnValue(x)`              | `spy.calledWith('c1').mockReturnValue(x)`                                    |
+
+Every helper and its Promise and Observable variants: [Control helpers](https://asdalexey.github.io/vitest-auto-spy/core/control-helpers).
+
+## Compared with a hand-written `vi.fn()` object
+
+Without a library, the Vitest version of `createSpyObj` is an object literal:
+
+```ts
+const api = { load: vi.fn(), save: vi.fn() };
+const cart = new Cart(api as unknown as CartApi);
+
+api.load.mockResolvedValue([{ sku: 'a', price: 2 }]);
+```
+
+It runs, but:
+
+- you list the methods by hand and keep the list in step with the class;
+- a method the code starts calling is missing, and production code throws `is not a function`;
+- `vi.fn()` is untyped: `mockResolvedValue('oops')` compiles;
+- the object is not a `CartApi`, so it needs the `as unknown as` cast.
+
+## Keep the calls as they are
+
+`vitest-auto-spy/jasmine` exports a `createSpyObj` that accepts every Jasmine form, and its spies
+keep `.and`, `.calls` and `.withArgs`:
+
+```ts
+import { expect, it } from 'vitest';
+import { createSpyObj } from 'vitest-auto-spy/jasmine';
+
+import { Cart } from './cart';
+import type { CartApi } from './cart-api';
+
+it('adds up the loaded items', async () => {
+  const api = createSpyObj('CartApi', ['load', 'save']);
+  api.load.and.returnValue(Promise.resolve([{ sku: 'a', price: 2 }]));
+
+  await expect(new Cart(api as unknown as CartApi).total('c1')).resolves.toBe(2);
+  expect(api.load).toHaveBeenCalledWith('c1');
+});
+```
+
+This is a bridge for a suite that is moving off Jasmine, not the destination:
+
+- the names are not checked against a type, and the object still needs a cast;
+- drop the type argument: `createSpyObj<CartApi>(...)` does not compile, because this version infers
+  the names from the list;
+- importing the entry adds `.and`, `.calls` and `.withArgs` to every spy created after it.
+
+The [codemod](https://asdalexey.github.io/vitest-auto-spy/utilities/codemod) rewrites `jasmine.createSpyObj(…)` to this import. Replace the
+calls with `createSpyFromClass` or `createAutoMock` as you touch each spec.
+
+## Next steps
+
+- [Pick a factory](https://asdalexey.github.io/vitest-auto-spy/core/auto-mock-by-type#what-each-factory-gives-you-by-default): a class, an
+  interface, a nested object or plain data.
+- [Migrating from jasmine-auto-spies](https://asdalexey.github.io/vitest-auto-spy/migrating-jasmine): the whole move, including
+  [the other `jasmine.*` globals](https://asdalexey.github.io/vitest-auto-spy/migrating-jasmine#jasmine-s-own-globals).
+- [Angular](https://asdalexey.github.io/vitest-auto-spy/adapters/angular): `provideAutoSpy` and `injectSpy` replace a service in `TestBed`.
+  A short version: [Mock an Angular service in Vitest](https://asdalexey.github.io/vitest-auto-spy/guides/angular-mock-service).
 
 ---
 
@@ -9940,7 +10422,7 @@ products.getProducts.throwWith(new Error('offline')); // error the stream
 products.getProducts.complete(); // complete the stream
 
 // a precise sequence
-products.getProducts.nextWithValues([{ value: [{ name: 'Tea' }] }, { errorValue: 'offline' }, { complete: true }]);
+products.getProducts.nextWithValues([{ value: [{ name: 'Tea' }] }, { errorValue: 'offline' }]); // an error ends the stream
 
 // a fresh stream per call: the first call gets ['a'], the second ['b']
 products.getProducts.nextWithPerCall([{ value: ['a'] }, { value: ['b'] }]);
@@ -11039,8 +11521,8 @@ export default defineConfig({
 ```
 
 With the Angular `@angular/build:unit-test` builder, list the file under the test target's
-`options.setupFiles` in `angular.json` instead. `/setup` is for Vitest only: `bun:test`, `node:test`
-and Rstest have no setup entry to host it.
+`options.setupFiles` in `angular.json` instead. `/setup` is for Vitest only: the library has
+no `bun:test`, `node:test` or Rstest version of it.
 
 ## Common setups
 
@@ -11068,7 +11550,8 @@ An option you pass in the same object as the preset wins over it. See
 
 ## Options
 
-Every option is optional. "Grade" options take `'throw'` (fail), `'warn'` (report only) or `'off'`.
+Every option is optional. An option of type "grade" sets what happens when its check finds a
+problem: `'throw'` (fail), `'warn'` (report only) or `'off'`.
 
 | Option                                                                                 | Type                            | Default   | What it does                                                                      |
 | -------------------------------------------------------------------------------------- | ------------------------------- | --------- | --------------------------------------------------------------------------------- |
@@ -13021,16 +13504,21 @@ of whichever file imports it, so it survives every later sweep.
 
 ### Global fake timers in depth
 
-Both ends of the global fake timers are guarded, which is the half a hand-written pair of hooks gets
-wrong. A spec that drives the clock itself would otherwise reach a second `vi.useRealTimers()`. Under
-happy-dom that second call leaves the environment without `clearInterval`, which breaks during the
-teardown of whichever file runs next and blames that file.
+Installing and removing the fakes both check the clock first, so neither runs twice. A hand-written
+pair of hooks usually skips the check on removal: when a spec has already switched to real timers
+itself, the hook makes a second `vi.useRealTimers()` call. Under happy-dom that second call leaves
+the environment without `clearInterval`, which breaks during the teardown of whichever file runs
+next and blames that file.
 
 ### Why the builder before 22.2 runs the setup file once
 
-`@angular/build:unit-test` before 22.2.0, with coverage, serves each test file, setup files included,
-as a small wrapper that imports the built bundle. The setup module stays resolved in the shared
-environment, so its top level never runs again. Without coverage the same run is fine, which is why
+If you collect coverage, upgrade `@angular/build` to 22.2.0 or later: an older builder may run the
+setup file once instead of once per spec file. For an older builder, see the workarounds in
+[The hooks belong to the file this call ran in](#the-hooks-belong-to-the-file-this-call-ran-in).
+
+The cause: `@angular/build:unit-test` before 22.2.0, with coverage, serves each test file, setup
+files included, as a small wrapper that imports the built bundle. The setup module stays resolved in
+the shared environment, so its top level never runs again. Without coverage the same run is fine, which is why
 it looks like "coverage broke the tests". `@angular/build` 22.2.0 fixes it (angular-cli pull request
 34143): setup files are no longer wrapped, so their hooks are registered for every spec file under
 `--coverage` too.
@@ -15809,7 +16297,7 @@ need different severities.
 
 ### 3. Type information: only four rules need it
 
-Fifty-four rules read only the file itself. They work without `parserOptions.project`, add no
+Fifty-seven rules read only the file itself. They work without `parserOptions.project`, add no
 noticeable lint time, and work even when your specs are not in any `tsconfig`.
 
 Four rules read TypeScript types:
@@ -15830,9 +16318,9 @@ languageOptions: {
 
 ### 4. What the first run looks like
 
-On an existing project, expect the first run to be red. The recommended preset treats 46 rules as errors.
+On an existing project, expect the first run to be red. The recommended preset treats 47 rules as errors.
 
-Thirteen rules are `warn`. They show up in the output but do not fail the build:
+Fourteen rules are `warn`. They show up in the output but do not fail the build:
 
 - **A cost, not a defect:** [`prefer-render-shallow`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-render-shallow).
 - **Evidence is a guess from one file:**
@@ -15848,6 +16336,7 @@ Thirteen rules are `warn`. They show up in the output but do not fail the build:
 - **A shorter or clearer spelling of correct code:**
   [`prefer-spy-on-own-method`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-spy-on-own-method),
   [`prefer-to-have-signal-value`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-to-have-signal-value),
+  [`prefer-typed-overrides`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-typed-overrides),
   [`no-redundant-as-instance`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-redundant-as-instance).
 - **Only the author knows the fix:**
   [`no-unasserted-console-spy`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-unasserted-console-spy).
@@ -15874,7 +16363,7 @@ leave them on.
 
 | You are                                    | What the plugin does for you                                                                       |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| writing Vitest, never used Jasmine or Jest | the 52 core rules work; the four Jasmine rules never fire                                          |
+| writing Vitest, never used Jasmine or Jest | the 57 core rules work; the four Jasmine rules never fire                                          |
 | moving off `jest-auto-spies` / Jest        | the core rules do the work; `no-done-callback` and `prefer-as-spy` catch the most                  |
 | moving off `jasmine-auto-spies`            | all 61 rules; set `prefer-native-spy-api` to `'off'` until the Jasmine compatibility layer is gone |
 
@@ -15996,7 +16485,7 @@ last spread, as in the example, or the spreads overwrite them.
 
 Before you downgrade everything, look at what the first run really contains:
 
-- The twelve `warn` rules are already warnings. `prefer-render-shallow` is often the loudest rule on
+- The fourteen `warn` rules are already warnings. `prefer-render-shallow` is often the loudest rule on
   a component project, so check how much of the first run it accounts for.
 - `no-compile-components`, `no-redundant-mock-reset` and `no-relative-mock-under-builder` stay
   silent until their option (or, for the last two, your config or a builder target) tells them how
@@ -16424,7 +16913,7 @@ failure on its own. Four guard against a red test whose message is already clear
 compile error.
 
 This column is evidence, not severity. The config does not set severity from it; how loud a
-finding is belongs to your project. The thirteen `warn` rules are graded on other grounds, listed in
+finding is belongs to your project. The fourteen `warn` rules are graded on other grounds, listed in
 [What the first run looks like](#_4-what-the-first-run-looks-like).
 
 The four Jasmine rules were not probed this way, because their subject is a migration, not runner
@@ -21704,8 +22193,9 @@ suite is not a failing one. If your suite is built by the Angular builder, Nx or
 [When a bare run is not your suite](#when-a-bare-run-is-not-your-suite) first.
 
 **For CI, add `perf --gate`.** It fails only over a file or a test body that is slow compared with the
-rest of the same run, re-measures it on its own first, and explains the cause from a CPU profile. See
-[The gate](#the-gate).
+rest of the same run. Before it fails, it re-measures that file on its own and explains the cause from
+a CPU profile. See [The gate](#the-gate), or copy the
+[ready job with a cached history](#a-perf-gate-job-with-a-cached-history).
 
 ### Read the perf report
 
@@ -21777,7 +22267,7 @@ CPU time over the whole run. Below that, `perf` says so and names no files.
 A few extra lines appear under the header only when they have something to say:
 
 - `` `ng test` took 8.70s end to end, 3.50s of it outside the run Vitest timed `` — when `perf` ran the
-  command itself and a second or more went to building, bundling, starting, exiting, coverage
+  command itself and a second or more went elsewhere: building, bundling, starting, exiting, coverage
   reports or a hang.
 - `setupAutoSpy hooks 14ms, 7.2% of the tests phase` — what the library's own per-test hooks cost.
   They are timed only during a `perf` run.
@@ -21812,8 +22302,8 @@ without `--gate`, so a plain report and a gated run agree about what is over.
 
 A bare `vitest run` reads the config in the current directory. In many repositories there is none:
 the Angular builder, an Nx target or a script assembles the suite. A bare run then uses Vitest's
-defaults — no `globals`, no path aliases, every `*.spec.*` in the tree — and every file fails to
-collect, while the phase table still looks plausible.
+defaults: no `globals`, no path aliases, every `*.spec.*` in the tree. Every file fails to collect,
+while the phase table still looks plausible.
 
 `perf` checks this before it runs anything. It runs Vitest itself only when the repository has a root
 `vite(st).config.*` or a `test` script that calls `vitest`; otherwise it stops. (On Vitest 2 and 3 a `vitest.workspace.*` or
@@ -21873,9 +22363,9 @@ On a builder target, pass `--reporters=vitest-auto-spy/perf-reporter`. A CI job 
 `perf` exits 2 when it has nothing to read. Each case prints its own message:
 
 - no Vitest installed in `--cwd`, or the package's reporter file missing from `dist`;
-- the Vitest run wrote no report — if the `--command` exited non-zero, the run failed, so make it
-  pass first; if it exited 0, the config it reached does not attach the reporter, and the message
-  prints [the two lines to add](#when-a-bare-run-is-not-your-suite);
+- the Vitest run wrote no report. If the `--command` exited non-zero, the run failed: make it pass
+  first. If it exited 0, the config it reached does not attach the reporter; the message prints
+  [the two lines to add](#when-a-bare-run-is-not-your-suite);
 - a `--json` path that does not exist, a file that is not valid JSON, JSON that is not a perf report,
   or a report format this version does not read;
 - a report in which no test body ran;
@@ -21895,16 +22385,19 @@ Vitest reports as interrupted (Ctrl-C, a signal or `--bail`) counts as unfinishe
 
 ### The gate
 
-If two Vitest projects run the same spec, the gate judges each project separately. If an older report repeats a path without project names, `--gate` exits with code `2` instead of choosing a reading. Record a fresh report with named projects; omit `--gate` to inspect the old timings.
-Without flags, `perf` only advises; `--gate` is what makes it fail CI. (`--fail-on`, `--fail-on-red`
-and `--fail-on-flaky` can add exit 1 for other reasons.) The gate fails over a test body or a file that is
-slow compared with the rest of the same run, and only after re-measuring it on its own.
+Without flags, `perf` only advises; `--gate` is what makes it fail CI. The gate fails over a test body
+or a file that is slow compared with the rest of the same run. It fails only after re-measuring that
+file on its own. `--fail-on`, `--fail-on-red` and `--fail-on-flaky` can add exit 1 for other reasons.
 
 ```bash
 npx vitest-auto-spy perf --gate
 npx vitest-auto-spy perf --gate --command 'npm test -- {paths:--include=}'   # your own harness
 npx vitest-auto-spy perf --gate --gate-only src/app/cart.spec.ts,src/app/user.spec.ts
 ```
+
+If two Vitest projects run the same spec, the gate judges each project separately. An older report
+that repeats a path without project names makes `--gate` exit 2: record a fresh report, or drop
+`--gate` to read the old timings.
 
 **What is over budget.** The gate judges only test bodies and hooks (the `tests` phase), never the
 environment or imports, which depend on the machine.
@@ -21921,10 +22414,10 @@ whole-run budget (off by default).
 
 **Nothing fails on one reading.** Every candidate is re-measured on its own, through the same
 `--command`. A file that is fast on its own is reported as **not reproduced** — a note, not a failure:
-it was slow because it shared a worker. When re-measuring is impossible (a `--command` without
-`{paths}`, or `--json` without `--command` on a report that recorded no Vitest config), the gate
-reports its candidates as warnings and does not fail on them. `--no-confirm` gates on a single reading
-instead.
+it was slow because it shared a worker. When re-measuring is impossible, the gate reports its
+candidates as warnings and does not fail on them. That happens with a `--command` without `{paths}`,
+or with `--json` and no `--command` on a report that recorded no Vitest config. `--no-confirm` gates
+on a single reading instead.
 
 **`--json` alone re-measures too.** The perf reporter records the Vitest config file the suite ran
 with. With `--json` and no `--command`, the gate runs `vitest run --config <that file>` over the
@@ -22013,9 +22506,9 @@ How to read the card:
 - **where the time went** — shares of the sampled CPU time. A function counts once per sample however
   deep it recurses, so the lines add up to more than 100 %: `setUpWith` includes the change detection
   under it.
-- **likely cause** — at most two sentences, each from a stated rule: more than half the time in hooks,
-  one test three times the next, a DOM or framework package over 20 %, garbage collection over 10 %.
-  It is absent when no rule fires.
+- **likely cause** — at most two sentences, each from a stated rule. The rules: more than half the
+  time in hooks, one test three times the next, a DOM or framework package over 20 %, garbage
+  collection over 10 %. It is absent when no rule fires.
 
 **On an Angular spec** the card adds an `angular` row: TestBed set-up (`configureTestingModule`,
 `compileComponents`, `resetTestingModule`, the `override*` calls), component creation, change
@@ -22235,9 +22728,9 @@ Each author then gets a file they never opened. The four flags below fix that. N
 file that the plain gate would pass. A finding that becomes a warning is still printed, with the
 reason.
 
-**`--changed [ref]` — judge only spec files the change reaches.** The gate collects the changed files:
-the diff against the merge base of `ref` and `HEAD` (the last commit both share), plus uncommitted and
-untracked files. It then judges only the spec files that import a changed file, directly or through
+**`--changed [ref]` — judge only spec files the change reaches.** The gate collects the changed files.
+They are the diff against the merge base of `ref` and `HEAD` (the last commit both share), plus
+uncommitted and untracked files. It then judges only the spec files that import a changed file, directly or through
 other files. Imports are followed the way
 [`ng-test --changed`](#ng-test-—-sharding-and-changed-only-runs-under-the-angular-builder) follows
 them: relative imports and tsconfig `paths` aliases. A changed template or stylesheet counts for the
@@ -22582,6 +23075,117 @@ runtime dependencies of its own.
 Every command is safe to pipe. `npx vitest-auto-spy codemod | head` closes the pipe early; the command
 stops writing and exits with the code it had already decided on, without an `EPIPE` stack trace.
 
+### A `perf --gate` job with a cached history
+
+A starting point for a suite with a root Vitest config. The default branch records each run into
+`perf-history.jsonl`, and every merge request is gated against that history. The file lives in the CI
+cache, so nothing is committed. Under the Angular builder or Nx, add the `--command` from
+[When a bare run is not your suite](#when-a-bare-run-is-not-your-suite) to both `perf` lines.
+
+**What the exit code of `perf --gate` means:**
+
+| Exit | What happened                                                                                         | What to do                                       |
+| ---- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `0`  | Nothing over budget, or every candidate was fast on its own (`not reproduced`)                        | Nothing                                          |
+| `1`  | A slow file or test body was confirmed on its own; the finding prints its cause                       | Fix the test, or change a budget flag on purpose |
+| `2`  | Nothing could be judged: the suite failed or did not finish, there was no report, or a flag was wrong | Fix the run first; never read it as a pass       |
+
+The recording command exits 0 even over a slow test. It exits 2 only when it has nothing to record: no
+report, or a run that did not finish.
+
+**GitLab CI:**
+
+```yaml
+default:
+  image: node:22
+
+perf-record:
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  cache:
+    key: perf-history
+    paths: [perf-history.jsonl]
+  script:
+    - npm ci
+    - npx vitest-auto-spy perf --baseline perf-history.jsonl --update-baseline
+
+perf-gate:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  cache:
+    key: perf-history
+    paths: [perf-history.jsonl]
+    policy: pull
+  script:
+    - npm ci
+    - npx vitest-auto-spy perf --gate --baseline perf-history.jsonl --code-quality gl-code-quality.json
+  artifacts:
+    when: always
+    reports:
+      codequality: gl-code-quality.json
+```
+
+The cache has to reach the merge request job: see the three cache settings under
+[Fail a merge request only for what it changed](#fail-a-merge-request-only-for-what-it-changed).
+
+**GitHub Actions.** The history is saved only from the default branch; a pull request restores it:
+
+```yaml
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - uses: actions/cache/restore@v4
+        with:
+          path: perf-history.jsonl
+          key: perf-history-${{ github.run_id }}
+          restore-keys: perf-history-
+      - if: github.event_name == 'push'
+        run: npx vitest-auto-spy perf --baseline perf-history.jsonl --update-baseline
+      - if: github.event_name == 'push'
+        uses: actions/cache/save@v4
+        with:
+          path: perf-history.jsonl
+          key: perf-history-${{ github.run_id }}
+      - if: github.event_name == 'pull_request'
+        run: npx vitest-auto-spy perf --gate --baseline perf-history.jsonl
+```
+
+Until three runs are recorded there is no growth check. Before the first one, the gate also prints
+`No history to compare against at …`. Either way it judges on the budgets alone.
+
+**Rolling it out on a suite that is already slow.** Let exit 1 warn for a while, and keep exit 2
+failing: a red suite or a broken command must never pass. In GitLab, add to `perf-gate`:
+
+```yaml
+allow_failure:
+  exit_codes: [1]
+```
+
+In GitHub Actions, `continue-on-error` cannot tell the codes apart, so check the code in the step:
+
+```yaml
+- if: github.event_name == 'pull_request'
+  run: |
+    status=0
+    npx vitest-auto-spy perf --gate --baseline perf-history.jsonl || status=$?
+    if [ "$status" -eq 1 ]; then echo "::warning::perf --gate confirmed a slow test; see the log"; exit 0; fi
+    exit "$status"
+```
+
+To fail a merge request only for the specs its diff reaches, add `--changed` and `--debt warn`; see
+[Fail a merge request only for what it changed](#fail-a-merge-request-only-for-what-it-changed).
+
 ## Doctor checks
 
 Every `doctor` finding links to its entry here. Each entry says what the check reports, why it
@@ -22836,8 +23440,8 @@ runs, keyed on the lockfile hash.
 It also fires when `environment` is already `all` or `ci` but no CI config caches the directory: every
 run then starts with an empty cache. `environment: none` and `enabled: false` are taken as decisions
 and not reported. When every CI config only includes jobs from another repository (`include:` with
-`project:`, `remote:`, `component:` or `template:`), doctor cannot see what those jobs cache, so this
-second case is not reported.
+`project:`, `remote:`, `component:` or `template:`), doctor cannot see what those jobs cache. This
+second case is then not reported.
 
 #### `builder-setup-unreached`
 
@@ -23124,13 +23728,13 @@ pass, and the run stays green with an empty report.
 ### Vitest 5 upgrade
 
 These checks find what breaks or changes when you move from Vitest 4 to 5. Unless an entry says
-otherwise, a finding is an **error on Vitest 5** (it is broken now) and a **note on Vitest 4** (fix it
-before the upgrade; the exit code does not move).
+otherwise, a finding is an **error on Vitest 5**: it is broken now. On Vitest 4 it is a **note**: fix
+it before the upgrade; the exit code does not move.
 
 Every check reads the Vitest version from the nearest `node_modules` up the tree. It also counts
-Vitest as installed when a workspace root's `package.json` declares it — the walk stops at the first
-directory with a `workspaces` field, a `.git` or a `pnpm-workspace.yaml` — so `doctor` works inside a
-workspace package.
+Vitest as installed when a workspace root's `package.json` declares it, so `doctor` works inside a
+workspace package. The walk up stops at the first directory with a `workspaces` field, a `.git` or a
+`pnpm-workspace.yaml`.
 
 #### `vitest-5-removed`
 
@@ -23253,7 +23857,7 @@ test:
 
 **Reports** an import of `@vitest/expect` or `@vitest/runner`, or a `declare module '@vitest/expect'`.
 
-**Why it matters:** Vitest 5 bundles both packages and no longer depends on them. The import resolves
+**Why it matters:** Vitest 5 bundles both packages and does not depend on them. The import resolves
 to a stale separate copy or to nothing: `expect.extend` through it registers nothing on the `expect`
 your tests call, and the type augmentation types nothing.
 
@@ -23266,7 +23870,7 @@ remove the packages from `package.json`.
 **Reports** a one-parameter `interface Matchers<T = any>` inside `declare module 'vitest'`, or matchers
 declared on the global `jest.Matchers`.
 
-**Why it matters:** Vitest 5 declares `Matchers<R, T>`, so the one-parameter form no longer merges. In a
+**Why it matters:** Vitest 5 declares `Matchers<R, T>`, so the one-parameter form does not merge. In a
 `.ts` file that is TS2428; in a `.d.ts` under `skipLibCheck` there is no error at all, and your
 matchers return the wrong type. The global `jest.Matchers` is gone too, so matchers declared there are
 missing at the call (TS2339).
@@ -23482,16 +24086,16 @@ project:
 // @vitest-environment node
 ```
 
-- **Only proven files are named.** A spec is a candidate only when it, the setup files, and every
-  repository module they import were read, none mentions a DOM name, and every package they import is
-  on a short DOM-free list (`vitest`, `rxjs`, `date-fns`, `lodash`, `zod`, …). Anything it cannot
-  resolve is **undecided**, never assumed safe: a wrong guess fails your suite with `document is not
-defined`.
+- **Only proven files are named.** A spec is a candidate only when three things hold. It, the setup
+  files, and every repository module they import were read. None of them mentions a DOM name. Every
+  package they import is on a short DOM-free list (`vitest`, `rxjs`, `date-fns`, `lodash`, `zod`, …).
+  Anything it cannot resolve is **undecided**, never assumed safe: a wrong guess fails your suite with
+  `document is not defined`.
 - **A setup file can block every spec.** When a setup file mentions a DOM name, every spec reaches the
   DOM. The finding then counts what splitting it would buy: ``With the DOM part moved out, 20 spec
 files reach no DOM and could move to `node`, freeing 9.86s of environment.``
 - **The saving is priced honestly.** A worker's environment is saved only when every file it ran is
-  DOM-free; when a DOM neighbour means the move frees nothing, the finding says so.
+  DOM-free. When a DOM neighbour means the move frees nothing, the finding says so.
 
 A spec that already declares `@vitest-environment <name>` (or the Jest spelling, which Vitest also
 reads) is not a candidate.
@@ -23513,8 +24117,8 @@ export default defineConfig({ test: { environment: 'happy-dom' } });
 ```
 
 happy-dom implements less of the platform than jsdom, so this is a swap to test, not a flag to flip.
-Under `@angular/build:unit-test` from 21, the builder picks happy-dom by itself whenever it resolves,
-so the finding says to install `happy-dom` and names the runner config only when that config sets
+Under `@angular/build:unit-test` from 21, the builder picks happy-dom by itself whenever it resolves.
+So the finding says to install `happy-dom`, and names the runner config only when that config sets
 `jsdom`. Quiet on `@angular/build` 20.x.
 
 #### `perf-transform`
@@ -23633,8 +24237,8 @@ export default defineConfig({ test: { maxWorkers: 4 } }); // half the cores of a
 ```
 
 The right number depends on the machine, not the suite: compare the wall clock before and after. On
-Vitest 5 the count comes from the run (the resolved `maxWorkers`, or the highest lane used), so a run
-that never used more than half the cores is not told to cap them.
+Vitest 5 the count comes from the run: the resolved `maxWorkers`, or the highest lane used. A run that
+never used more than half the cores is not told to cap them.
 
 #### `perf-long-pole`
 
@@ -23770,7 +24374,7 @@ build it:
   else `$XDG_CONFIG_HOME/git/ignore`; `GIT_CONFIG_GLOBAL` is honoured, `[include]` is not followed),
   `.git/info/exclude` (through a worktree's `.git` file too), the root `.gitignore`, and every
   `.gitignore` below it, each relative to its own directory. Only directories count: an ignored file is
-  still listed. A pattern with a `\` escape or a POSIX class is dropped (the scan just reads more), and a
+  still listed. A pattern with a `\` escape or a POSIX class is dropped (the scan just reads more). A
   `!` rule that cannot be read makes its file ignored whole. A `.gitignore` above the scan root is not
   read, so run from the repository root.
 - **A nested repository is not entered**: a git worktree (whose `.git` is a file) or a nested clone.
@@ -23788,25 +24392,24 @@ import graph built over that list. It ignores specifiers inside comments and str
 
 `helper-from-wrong-entry` and `no-unawaited-helper` answer a question about a name, and neither
 guesses. The table of which entry exports which name is **generated from this package's own `exports`
-map**: the barrels are compiled, the exported names come from the compiler, and the promise-returning
+map**. The barrels are compiled, the exported names come from the compiler, and the promise-returning
 helpers come from their signatures. A hand-written table would drift the first time a helper moved.
 A per-file linter has no such table, which is why these are `doctor` checks and not lint rules.
 
 Both are conservative:
 
 - **One major version.** `doctor` reads the version installed in your repository and stays silent when
-  the majors differ. Helpers can move between entries inside a major too — thirty-two left `/angular`
-  for three new entries in 5.21.0 — so `helper-from-wrong-entry` also reads the `exports` of the copy
-  each file resolves, and names only entries that copy publishes. Running a newer CLI
-  (`npx vitest-auto-spy@latest doctor`) against an older install reports nothing for a helper whose
-  new entry the install does not have. When the installed manifest cannot be read, the check stays
+  the majors differ. Helpers can move between entries inside a major too. So `helper-from-wrong-entry`
+  also reads the `exports` of the copy each file resolves, and names only entries that copy publishes.
+  A newer CLI (`npx vitest-auto-spy@latest doctor`) run against an older install reports nothing for a
+  helper whose new entry the install does not have. When the installed manifest cannot be read, the check stays
   silent.
 - **One shape.** `no-unawaited-helper` reports only a call that both starts and ends a statement.
   `await`, `return`, an assignment, an argument, a `.then`, a concise arrow body and an explicit
   `void` all leave it alone. So does a method of the same name, and any call whose callee this file
   did not import from this package. `expectEmission` renamed with `as` is still resolved; someone
   else's `stable` never is.
-- **Code only.** Strings, template literals and comments are skipped before anything is matched, so a
+- **Code only.** Strings, template literals and comments are skipped before anything is matched. So a
   codemod fixture, a docs generator, a quoted snippet in a `describe` title or a commented-out line is
   never reported. Comments are skipped first, because an apostrophe in prose would otherwise open a
   string.
@@ -23830,11 +24433,11 @@ Vitest's public API, via a reporter this package ships. On Vitest 5 a bare run a
 `pool`, `maxWorkers`, `environment`, `fsModuleCache` — and which of them you set yourself (Vitest's
 `providedOptions`). The advice reads those values instead of searching config text, so a setting made
 in a builder, a workspace project or on the command line counts. `perf` treats a run as a builder run
-when `--command` (or the `npm` script it calls) runs `ng` or `nx`, or when the workspace has a unit-test
-target and no root Vitest config. `isolate` and `environment` the builder passes to Vitest are its
-decisions, not yours, so they do not silence a finding. Under the builder the modules Vitest reports
-are `spec-*.js` and `chunk-*.js` bundles; a confirmed finding's card names a spec's own bundle after
-the spec and leaves chunks out.
+in two cases: `--command` (or the `npm` script it calls) runs `ng` or `nx`, or the workspace has a
+unit-test target and no root Vitest config. `isolate` and `environment` the builder passes to Vitest
+are its decisions, not yours, so they do not silence a finding. Under the builder the modules Vitest
+reports are `spec-*.js` and `chunk-*.js` bundles. A confirmed finding's card names a spec's own bundle
+after the spec and leaves chunks out.
 
 **An environment is counted once per worker.** Vitest builds the environment once per worker, then
 copies that number into the report of every file the worker ran. Summing over files multiplies one
@@ -23857,18 +24460,18 @@ change it: the server transforms each module once either way.
 the first time, the ones the lane's previous file had not. When the same module was first loaded in
 several lanes, each of those files is one reading of what the load costs. A file that grew more than
 twice the middle reading stays in the first note, as `+21 MB beyond the first load of
-@sentry/angular`; a file that loaded nothing new stays there with its whole growth. With a single
+@sentry/angular`. A file that loaded nothing new stays there with its whole growth. With a single
 reading the whole growth is put down to the load. A measured run asks Vitest for the thirty heaviest
-imports under `isolate: false` (ten otherwise); a first load too light for that list is not recognised,
-and its growth is reported as kept.
+imports under `isolate: false` (ten otherwise). A first load too light for that list is not
+recognised, and its growth is reported as kept.
 
 **Slowest imports.** On Vitest 4.1 and newer a measured run asks for the ten slowest imports of each
 file (thirty under `isolate: false`) when the config sets no `experimental.importDurations.limit`. The
 re-measurement raises a lower limit for its own run only.
 
-**The CPU profile.** During the gate's re-measurement `perf` sets `VITEST_AUTO_SPY_PERF_PROFILE`; the
-reporter adds the package's profiler to every project's `setupFiles` for that pass only, and it records
-each file through the worker's own `node:inspector` session, sampling every 500 µs. `--cpu-prof` would
+**The CPU profile.** During the gate's re-measurement `perf` sets `VITEST_AUTO_SPY_PERF_PROFILE`. For
+that pass only, the reporter adds the package's profiler to every project's `setupFiles`. The profiler
+records each file through the worker's own `node:inspector` session, sampling every 500 µs. `--cpu-prof` would
 record nothing: a pool worker is terminated rather than allowed to exit, and Node writes that profile
 on exit. The same pass records every test body, not only those over 100 ms, so the card can name the
 slowest. Shares leave idle ticks out. A profile that cannot be read leaves the finding without those
@@ -23888,14 +24491,14 @@ be something the author of the diff did and can undo. Four decisions follow.
   is somebody's code.
 - **Budgets are counted in the run's median test.** A loaded runner slows every test alike, so the
   verdict is the same on a laptop and on a runner nine times slower. The `--max-file-ms` floor can only
-  spare a file. An earlier rule — a millisecond floor and a multiple of the median **file** — judged
-  file size and runner speed instead: the same report replayed at slower speeds flagged more and more
-  files, and splitting a file passed it.
+  spare a file. A millisecond floor with a multiple of the median **file** would judge file size and
+  runner speed instead. The same report replayed at slower speeds would flag more and more files, and
+  splitting a file would pass it.
 - **Nothing fails on one measurement.** "Your test is slow" and "your test shared a worker with four
   others" are different statements. A gate that cannot tell them apart gets switched off within a week.
-- **On request, it asks whose a finding is.** A slow file the diff does not reach, or one that was
-  already that slow on the default branch, is not something the author did. `--changed` and
-  `--debt warn` turn such a finding into a warning instead of hiding it: a gate that hides the slow
+- **On request, it asks whose a finding is.** A slow file the diff does not reach is not something the
+  author did. Neither is one that was already that slow on the default branch. `--changed` and
+  `--debt warn` turn such a finding into a warning instead of hiding it. A gate that hides the slow
   file is as useless as one that blames the wrong person for it.
 
 The over-budget tables come from the same functions the gate judges with, and `--gate-only` narrows
@@ -23912,23 +24515,24 @@ raises `schema`.
   `specFiles`, `truncated`), `exitCode`, `tally` (`errors`, `warnings`, `notes`), and every finding with
   `check`, `severity`, `file`, `message`, `fix` and `details`. `--min-severity` shapes only the text;
   the document always has every finding.
-- **`perf`**: `run` (files, tests, wall and CPU milliseconds, the two medians, the phases, and
-  `slowestFiles` — the `--top` slowest files, 10 by default, each with its repository-relative path,
-  total milliseconds, test count and per-phase milliseconds), `budgets`, `gate` (`status`,
-  `confirmation` and the verdict rows), `tally` and every finding. A run with nothing to judge still
+- **`perf`**: `run`, `budgets`, `gate` (`status`, `confirmation` and the verdict rows), `tally` and
+  every finding. `run` holds files, tests, wall and CPU milliseconds, the two medians, the phases, and
+  `slowestFiles`. That is the `--top` slowest files (10 by default), each with its repository-relative
+  path, total milliseconds, test count and per-phase milliseconds. A run with nothing to judge still
   prints a document, with `error` and `run: null`.
 - **`perf`, when the report has the data**: `run.vitest` (the Vitest version), `run.partial`,
   `run.config` (the resolved options and `provided`), `run.startup` (`{ ms, workers }`), `run.lanes`
   (`{ lanes, spanMs, busy, longPole?: { file, aloneMs } }`), and on Vitest 5 a `transform` entry in each
   `slowestFiles[].phases`, with `import` and `setup` net of it. When there is something to say: `end`
   (`passed`, `failed` or `interrupted`), `hung: true`, `coverageMs`, `libraryHooksMs` and `endToEndMs`.
-  The report format is version 6; versions 1 to 6 are read. Every field version 5 added (the run's
-  `end`, `hung` and `coverage`, a file's `heapStep`, `setupImports` and `autoSpy`, an import's `self`)
-  and the run's `configFile` from version 6 (the Vitest config file, relative to `root`) are optional.
+  The report format is version 6; versions 1 to 6 are read. Fields from versions 5 and 6 are optional:
+  the run's `end`, `hung`, `coverage` and `configFile` (the Vitest config file, relative to `root`), a
+  file's `heapStep`, `setupImports` and `autoSpy`, and an import's `self`.
 
 **`--format markdown`** renders the same document as GitHub/GitLab markdown: a findings table
-(severity, check, file, message, fix) and the tally; for `perf` also the phase table, the slowest files
-(with a `Transform` column on Vitest 5), the lanes line, the Vitest version and the gate's verdicts.
+(severity, check, file, message, fix) and the tally. For `perf` it adds the phase table, the slowest
+files (with a `Transform` column on Vitest 5), the lanes line, the Vitest version and the gate's
+verdicts.
 `|` and line breaks inside a cell are escaped. An unfinished run says "the run did not finish" where a
 red one says "the suite did not pass".
 
@@ -23936,20 +24540,20 @@ red one says "the suite did not pass".
 that file; one about the whole repository under `package.json`. The file is written even when empty,
 because an empty report is how the widget learns last run's issues are gone. It follows
 `--min-severity`. On `perf` it carries the advice, the gate and the flaky tests. The widget tracks a
-finding by its fingerprint: digits in a message are blanked, because durations and counts move between
-runs, but text inside backticks is kept, because that is where the message names a test, a file or a
+finding by its fingerprint. Digits in a message are blanked, because durations and counts move between
+runs. Text inside backticks is kept, because that is where the message names a test, a file or a
 flag. So `` `returns 200` `` and `` `returns 404` `` stay two findings, while `3.90s` is still
 normalised.
 
 **Color.** In a terminal, `error` is red, `warn` yellow, `info` plain, and the gate's verdict line red
 when something fails. In the perf tables, row times are red and headers dim. The card colors
 over-budget numbers and bodies past `--max-test-ms` red, other timings yellow, share bars yellow from
-20 % and red from 40 %, with the frame dimmed. Color is off in a pipe or a file unless `FORCE_COLOR`
-asks for it, or the run is a GitLab CI (`GITLAB_CI`) or GitHub Actions (`GITHUB_ACTIONS`) job, whose
-logs render color. `NO_COLOR`, `FORCE_COLOR=0` and `TERM=dumb` turn it off everywhere. JSON, markdown
-and Code Quality output never carry an escape. Every line of a finding but the first is indented, so a
-harness that collects a finding as its `error` line plus the indented lines under it gets all of it,
-the card included.
+20 % and red from 40 %, with the frame dimmed. Color is off in a pipe or a file, with two exceptions:
+`FORCE_COLOR` asks for it, or the run is a GitLab CI (`GITLAB_CI`) or GitHub Actions
+(`GITHUB_ACTIONS`) job, whose logs render color. `NO_COLOR`, `FORCE_COLOR=0` and `TERM=dumb` turn it
+off everywhere. JSON, markdown and Code Quality output never carry an escape. Every line of a finding
+but the first is indented. A harness that collects a finding as its `error` line plus the indented
+lines under it therefore gets all of it, the card included.
 
 ---
 
@@ -23965,6 +24569,8 @@ npx vitest-auto-spy codemod            # preview: print the diff, write nothing
 npx vitest-auto-spy codemod --write    # apply it
 npx vitest-auto-spy codemod --verify   # check that nothing is left to migrate
 ```
+
+![A dry run prints the diff and writes nothing. --write applies the same edits, and --verify reports Nothing left to migrate.](https://asdalexey.github.io/vitest-auto-spy/demos/codemod.svg)
 
 The step-by-step migration guide is [Migrating from jest-auto-spies](https://asdalexey.github.io/vitest-auto-spy/migrating); for jasmine, see
 [Migrating from jasmine-auto-spies](https://asdalexey.github.io/vitest-auto-spy/migrating-jasmine).
@@ -24668,6 +25274,43 @@ it('shows the user name', async () => {
 `provideAutoSpy` builds the spy object from the service class. `stable` runs change detection and
 flushes effects, then waits for the fixture to settle.
 
+**A signal on the service.** `mockSignalProp` puts a real, writable signal on the spy and returns it.
+Call it before the first render, then change the value with `set()`:
+
+```ts
+import { injectSpy, mockSignalProp, provideAutoSpy, stable } from 'vitest-auto-spy/angular';
+
+TestBed.configureTestingModule({ imports: [ToolbarComponent], providers: [provideAutoSpy(SessionService)] });
+const isAdmin = mockSignalProp(injectSpy(SessionService), 'isAdmin', false);
+const fixture = TestBed.createComponent(ToolbarComponent);
+await stable(fixture);
+
+isAdmin.set(true);
+await stable(fixture);
+
+expect(fixture.nativeElement.textContent).toContain('Admin');
+```
+
+More in [Driving a signal](#driving-a-signal).
+
+**Two values, then an error.** `nextWithValues` plays an Observable sequence in order; an
+`errorValue` entry ends it with that error. Set it before the component subscribes:
+
+```ts
+TestBed.configureTestingModule({ imports: [ProfileComponent], providers: [provideAutoSpy(UserService)] });
+injectSpy(UserService).load.nextWithValues([
+  { value: { id: 1, name: 'Ada' } },
+  { value: { id: 1, name: 'Ada Lovelace' } },
+  { errorValue: new Error('offline') },
+]);
+const fixture = TestBed.createComponent(ProfileComponent);
+await stable(fixture);
+```
+
+Observable helpers need `import 'vitest-auto-spy/rxjs'` in the setup file; see
+[Installation](https://asdalexey.github.io/vitest-auto-spy/core/installation). The other entry shapes are in
+[`nextWithValues`](https://asdalexey.github.io/vitest-auto-spy/core/control-helpers#a-precise-sequence-—-nextwithvalues).
+
 Use the `@angular/build:unit-test` builder or Analog's Vite plugin with a `TestBed` setup file. See
 [Installation](https://asdalexey.github.io/vitest-auto-spy/core/installation) for both. The spies work with and without zone.js. If setup
 fails before your first assertion, see [Angular troubleshooting](https://asdalexey.github.io/vitest-auto-spy/adapters/angular-troubleshooting).
@@ -24696,7 +25339,12 @@ Choose the next step for your test:
 `vitest-auto-spy/angular` also re-exports a few things from the root entry: the `Spy<T>` type, the
 `mock*Prop` helpers with `restoreMockedProps` and `countMockedProps`, the `expectEmission` family,
 and `registerAutoSpyDefaults` / `clearAutoSpyDefaults`. The spy factories stay on
-`vitest-auto-spy`, so a spec that needs `createSpyFromClass` too has two import lines.
+`vitest-auto-spy`, so a spec that needs `createSpyFromClass` too has two import lines:
+
+```ts
+import { createSpyFromClass } from 'vitest-auto-spy';
+import { injectSpy, provideAutoSpy } from 'vitest-auto-spy/angular';
+```
 
 To run the same specs on Bun, use [`vitest-auto-spy/bun-angular`](https://asdalexey.github.io/vitest-auto-spy/runtimes/bun-angular). It exports
 everything on this page except the three `register*Matchers`, and it adds the DOM and `templateUrl`
@@ -29573,6 +30221,233 @@ Install `reflect-metadata` as a dev dependency and load it before the decorated 
 legacy parameter decorators in your test compiler (`experimentalDecorators` in TypeScript).
 On Vitest, use `unplugin-swc`; see [Compiler setup](#the-metadata-comes-from-your-compiler).
 
+## Choosing the test level
+
+Pick the smallest test that still runs the code you want to check. Each row adds a layer of Nest.
+
+| What you check                                    | Use                                                                   |
+| ------------------------------------------------- | --------------------------------------------------------------------- |
+| A service or controller method                    | [`createNestUnit(Target)`](#building-the-unit-from-its-metadata)      |
+| A guard                                           | `createNestUnit(Guard)` plus `createHttpExecutionContext()`           |
+| An interceptor                                    | `createHttpExecutionContext()` plus `createAutoMock<CallHandler>()`   |
+| Pipes, validation, routing, status codes, filters | a real application: `app.inject()` on Fastify, `supertest` on Express |
+
+The first three rows call one class directly. Nest's request pipeline does not run there, so a
+`ParseIntPipe` or a `ValidationPipe` on the route does nothing. Use the last row when those are part
+of what you check.
+
+### A guard
+
+The guard gets a spy for its service from `createNestUnit`, and the request from the context.
+
+```ts
+import 'reflect-metadata';
+
+import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
+import { expect, it } from 'vitest';
+import { createHttpExecutionContext, createNestUnit } from 'vitest-auto-spy/nestjs';
+
+import { ApiKeyService } from './api-key.service';
+
+@Injectable()
+class ApiKeyGuard implements CanActivate {
+  constructor(private readonly keys: ApiKeyService) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    const request = context.switchToHttp().getRequest<{ headers: Record<string, string | undefined> }>();
+    return this.keys.isValid(request.headers['x-api-key'] ?? '');
+  }
+}
+
+it('lets a valid key through', () => {
+  const { unit: guard, spies } = createNestUnit(ApiKeyGuard);
+  spies.get(ApiKeyService).isValid.calledWith('secret').mockReturnValue(true);
+
+  const context = createHttpExecutionContext({ request: { headers: { 'x-api-key': 'secret' } } });
+
+  expect(guard.canActivate(context)).toBe(true);
+});
+```
+
+### An interceptor
+
+`CallHandler` is an interface, so build it from the type. Its `handle()` returns the stream the
+route would have returned.
+
+```ts
+import { type CallHandler, type ExecutionContext, Injectable, type NestInterceptor } from '@nestjs/common';
+import { type Observable, firstValueFrom, of, tap } from 'rxjs';
+import { expect, it } from 'vitest';
+import { createAutoMock } from 'vitest-auto-spy';
+import { createHttpExecutionContext } from 'vitest-auto-spy/nestjs';
+
+interface HeaderResponse {
+  header(name: string, value: string): void;
+}
+
+@Injectable()
+class LocationInterceptor implements NestInterceptor {
+  intercept(context: ExecutionContext, next: CallHandler<{ id: string }>): Observable<{ id: string }> {
+    const response = context.switchToHttp().getResponse<HeaderResponse>();
+    return next.handle().pipe(tap((body) => response.header('Location', `/images/${body.id}`)));
+  }
+}
+
+it('sets the Location header from the response body', async () => {
+  const response = createAutoMock<HeaderResponse>();
+  const next = createAutoMock<CallHandler<{ id: string }>>();
+  next.handle.mockReturnValue(of({ id: 'img-1' }));
+
+  const context = createHttpExecutionContext({ response });
+  await firstValueFrom(new LocationInterceptor().intercept(context, next));
+
+  expect(response.header).toHaveBeenCalledWith('Location', '/images/img-1');
+});
+```
+
+The interceptor has no dependencies here, so `new` is enough. If it injects services, build it with
+`createNestUnit(LocationInterceptor)` instead.
+
+### Through the HTTP pipeline
+
+When pipes, validation or routing matter, start the application and send a request. The
+controller is real; the service behind it is still a spy.
+
+```ts
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { Test } from '@nestjs/testing';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { type Spy } from 'vitest-auto-spy';
+import { injectSpy, provideAutoSpy } from 'vitest-auto-spy/nestjs';
+
+import { ImagesController } from './images.controller';
+// GET /images/:id with ParseIntPipe
+import { ImagesService } from './images.service';
+
+let app: NestFastifyApplication;
+let images: Spy<ImagesService>;
+
+beforeEach(async () => {
+  const moduleRef = await Test.createTestingModule({
+    controllers: [ImagesController],
+    providers: [provideAutoSpy(ImagesService)],
+  }).compile();
+
+  app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+  await app.init();
+  await app.getHttpAdapter().getInstance().ready();
+  images = injectSpy(moduleRef, ImagesService, { requireMethods: ['find'] });
+});
+
+afterEach(() => app.close());
+
+it('parses the id before the service sees it', async () => {
+  images.find.calledWith(7).resolveWith({ id: 7, url: '/7.png' });
+
+  const ok = await app.inject({ method: 'GET', url: '/images/7' });
+  expect(ok.statusCode).toBe(200);
+  expect(ok.json()).toEqual({ id: 7, url: '/7.png' });
+
+  const bad = await app.inject({ method: 'GET', url: '/images/abc' });
+  expect(bad.statusCode).toBe(400);
+  expect(images.find).toHaveBeenCalledTimes(1);
+});
+```
+
+On Express, create the application with `moduleRef.createNestApplication()`, call `await app.init()`,
+and send the request with `supertest`: `await request(app.getHttpServer()).get('/images/7').expect(200)`.
+
+Keep a dedicated mock library where you already use one, for example `aws-sdk-client-mock` for AWS
+SDK clients. It checks the commands sent to the client, and a generic spy does not replace that.
+
+## Database and config tokens
+
+Nest integrations register their providers under string tokens. Provide a typed mock under the same
+token, and keep it in a variable: `spies.get(token)` and `injectSpy` do not know the type behind a
+string token.
+
+### TypeORM repository
+
+`@InjectRepository(User)` injects by `getRepositoryToken(User)`. Build the repository from its type:
+
+```ts
+import 'reflect-metadata';
+
+import { getRepositoryToken } from '@nestjs/typeorm';
+import type { Repository } from 'typeorm';
+import { expect, it } from 'vitest';
+import { createAutoMock } from 'vitest-auto-spy';
+import { createNestUnit } from 'vitest-auto-spy/nestjs';
+
+import { User } from './user.entity';
+import { UsersService } from './users.service';
+
+// constructor(@InjectRepository(User) users: Repository<User>)
+
+it('finds a user by email', async () => {
+  const users = createAutoMock<Repository<User>>();
+  const { unit } = createNestUnit(UsersService, {
+    providers: [{ provide: getRepositoryToken(User), useValue: users }],
+  });
+
+  users.findOneBy.calledWith({ email: 'ada@example.com' }).resolveWith({ id: 1, email: 'ada@example.com' });
+
+  await expect(unit.findByEmail('ada@example.com')).resolves.toEqual({ id: 1, email: 'ada@example.com' });
+});
+```
+
+The same `{ provide: getRepositoryToken(User), useValue: users }` entry works in
+`Test.createTestingModule({ providers: [...] })`.
+
+### Mongoose model
+
+`@InjectModel(Cat.name)` injects by `getModelToken(Cat.name)`. Model methods return a query, so give
+the query its own mock and answer `exec()` on it:
+
+```ts
+import { getModelToken } from '@nestjs/mongoose';
+import type { Model } from 'mongoose';
+
+const cats = createAutoMock<Model<Cat>>();
+const query = createAutoMock<ReturnType<Model<Cat>['countDocuments']>>();
+cats.countDocuments.mockReturnValue(query);
+query.exec.resolveWith(3);
+
+const { unit } = createNestUnit(CatsService, {
+  providers: [{ provide: getModelToken(Cat.name), useValue: cats }],
+});
+
+await expect(unit.count()).resolves.toBe(3); // count() returns this.cats.countDocuments().exec()
+```
+
+### `ConfigService`
+
+`ConfigService` is a class, so `createNestUnit` spies it without any setup. Answer the keys the code
+reads:
+
+```ts
+import { ConfigService } from '@nestjs/config';
+
+const { unit, spies } = createNestUnit(BillingService);
+spies.get(ConfigService).getOrThrow.mockReturnValue('https://billing.test');
+
+expect(unit.endpoint()).toBe('https://billing.test/invoices');
+expect(spies.get(ConfigService).getOrThrow).toHaveBeenCalledWith('BILLING_URL');
+```
+
+Outside `createNestUnit`, the same spy is `createSpyFromClass(ConfigService)` or
+`provideAutoSpy(ConfigService)`. When you only need values and not call checks, a real
+`new ConfigService({ BILLING_URL: 'https://billing.test' })` in `providers` is simpler.
+
+**Common mistake:** `getOrThrow.calledWith('BILLING_URL')` does not compile. `get` and `getOrThrow`
+are overloaded, and the spy takes the last overload's parameters. Set one answer with
+`mockReturnValue`, or branch on the key in `mockImplementation((key: string) => …)`.
+
+### Prisma
+
+Prisma's client is one object with a property per model. See
+[Mocking Prisma Client](https://asdalexey.github.io/vitest-auto-spy/guides/mocking-prisma) for `mockDeep<PrismaClient>()`.
+
 ## Dependencies
 
 `@nestjs/common` and `@nestjs/testing` stay your own dev dependencies. The entry never imports them.
@@ -29592,6 +30467,9 @@ wherever the component gets the real object, most often a Context provider.
 `vitest-auto-spy/react` is an entry: the import path you use in React specs. It exports
 `createSpyFromClass`, `createAutoMock`, `autoMocked`, the `Spy<T>` type, `asInstance`, `resetAutoSpy`
 and the module-mock helpers used below. The full list is in the [API reference](https://asdalexey.github.io/vitest-auto-spy/api).
+
+The first example in each of the three sections below is a complete spec file; the shorter blocks are
+fragments to paste into one of those specs.
 
 ## Through a Context provider
 
@@ -29951,7 +30829,106 @@ More in [Accessor spies](https://asdalexey.github.io/vitest-auto-spy/core/create
 
 **Common mistake:** a setup store, `defineStore('cart', () => …)`, is a plain object of refs and
 functions, not a class, so `createSpyFromClass` has nothing to read. Use
-[`createAutoMock<T>()`](https://asdalexey.github.io/vitest-auto-spy/core/auto-mock-by-type): it builds the same spy from the store's type.
+[`createAutoMock<T>()`](https://asdalexey.github.io/vitest-auto-spy/core/auto-mock-by-type): it builds the same spy from the store's type,
+as the next section shows.
+
+## A Pinia setup store
+
+A setup store and the component that uses it:
+
+```ts
+// cart.store.ts
+import { defineStore } from 'pinia';
+import { computed, ref } from 'vue';
+
+export interface CartItem {
+  sku: string;
+  price: number;
+}
+
+export const useCartStore = defineStore('cart', () => {
+  const items = ref<CartItem[]>([]);
+  const total = computed(() => items.value.reduce((sum, item) => sum + item.price, 0));
+
+  function add(item: CartItem) {
+    items.value.push(item);
+  }
+
+  async function checkout(token: string): Promise<{ orderId: string }> {
+    const response = await fetch('/api/checkout', { method: 'POST', body: token });
+    return response.json();
+  }
+
+  return { items, total, add, checkout };
+});
+```
+
+```vue
+<!-- CartSummary.vue -->
+<script setup lang="ts">
+import { ref } from 'vue';
+
+import { useCartStore } from './cart.store';
+
+const cart = useCartStore();
+const orderId = ref('');
+
+async function pay() {
+  orderId.value = (await cart.checkout('tok_abc')).orderId;
+}
+</script>
+
+<template>
+  <p>{{ cart.items.length }} items, {{ cart.total }} total</p>
+  <button @click="pay">Pay</button>
+  <p v-if="orderId">Order {{ orderId }}</p>
+</template>
+```
+
+The test replaces `useCartStore` with a function that returns a spy built from the store's type:
+
+```ts
+// CartSummary.spec.ts
+import { flushPromises, mount } from '@vue/test-utils';
+import { expect, it, vi } from 'vitest';
+import { asInstance, createAutoMock } from 'vitest-auto-spy/vue';
+
+import CartSummary from './CartSummary.vue';
+import { useCartStore } from './cart.store';
+
+vi.mock('./cart.store');
+
+type CartStore = ReturnType<typeof useCartStore>;
+
+it('renders the cart and pays through the store', async () => {
+  const cart = createAutoMock<CartStore>({ items: [{ sku: 'book', price: 12 }], total: 12 });
+  vi.mocked(useCartStore).mockReturnValue(asInstance(cart));
+  cart.checkout.resolveWith({ orderId: 'ord_42' });
+
+  const wrapper = mount(CartSummary);
+  expect(wrapper.text()).toContain('1 items, 12 total');
+
+  await wrapper.get('button').trigger('click');
+  await flushPromises();
+
+  expect(cart.checkout).toHaveBeenCalledWith('tok_abc');
+  expect(wrapper.text()).toContain('Order ord_42');
+  expect(cart.add).not.toHaveBeenCalled();
+});
+```
+
+- `vi.mock('./cart.store')` turns `useCartStore` into a `vi.fn()`; `mockReturnValue` makes it
+  return the spy. No Pinia instance is created, so the test needs no `createPinia()` or
+  `setActivePinia()`.
+- `ReturnType<typeof useCartStore>` is the store as the component sees it: refs and computed values
+  are unwrapped, so `items` is a `CartItem[]` and `total` is a `number`.
+- `asInstance(cart)` passes the spy where TypeScript expects the store type.
+- Actions (`checkout`, `add`) become spies. Configure them with `resolveWith`,
+  `mockReturnValue` or `calledWith`, and assert on them as usual.
+
+**Common mistake:** leaving state or a getter out of the first argument. Every member you do not set
+there is a spy function, so the template prints the function for `cart.total` and `cart.items.length` is `0`.
+Pass state and getters as plain values. They are not reactive: set them before `mount`.
 
 ## Which runner
 
@@ -31045,6 +32022,9 @@ below, then the separate page [Migrating from jasmine-auto-spies](https://asdale
    npx vitest-auto-spy codemod --write    # apply it
    npx vitest-auto-spy codemod --verify   # then check the result, not the diff
    ```
+
+   `--verify` checks the migrated files, not the test count. To confirm no test went missing, see
+   [Did the migration lose a test?](#did-the-migration-lose-a-test)
 
    On a Jest file it runs seven transforms:
    - the import split from step 3;
@@ -32775,7 +33755,7 @@ Source: https://asdalexey.github.io/vitest-auto-spy/migrating-suites
 
 # Migrating from `@suites/unit`
 
-Use this guide to move a NestJS unit test from [`@suites/unit`](https://github.com/suites-dev/suites)
+Use this guide to move a NestJS unit test from [`@suites/unit`](https://github.com/suites-dev/unit)
 to [`createNestUnit`](https://asdalexey.github.io/vitest-auto-spy/adapters/nestjs#building-the-unit-from-its-metadata) from `vitest-auto-spy/nestjs`.
 Both read the dependencies Nest records for the class and replace them with spies by default.
 Replace the `TestBed` chain with `createNestUnit()` and use `spies.get()` instead of `unitRef.get()`:
@@ -32812,10 +33792,10 @@ npm i -D vitest-auto-spy
 
 - **Keep your `tsconfig`.** Both packages need `reflect-metadata` and `emitDecoratorMetadata: true`, as does Nest itself.
 - **Keep your Vitest config.** Vite's esbuild transform doesn't write `design:paramtypes`, the metadata Nest uses for constructor types. Keep the SWC plugin (`unplugin-swc`) you already use to write it.
-- **Remove `global.d.ts` if it only references `@suites/doubles.vitest/unit`.** That reference adds Vitest's mock types to `Mocked<T>` and `unitRef.get()`. `Spy<T>` is a direct export and needs no patch.
+- **Remove `suites.d.ts`.** Suites 4 needs this hand-written file in the test `tsconfig`, with one `/// <reference types="…" />` line for `@suites/doubles.vitest/unit` and one for `@suites/di.nestjs/metadata`. Without it, `Mocked<T>` and `unitRef.get()` stay the runner-neutral `StubbedInstance<T>`. `Spy<T>` is a direct export and needs no extra file.
 
-Suites also tries to add the mock types by patching the `@suites/unit` declarations in `node_modules`.
-Its `postinstall` cannot do that when install scripts are disabled (pnpm 10 by default or `--ignore-scripts`).
+Suites 3.x added the same types from a `postinstall` script that patched `@suites/unit` in `node_modules`.
+Version 4.0 removed that script, so a project still on 3.x has nothing else to undo.
 
 You replace three direct packages with one. `@suites/unit` pulls in four more runtime packages:
 `@suites/core.unit`, `types.common`, `types.di`, and `types.doubles`. The Nest adapter imports
@@ -33009,7 +33989,7 @@ Why the old stub worked: `@suites/doubles.vitest` starts with an empty `Proxy` i
 Its `get` handler fills in missing properties:
 
 ```js
-// @suites/doubles.vitest 3.1.0, mock.static.js
+// @suites/doubles.vitest 4.1.3, mock.static.js
 get: (obj, property) => {
   if (!(property in obj)) {
     // …
@@ -33037,7 +34017,7 @@ Both reject unused tokens so you don't configure a spy the class never sees. If 
 
 ## What you give up
 
-- **Inversify.** Keep Suites if you use `@suites/di.inversify`. `createNestUnit` reads only Nest's metadata, and Inversify support is not planned. Suites also lists a `tsyringe` adapter that wasn't on npm when checked.
+- **Inversify and injection-js.** Keep Suites if you use `@suites/di.inversify` or `@suites/di.injectionjs` (new in 4.1, constructor injection only). `createNestUnit` reads only Nest's metadata, and support for other containers is not planned.
 - **Jest.** There is no Jest entry or public way to plug in another runner. If you stay on Jest, use `@suites/doubles.jest`.
 - **`identifierMetadata`.** Suites lets you pass extra metadata to `get` and `mock` to distinguish bindings. `createNestUnit` identifies each binding by its token alone.
 - **Pre-construction setup via `.mock(…).impl(…)`.** If the constructor calls a dependency, pass `providers: [provideAutoSpy(Dep, config)]` instead.
@@ -33046,7 +34026,7 @@ Both reject unused tokens so you don't configure a spy the class never sees. If 
 
 - **No runtime dependencies.** Drop the four transitive `@suites/*` packages, the two direct adapters, and the runtime `@nestjs/common` import from your test tooling.
 - **Tests catch typos.** [Stubbing a method that doesn't exist](#the-difference-that-will-change-a-spec) fails.
-- **Runner choice.** Use the same test pattern on Vitest, [`bun:test`](https://asdalexey.github.io/vitest-auto-spy/runtimes/bun), and [`node:test`](https://asdalexey.github.io/vitest-auto-spy/runtimes/node). Suites is backend-only and ships adapters for Jest, Vitest, and Sinon.
+- **Runner choice.** Use the same test pattern on Vitest, [`bun:test`](https://asdalexey.github.io/vitest-auto-spy/runtimes/bun), and [`node:test`](https://asdalexey.github.io/vitest-auto-spy/runtimes/node). Suites is backend-only. Its 4.x doubles adapters cover Jest and Vitest, and `@suites/doubles.sinon` stayed at 3.1.0.
 - **Frontend support in the same package.** Test [Angular](https://asdalexey.github.io/vitest-auto-spy/adapters/angular), [React](https://asdalexey.github.io/vitest-auto-spy/adapters/react), [Vue](https://asdalexey.github.io/vitest-auto-spy/adapters/vue), or [Svelte](https://asdalexey.github.io/vitest-auto-spy/adapters/svelte). Suites reads constructor `design:paramtypes`, so it can't pick up Angular dependencies declared as `readonly #x = inject(X)`.
 - **Streams and accessors.** Suites gives you a `vi.fn()` when you read a getter and no stream helpers for `Observable` methods. Here those methods get [`nextWith` and other stream helpers](https://asdalexey.github.io/vitest-auto-spy/core/control-helpers#observable-methods-properties-—-nextwith), and getters and setters get [their own spies](https://asdalexey.github.io/vitest-auto-spy/core/create-spy-from-class#accessor-spies-—-accessorspies).
 - **More tools for Nest tests.** Use [observable spies](https://asdalexey.github.io/vitest-auto-spy/core/observable-assertions), `calledWith`, `resolveWith`, `mustBeCalledWith`, [strict mode](https://asdalexey.github.io/vitest-auto-spy/core/strict-mode), and [fixtures](https://asdalexey.github.io/vitest-auto-spy/core/create-spy-from-class).
@@ -33054,7 +34034,7 @@ Both reject unused tokens so you don't configure a spy the class never sees. If 
 
 ## What Suites gets right
 
-The Nest docs recommend Suites. It gets close to half a million downloads a month.
+The Nest docs recommend Suites. It gets more than 800 000 downloads a month.
 `createNestUnit` keeps two ideas from Suites:
 
 - **Read the dependencies Nest already records.** `@Injectable()` and `emitDecoratorMetadata` record the types. You don't repeat them as `{ provide, useValue }` entries or update a second list when the constructor changes.
@@ -33064,13 +34044,400 @@ Angular's `TestBed` lets you make the same choice in the provider list. Use `pro
 
 ## Versions this was written against
 
-- `@suites/unit` 3.1.1 (published 2026-05-08), with `@suites/di.nestjs` and `@suites/doubles.vitest` at 3.1.0.
-- `4.0.0-beta.0` came out on 2025-11-04. At the time of the check, no newer 4.x release had shipped. The later 3.1.x releases belong to the 3.x line.
-- There were no releases between 3.0.1 (2025-01-02) and `4.0.0-alpha.0` (2025-10-27).
+- `@suites/unit` 4.1.3 (published 2026-11-16), with `@suites/doubles.vitest` 4.1.3 and `@suites/di.nestjs` 4.0.3.
+- 4.0.0 shipped on 2026-11-04, a year after `4.0.0-alpha.0` (2025-10-27) and `4.0.0-beta.0` (2025-11-04). The 3.x line ended at 3.1.1 (2026-05-08). A suite still on 3.x can follow the project's [3 → 4 migration guide](https://github.com/suites-dev/unit/blob/master/docs/migration-v4.md) or move straight to `createNestUnit`.
+- Suites 4 requires Node.js `^22.22.2 || ^24.15.0 || ^26.0.0`.
 
 The comparison uses the published packages, not the documentation site. A registry check on
-2026-09-19 confirmed the versions and dates. At that point, 3.1.1 was still `latest`. In the week
-ending 2026-09-18, `@suites/unit` had 80 249 downloads and `@suites/doubles.vitest` had 25 353.
+2026-12-06 confirmed the versions and dates. In the week 2026-11-29 → 2026-12-05, `@suites/unit`
+had 205 704 downloads and `@suites/doubles.vitest` had 93 842.
+
+---
+
+Source: https://asdalexey.github.io/vitest-auto-spy/migrating-mock-extended
+
+# Migrating from `vitest-mock-extended`
+
+Use this guide to move tests from [`vitest-mock-extended`](https://github.com/eratio08/vitest-mock-extended)
+(or from `jest-mock-extended` on your way to Vitest) to `vitest-auto-spy`. Both build a typed mock
+from an interface, and both give every method `calledWith`. Most specs change their imports and a
+few helper names:
+
+```ts
+// After
+import { autoMocked } from 'vitest-auto-spy';
+
+const users = autoMocked<UserService>();
+users.getName.calledWith(1).mockReturnValue('Ada');
+
+expect(greet(users, 1)).toBe('Hello, Ada');
+```
+
+```ts
+// Before
+import { mock } from 'vitest-mock-extended';
+
+const users = mock<UserService>();
+users.getName.calledWith(1).mockReturnValue('Ada');
+
+expect(greet(users, 1)).toBe('Hello, Ada');
+```
+
+The examples on this page use one interface:
+
+```ts
+interface UserService {
+  getName(id: number): string;
+  find(query: { id: number }): User | undefined;
+  load(id: number): Promise<User>;
+  region: string;
+}
+```
+
+Five things can change what an existing test does. They are explained in
+[The differences that will change a spec](#the-differences-that-will-change-a-spec):
+
+- `calledWith` compares arguments by value, not by reference.
+- An exact argument list wins over a matcher, whatever the order you registered them in.
+- `vi.resetAllMocks()` and `mockReset: true` keep `calledWith` answers.
+- A nested object passed to `mockDeep` replaces that level instead of becoming a deep mock.
+- The fallback answers only members nobody configured, not a `calledWith` miss.
+
+Still deciding whether to switch? See the [comparison](https://asdalexey.github.io/vitest-auto-spy/comparison#the-double-itself).
+
+## Install and remove
+
+```bash
+npm remove vitest-mock-extended
+npm i -D vitest-auto-spy
+```
+
+- **The Vitest range is wider.** `vitest-mock-extended` 6 needs `vitest >=4.0.0`; this package
+  needs `vitest >=2.1.0`.
+- **No runtime dependencies.** `vitest-mock-extended` depends on `ts-essentials`.
+- **No setup file is needed** for anything on this page. The main entry registers the Vitest adapter
+  when it is imported.
+
+## The translation
+
+| `vitest-mock-extended`                                    | `vitest-auto-spy`                                                                        |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `mock<T>()`                                               | `autoMocked<T>()` (typed as `T` and as a spy), or `createAutoMock<T>()`                  |
+| `mock<T>({ region: 'eu' })`                               | `autoMocked<T>({ region: 'eu' })`                                                        |
+| `MockProxy<T>`                                            | `AutoMocked<T>`, or [`Spy<T>`](https://asdalexey.github.io/vitest-auto-spy/core/spy-typing) for `createAutoMock`                    |
+| `mock<T>({}, { fallbackMockImplementation: fn })`         | `createAutoMock<T>(undefined, { onUnstubbedCall: ({ args }) => fn(...args) })`           |
+| `mockDeep<T>()`, `DeepMockProxy<T>`                       | `mockDeep<T>()`, `DeepMockProxy<T>`                                                      |
+| `mockDeep<T>({ funcPropSupport: true })`                  | `mockDeep<T>()`: every level can be called                                               |
+| `mockDeep<T>({ fallbackMockImplementation: fn }, values)` | `mockDeep<T>(values, { fallbackMockImplementation: fn })`                                |
+| `.calledWith(…).mockReturnValue(v)`                       | the same                                                                                 |
+| `.calledWith(…).mockResolvedValue(v)`                     | the same, or `.calledWith(…).resolveWith(v)`                                             |
+| `mockFn<F>()`, `calledWithFn()`                           | `createFunctionSpy<F>('name')`                                                           |
+| `mockFn(viMock)`                                          | [`adoptMock(viMock)`](https://asdalexey.github.io/vitest-auto-spy/utilities/module-mocks#adoptmock-mock-options)                    |
+| `mocked(obj)`, `mockedFn(fn)`                             | `asSpy(obj)`, `adoptMock(fn)`                                                            |
+| `mockReset(m)`                                            | [`resetAutoSpy(m)`](https://asdalexey.github.io/vitest-auto-spy/core/control-helpers#resetting-spies-—-clearautospy-resetautospy)   |
+| `mockClear(m)`                                            | `clearAutoSpy(m)`                                                                        |
+| `captor<T>()`                                             | `captureArg<T>()`, in assertions only                                                    |
+| `stub<T>()`                                               | `createAutoMock<T>()`                                                                    |
+| `VitestMockExtended.configure({ ignoreProps: ['x'] })`    | `{ x: undefined }` in the overrides of that mock                                         |
+| `isMockObject(value)`                                     | no equivalent                                                                            |
+| `anyString()`, `anyNumber()` and the other matchers       | Vitest's `expect.any(String)`, `expect.any(Number)` and so on; see [Matchers](#matchers) |
+
+### A mock from an interface
+
+```ts
+// Before
+import { type MockProxy, mock } from 'vitest-mock-extended';
+
+let users: MockProxy<UserService>;
+
+beforeEach(() => {
+  users = mock<UserService>({ region: 'eu' });
+});
+
+it('loads the user', async () => {
+  users.load.mockResolvedValue({ id: 1, name: 'Ada' });
+  await expect(profile(users, 1)).resolves.toBe('Ada (eu)');
+});
+```
+
+```ts
+// After
+import { type AutoMocked, autoMocked } from 'vitest-auto-spy';
+
+let users: AutoMocked<UserService>;
+
+beforeEach(() => {
+  users = autoMocked<UserService>({ region: 'eu' });
+});
+
+it('loads the user', async () => {
+  users.load.resolveWith({ id: 1, name: 'Ada' });
+  await expect(profile(users, 1)).resolves.toBe('Ada (eu)');
+});
+```
+
+`autoMocked` is the closest match to `mock`: its result passes where a `UserService` is expected.
+`createAutoMock<T>()` builds the same mock typed as `Spy<T>`, which is not assignable to `T`. Pass
+it as `asInstance(users)` there. Both are described in [Auto-mock by type](https://asdalexey.github.io/vitest-auto-spy/core/auto-mock-by-type).
+
+`mockResolvedValue` keeps working. `resolveWith` is the shorter form, typed by the method's
+return type: `resolveWith` for a `Promise`, `nextWith` for an `Observable`, `failWith` to throw.
+
+As in `vitest-mock-extended`, a member you did not set in the overrides is a spy, so it is truthy.
+Set data fields up front, like `region` above.
+
+### Answering by arguments
+
+```ts
+// Before
+import { anyNumber } from 'vitest-mock-extended';
+
+users.getName.calledWith(anyNumber()).mockReturnValue('Guest');
+users.getName.calledWith(1).mockReturnValue('Ada');
+```
+
+```ts
+// After
+users.getName.calledWith(expect.any(Number)).mockReturnValue('Guest');
+users.getName.calledWith(1).mockReturnValue('Ada');
+```
+
+Both answer `'Ada'` for `1`, `'Guest'` for any other number and `undefined` for a call that
+matches nothing. To make that last call fail instead, use `mustBeCalledWith`. Its error lists every
+configured call next to the actual one:
+
+```ts
+users.getName.mustBeCalledWith(1).mockReturnValue('Ada');
+
+users.getName(2); // throws: … matches none of its configs — argument 1: expected 1, got 2.
+```
+
+The rules are in [Control helpers](https://asdalexey.github.io/vitest-auto-spy/core/control-helpers#asymmetric-matchers-in-calledwith).
+
+### Deep mocks
+
+```ts
+// Before
+import { mockDeep } from 'vitest-mock-extended';
+
+const api = mockDeep<Api>({
+  fallbackMockImplementation: () => {
+    throw new Error('not mocked');
+  },
+});
+api.repo.user.find.calledWith(1).mockResolvedValue(ada);
+```
+
+```ts
+// After
+import { mockDeep } from 'vitest-auto-spy';
+
+const api = mockDeep<Api>(
+  {},
+  {
+    fallbackMockImplementation: () => {
+      throw new Error('not mocked');
+    },
+  },
+);
+api.repo.user.find.calledWith(1).resolveWith(ada);
+```
+
+- **The options move to the second argument.** `vitest-mock-extended` reads them from the first
+  argument; here the first argument always holds values, and passing the options there does not
+  compile.
+- **Drop `funcPropSupport`.** Every level is a spy that can be called and has members of its own.
+- **Depth still comes from reading properties.** A level you call returns `undefined` until you
+  configure it, as before. For a fluent API, pass `{ selfReturning: true }`
+  ([details](https://asdalexey.github.io/vitest-auto-spy/core/auto-mock-by-type#depth-comes-from-property-access-not-from-calls)).
+
+Prisma users can follow [Mocking Prisma Client](https://asdalexey.github.io/vitest-auto-spy/guides/mocking-prisma), which covers the same
+switch for `PrismaClient`.
+
+### Resetting between tests
+
+```ts
+// Before
+import { mockReset } from 'vitest-mock-extended';
+
+afterEach(() => mockReset(api));
+```
+
+```ts
+// After
+import { resetAutoSpy } from 'vitest-auto-spy';
+
+afterEach(() => resetAutoSpy(api));
+```
+
+`resetAutoSpy` walks the whole `mockDeep` tree, like `mockReset`, and drops calls and every answer,
+`calledWith` included. `clearAutoSpy` drops only the calls, like `mockClear`. A mock declared with
+`using` resets itself when the block ends.
+
+### A single function, and a `vi.mock` factory
+
+```ts
+// Before
+import { mockFn } from 'vitest-mock-extended';
+
+const add = mockFn<(a: number, b: number) => Promise<number>>();
+add.calledWith(1, 2).mockResolvedValue(3);
+
+mockFn(loadUser).calledWith(7).mockResolvedValue(ada); // loadUser comes from a vi.mock module
+```
+
+```ts
+// After
+import { adoptMock, createFunctionSpy } from 'vitest-auto-spy';
+
+const add = createFunctionSpy<(a: number, b: number) => Promise<number>>('add');
+add.calledWith(1, 2).resolveWith(3);
+
+adoptMock(loadUser).calledWith(7).resolveWith(ada);
+```
+
+`createFunctionSpy` takes a name, which appears in error messages. `adoptMock` adds the helpers to
+the mock in place and keeps the calls it has recorded. One difference: `mockFn(viMock)` answers an
+unmatched call with the mock's previous implementation. `adoptMock` does that only while nothing is
+configured; for the old behaviour pass `{ passthrough: 'unmatched' }`.
+
+## Matchers
+
+`calledWith` here accepts Vitest's asymmetric matchers, at any depth: inside an object, an array, a
+`Map` or a `Set`. The `vitest-mock-extended` matchers are rejected by the types, so replace them:
+
+| `vitest-mock-extended`                        | Vitest                                                       | Not the same when                                       |
+| --------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------- |
+| `any()`                                       | `expect.toSatisfy(() => true)`                               | `expect.anything()` rejects `null` and `undefined`      |
+| `anyString()`, `anyBoolean()`, `anySymbol()`  | `expect.any(String)`, `expect.any(Boolean)`, …               | —                                                       |
+| `anyNumber()`                                 | `expect.any(Number)`                                         | the argument is `NaN`: `expect.any(Number)` accepts it  |
+| `anyFunction()`                               | `expect.any(Function)`                                       | —                                                       |
+| `anyObject()`                                 | `expect.any(Object)`                                         | the argument is `null`: `expect.any(Object)` accepts it |
+| `anyArray()`, `anyMap()`, `anySet()`          | `expect.any(Array)`, `expect.any(Map)`, `expect.any(Set)`    | —                                                       |
+| `isA(Class)`                                  | `expect.any(Class)`                                          | —                                                       |
+| `arrayIncludes(v)`                            | `expect.arrayContaining([v])`                                | `v` is an object: compared by value, not by reference   |
+| `objectContainsKey('id')`                     | `expect.objectContaining({ id: expect.anything() })`         | the value is `null`: `expect.anything()` rejects it     |
+| `notNull()` and `notUndefined()` together     | `expect.anything()`                                          | —                                                       |
+| `matches(fn)`, `setHas`, `mapHas`, `notEmpty` | `expect.toSatisfy(fn)` with the same check                   | —                                                       |
+| `captor()`                                    | [`captureArg()`](https://asdalexey.github.io/vitest-auto-spy/recipes#an-argument-the-spec-cannot-spell) | it cannot be passed to `calledWith`, only to `expect`   |
+
+`expect.toSatisfy` works as an asymmetric matcher from Vitest 3. On Vitest 2.1, write the check as an
+object with an `asymmetricMatch(value)` method; `calledWith` accepts any such object at runtime.
+
+## The differences that will change a spec
+
+### Arguments compare by value
+
+`vitest-mock-extended` 6.0.1 compares a literal argument with `===`. An object or an array you pass
+to `calledWith` matches only that same object:
+
+```ts
+users.find.calledWith({ id: 1 }).mockReturnValue(ada);
+
+users.find({ id: 1 }); // vitest-mock-extended: undefined; vitest-auto-spy: ada
+```
+
+Here arguments compare by value, and object key order does not matter
+([What counts as the same argument](https://asdalexey.github.io/vitest-auto-spy/core/control-helpers#what-counts-as-the-same-argument)). A
+`calledWith` that never matched before can start answering after the switch. If a test relied on
+that miss, it was testing the mock, not the code.
+
+### An exact argument list wins over a matcher
+
+`vitest-mock-extended` tries the last registered `calledWith` first. Here an exact argument list
+is checked before any matcher, and matchers are tried in the order you registered them:
+
+```ts
+users.getName.calledWith(1).mockReturnValue('Ada');
+users.getName.calledWith(expect.anything()).mockReturnValue('Guest');
+
+users.getName(1); // vitest-mock-extended: 'Guest'; vitest-auto-spy: 'Ada'
+```
+
+With two matchers that both match, the first one registered answers here and the last one answered
+before. Put the narrow matcher first.
+
+### A runner-wide reset keeps `calledWith`
+
+`vitest-mock-extended` stores `calledWith` in the mock's implementation, so `vi.resetAllMocks()`,
+a method's `mockReset()` and the `mockReset: true` config drop it. Here those three keep the
+`calledWith` answers; only `resetAutoSpy` and `using` drop them:
+
+```ts
+users.getName.calledWith(1).mockReturnValue('Ada');
+vi.resetAllMocks();
+
+users.getName(1); // vitest-mock-extended: undefined; vitest-auto-spy: 'Ada'
+```
+
+A mock created once per file and configured in one test keeps that answer in the next. Create the
+mock in `beforeEach`, or call `resetAutoSpy` in `afterEach`.
+
+### A nested value replaces the level
+
+`vitest-mock-extended` takes a deep partial in `mockDeep` and turns each nested object into a deep
+mock. Here a value you pass replaces the level as it is, and its type must be complete:
+
+```ts
+me.mockDeep<Api>({ repo: { user: {} } }); // vitest-mock-extended: repo.user.find is a mock
+mockDeep<Api>({ repo: { user: {} } }); // vitest-auto-spy: does not compile
+```
+
+Leave the level out and configure the member you need:
+`api.repo.user.find.resolveWith(ada)`. `createAutoMock` and `autoMocked` take a deep partial, as
+`mock` does.
+
+### The fallback skips a configured member
+
+In `vitest-mock-extended`, `fallbackMockImplementation` also answers a call that matches none of the
+member's `calledWith` entries. Here it answers only members nobody configured. Once a member has a
+`calledWith`, a call with other arguments returns `undefined`:
+
+```ts
+api.repo.user.find.calledWith(1).resolveWith(ada);
+
+api.repo.user.find(2); // vitest-mock-extended: the fallback throws; vitest-auto-spy: undefined
+```
+
+To fail on other arguments, use `mustBeCalledWith(1)` for that member. `onUnstubbedCall` on
+`createAutoMock` follows the same rule ([Strict mode](https://asdalexey.github.io/vitest-auto-spy/core/strict-mode)).
+
+## What you give up
+
+- **Jest.** There is no Jest entry. If you stay on Jest, keep `jest-mock-extended`.
+- **The ready-made matchers.** Vitest's `expect.*` covers most of them; the rest become a
+  predicate, as in the [table above](#matchers).
+- **`isMockObject`.** There is no public check for "this value is a mock".
+- **Global configuration.** There is no `VitestMockExtended.configure`. A small fixed list of keys
+  (`then`, symbols, `toJSON` and a few protocol keys) always answers `undefined`; for any other
+  key, set it to `undefined` in the overrides of that mock.
+- **`useActualToJSON`.** `toJSON` is never mocked unless you set it.
+
+## What you get
+
+- **Classes, not only interfaces.** [`createSpyFromClass`](https://asdalexey.github.io/vitest-auto-spy/core/create-spy-from-class) reads the
+  real class, so stubbing a method that was renamed or misspelled fails instead of passing.
+- **Helpers by return type.** `resolveWith`, `rejectWith`, `resolveWithPerCall`, `failWith` and
+  `nextWith`, plus `once()` and `times(n)` on a `calledWith` chain
+  ([Control helpers](https://asdalexey.github.io/vitest-auto-spy/core/control-helpers)).
+- **A call that matches nothing can fail.** `mustBeCalledWith` throws and prints every configured
+  call; [strict mode](https://asdalexey.github.io/vitest-auto-spy/core/strict-mode) does the same for any method nobody configured.
+- **`vi.spyOn` on a deep member.** `vi.spyOn(api.repo, 'find')` returns the existing spy, even
+  before anything read `find`.
+- **Arrays in deep mocks.** A member read by index becomes a real array of deep mocks, so `map` and
+  `length` work.
+- **More runners and frameworks.** The same API runs on [`bun:test`](https://asdalexey.github.io/vitest-auto-spy/runtimes/bun) and
+  [`node:test`](https://asdalexey.github.io/vitest-auto-spy/runtimes/node), with adapters for [Angular](https://asdalexey.github.io/vitest-auto-spy/adapters/angular),
+  [NestJS](https://asdalexey.github.io/vitest-auto-spy/adapters/nestjs), [React](https://asdalexey.github.io/vitest-auto-spy/adapters/react), [Vue](https://asdalexey.github.io/vitest-auto-spy/adapters/vue) and
+  [Svelte](https://asdalexey.github.io/vitest-auto-spy/adapters/svelte).
+
+## Versions this was written against
+
+- `vitest-mock-extended` 6.0.1 (published 2026-11-13), peer `vitest >=4.0.0`, depending on
+  `ts-essentials` ^10.2.1. 6.0.0 came out on 2026-11-09; the 5.x line ended with 5.1.1 on
+  2026-08-02.
+- The behaviour described here was checked by running both packages side by side on Vitest 5.1.2
+  with `vitest-auto-spy` 5.73.0, on 2026-12-06.
 
 ---
 
@@ -34519,20 +35886,30 @@ for a `Promise` and `nextWith` for an `Observable`. It runs on Vitest, Bun and `
 helpers for Angular, NestJS, React, Vue and Svelte. This page shows which library fits which situation,
 and what you gain or lose by switching.
 
+**Checked on 2026-12-06**
+Versions and publish dates were re-read from the npm registry on 2026-12-06. Every competitor cell
+this page changed was re-checked in the published package of the current major:
+`vitest-mock-extended` 6.0.1, `jest-mock-extended` 4.0.2, `@suites/unit` 4.1.3, `ng-mocks` 14.18.6,
+`@testing-library/angular` 19.6.0, `@golevelup/ts-vitest` 4.0.1, `@openng/spectator` 1.0.2,
+`vitest-when` 1.0.0 and Vitest 5.1.2. `jest-auto-spies` 3.0.1, `@ngneat/spectator` 22.1.0 and
+`sinon` 22.1.0 have not released since the previous check. Download counts cover one week,
+2026-11-29 → 2026-12-05. Benchmark figures keep their own dates. See
+[Sources and dates](#sources-and-dates).
+
 ## Which one to pick
 
-| Your situation                                                        | Pick                                                                                            | Why                                                                                                                                         |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| You use `jest-auto-spies` and stay on Jest                            | keep [`jest-auto-spies`](https://github.com/hirezio/auto-spies)                                 | same API; `vitest-auto-spy` does not run on Jest yet                                                                                        |
-| You use `jest-auto-spies` and move to Vitest, Bun or `node:test`      | `vitest-auto-spy`                                                                               | same API, mostly an import change; see [before and after](#before-and-after)                                                                |
-| You use `ng-mocks` to replace services with spies                     | `vitest-auto-spy`                                                                               | you get `Spy<UserService>` instead of `UserService`, and specs keep AOT compilation, which ng-mocks asks you to turn off ([why](#ng-mocks)) |
-| You use `ng-mocks` to mock a whole tree of components and modules     | keep [`ng-mocks`](https://github.com/help-me-mom/ng-mocks)                                      | `MockBuilder`, `MockInstance`, `ngMocks.findInstance` have no equivalent here; use both in one project                                      |
-| You render components and assert on what the user sees                | keep [`@testing-library/angular`](https://github.com/testing-library/angular-testing-library)   | keep it for rendering; swap only its `createMock` for `createSpyFromClass`                                                                  |
-| You use `@ngneat/spectator`                                           | `vitest-auto-spy`                                                                               | its repository is gone and it does not install on Angular 22; see [Angular](#angular)                                                       |
-| You mock only interfaces, never classes, and need nothing else        | [`vitest-mock-extended`](https://github.com/eratio08/vitest-mock-extended)                      | smaller, runs on Vitest 4 and later; for the helpers too, use `createAutoMock` / `mockDeep` from `vitest-auto-spy`                          |
-| You want a NestJS unit built from DI metadata, on Jest or Vitest only | [`@suites/unit`](https://github.com/suites-dev/suites), or [`createNestUnit`](https://asdalexey.github.io/vitest-auto-spy/adapters/nestjs) | see [NestJS](#nestjs)                                                                                                                       |
-| You already have mocks and want only answers that depend on arguments | [`vitest-when`](https://github.com/mcous/vitest-when)                                           | exactly that and nothing else; take 0.10.2, skip 0.10.1                                                                                     |
-| You need sandboxes, fake servers or a full test-double toolkit        | [`sinon`](https://github.com/sinonjs/sinon)                                                     | a wider tool; this package only turns a class or a type into a typed spy                                                                    |
+| Your situation                                                        | Pick                                                                                          | Why                                                                                                                                         |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| You use `jest-auto-spies` and stay on Jest                            | keep [`jest-auto-spies`](https://github.com/hirezio/auto-spies)                               | same API; `vitest-auto-spy` does not run on Jest yet                                                                                        |
+| You use `jest-auto-spies` and move to Vitest, Bun or `node:test`      | `vitest-auto-spy`                                                                             | same API, mostly an import change; see [before and after](#before-and-after)                                                                |
+| You use `ng-mocks` to replace services with spies                     | `vitest-auto-spy`                                                                             | you get `Spy<UserService>` instead of `UserService`, and specs keep AOT compilation, which ng-mocks asks you to turn off ([why](#ng-mocks)) |
+| You use `ng-mocks` to mock a whole tree of components and modules     | keep [`ng-mocks`](https://github.com/help-me-mom/ng-mocks)                                    | `MockBuilder`, `MockInstance`, `ngMocks.findInstance` have no equivalent here; use both in one project                                      |
+| You render components and assert on what the user sees                | keep [`@testing-library/angular`](https://github.com/testing-library/angular-testing-library) | keep it for rendering; swap only its `createMock` for `createSpyFromClass`                                                                  |
+| You use `@ngneat/spectator`                                           | `vitest-auto-spy`                                                                             | its repository is gone and it does not install on Angular 22; see [Angular](#angular)                                                       |
+| You mock only interfaces, never classes, and need nothing else        | [`vitest-mock-extended`](https://github.com/eratio08/vitest-mock-extended)                    | smaller, runs on Vitest 4 and later; for the helpers too, use `createAutoMock` / `mockDeep` from `vitest-auto-spy`                          |
+| You want a NestJS unit built from DI metadata, on Jest or Vitest only | [`@suites/unit`](https://github.com/suites-dev/unit), or [`createNestUnit`](https://asdalexey.github.io/vitest-auto-spy/adapters/nestjs) | see [NestJS](#nestjs)                                                                                                                       |
+| You already have mocks and want only answers that depend on arguments | [`vitest-when`](https://github.com/mcous/vitest-when)                                         | exactly that and nothing else; skip the broken 0.10.1                                                                                       |
+| You need sandboxes, fake servers or a full test-double toolkit        | [`sinon`](https://github.com/sinonjs/sinon)                                                   | a wider tool; this package only turns a class or a type into a typed spy                                                                    |
 
 ## Before and after
 
@@ -34600,22 +35977,22 @@ The full step-by-step guides: [Migrating from jest-auto-spies](https://asdalexey
 ## Half the field has stopped shipping
 
 Before you compare features, check who still releases. Last release per package, read from the npm
-registry on 2026-08-30 and again on 2026-09-04:
+registry on 2026-12-06:
 
-| Library                                                                                  | Latest  | Published      | Repo                                                                                                              | State                            |
-| ---------------------------------------------------------------------------------------- | ------- | -------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| [ts-auto-mock](https://www.npmjs.com/package/ts-auto-mock)                               | 3.7.4   | **2024-08-24** | [Typescript-TDD/ts-auto-mock](https://github.com/Typescript-TDD/ts-auto-mock)                                     | feature-frozen by its author     |
-| [testdouble](https://www.npmjs.com/package/testdouble)                                   | 3.20.2  | **2024-03-21** | [testdouble/testdouble.js](https://github.com/testdouble/testdouble.js)                                           | dormant, ~2.5 years              |
-| [moq.ts](https://www.npmjs.com/package/moq.ts)                                           | 10.0.8  | **2023-05-02** | [dvabuzyarov/moq.ts](https://github.com/dvabuzyarov/moq.ts)                                                       | dormant since 2023               |
-| [@fluffy-spoon/substitute](https://www.npmjs.com/package/@fluffy-spoon/substitute)       | 1.208.0 | **2021-05-07** | [ffMathy/FluffySpoon.JavaScript.Testing.Faking](https://github.com/ffMathy/FluffySpoon.JavaScript.Testing.Faking) | last shipped 2021                |
-| [@golevelup/nestjs-testing](https://www.npmjs.com/package/@golevelup/nestjs-testing)     | 0.1.2   | **2019**       | [golevelup/nestjs](https://github.com/golevelup/nestjs)                                                           | dead — do not cite it as current |
-| [@ngneat/spectator](https://www.npmjs.com/package/@ngneat/spectator)                     | 22.1.0  | **2025-11-02** | `ngneat/spectator` is **HTTP 404** → [ngneat-archive/spectator](https://github.com/ngneat-archive/spectator)      | ~10 months, repository gone      |
-| [jest-auto-spies](https://www.npmjs.com/package/jest-auto-spies)                         | 3.0.1   | 2025-09-22     | [hirezio/auto-spies](https://github.com/hirezio/auto-spies)                                                       | quiet; its core dep is from 2023 |
-| [@bugsplat/vitest-auto-spies](https://www.npmjs.com/package/@bugsplat/vitest-auto-spies) | 1.0.0   | 2026-02-04     | [BugSplat-Git/auto-spies](https://github.com/BugSplat-Git/auto-spies)                                             | 102 downloads in the window      |
+| Library                                                                                  | Latest  | Published      | Repo                                                                                                              | State                                         |
+| ---------------------------------------------------------------------------------------- | ------- | -------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| [ts-auto-mock](https://www.npmjs.com/package/ts-auto-mock)                               | 3.7.4   | **2024-08-24** | [Typescript-TDD/ts-auto-mock](https://github.com/Typescript-TDD/ts-auto-mock)                                     | feature-frozen by its author                  |
+| [moq.ts](https://www.npmjs.com/package/moq.ts)                                           | 10.0.8  | **2023-05-02** | [dvabuzyarov/moq.ts](https://github.com/dvabuzyarov/moq.ts)                                                       | dormant since 2023                            |
+| [@fluffy-spoon/substitute](https://www.npmjs.com/package/@fluffy-spoon/substitute)       | 1.208.0 | **2021-05-07** | [ffMathy/FluffySpoon.JavaScript.Testing.Faking](https://github.com/ffMathy/FluffySpoon.JavaScript.Testing.Faking) | last shipped 2021                             |
+| [@golevelup/nestjs-testing](https://www.npmjs.com/package/@golevelup/nestjs-testing)     | 0.1.2   | **2019**       | [golevelup/nestjs](https://github.com/golevelup/nestjs)                                                           | deprecated on npm — do not cite it as current |
+| [@ngneat/spectator](https://www.npmjs.com/package/@ngneat/spectator)                     | 22.1.0  | **2025-11-02** | `ngneat/spectator` is **HTTP 404** → [ngneat-archive/spectator](https://github.com/ngneat-archive/spectator)      | over a year, repository gone                  |
+| [jest-auto-spies](https://www.npmjs.com/package/jest-auto-spies)                         | 3.0.1   | **2025-09-22** | [hirezio/auto-spies](https://github.com/hirezio/auto-spies)                                                       | over a year; its core dep is from 2023        |
+| [@bugsplat/vitest-auto-spies](https://www.npmjs.com/package/@bugsplat/vitest-auto-spies) | 1.0.0   | 2026-02-04     | [BugSplat-Git/auto-spies](https://github.com/BugSplat-Git/auto-spies)                                             | 71 downloads in the week                      |
 
-The first five rows last published more than a year ago, and `@ngneat/spectator` has lost its
-repository. On 2026-09-04 the first five were 740, 896, 1 220, 1 945 and 2 486 days old.
-`jest-auto-spies` was 346 days old then, so without a new release it passes one year on 2026-09-22.
+Every row but the last has gone more than a year without a release, and `@ngneat/spectator` has
+also lost its repository. On 2026-12-06 the rows were 834, 1 314, 2 039, 2 580, 399, 440 and 305
+days old, top to bottom. `testdouble` sat in this table until it shipped 4.0.0 on 2026-10-12; it
+releases again.
 
 Two corrections to claims this page used to make, and that other pages still make:
 
@@ -34628,40 +36005,41 @@ Two corrections to claims this page used to make, and that other pages still mak
     and PR gone; the `ngneat` org still exists.
   - A third-party snapshot sits at [ngneat-archive/spectator](https://github.com/ngneat-archive/spectator),
     created on 2026-06-07 and already archived.
-  - It is still downloaded **739 852 times a month** (2026-07-31 → 2026-08-29).
+  - It is still downloaded **200 062 times a week** (2026-11-29 → 2026-12-05).
   - It has three runtime dependencies: `tslib`, `@testing-library/dom` and **`jquery`**.
   - `lib/mock.d.ts:11` declares `CompatibleSpy … extends jasmine.Spy`, and `SpyObject<T>` is built
     on it. Even `@ngneat/spectator/vitest` therefore pulls Jasmine's global types into a Vitest
     project.
   - It does not install on a clean Angular 22 workspace. It imports `BrowserDynamicTestingModule`
     from `@angular/platform-browser-dynamic/testing` but declares that package nowhere. The install
-    fails with `ERR_MODULE_NOT_FOUND`. That package still ships (22.1.4) and is only deprecated, so
+    fails with `ERR_MODULE_NOT_FOUND`. That package still ships (22.3.2) and is only deprecated, so
     adding it by hand works around the error.
   - The [`@openng/spectator`](https://www.npmjs.com/package/@openng/spectator) fork
-    ([openng-org/spectator](https://github.com/openng-org/spectator), 1.0.1, 2026-07-10) is active,
-    at 16 251 downloads, 2.1 % of the original. Its Angular 22 build is a recompile with the same
-    undeclared import, so it fails the same way. The fix
-    ([#13](https://github.com/openng-org/spectator/pull/13)) has been open since 2026-07-26.
+    ([openng-org/spectator](https://github.com/openng-org/spectator), 1.0.2, 2026-10-06) is active,
+    at 4 455 downloads a week, 2.2 % of the original. 1.0.2 shipped the fix
+    ([#13](https://github.com/openng-org/spectator/pull/13)): its bundle no longer imports
+    `@angular/platform-browser-dynamic`. Its typings still declare `namespace jasmine`.
 
   The migration path has [its own page](https://asdalexey.github.io/vitest-auto-spy/migrating-spectator).
 
 ## The live field
 
-The libraries that still ship, with downloads for the same window:
+The libraries that still ship, with downloads for one week, 2026-11-29 → 2026-12-05:
 
-| Library                                                                            | Latest              | Downloads/mo | Repo                                                                                                  | What it is                                                                  |
-| ---------------------------------------------------------------------------------- | ------------------- | ------------ | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| [sinon](https://www.npmjs.com/package/sinon)                                       | 22.1.0, 2026-07-20  | 50 371 190   | [sinonjs/sinon](https://github.com/sinonjs/sinon)                                                     | the general-purpose toolkit; `createStubInstance` is the class-reading part |
-| [jest-mock-extended](https://www.npmjs.com/package/jest-mock-extended)             | 4.0.1, 2026-04-20   | 9 397 966    | [marchaos/jest-mock-extended](https://github.com/marchaos/jest-mock-extended)                         | deep type-driven Proxy mocks, Jest                                          |
-| [vitest-mock-extended](https://www.npmjs.com/package/vitest-mock-extended)         | 5.1.1, 2026-08-02   | 5 443 915    | [eratio08/vitest-mock-extended](https://github.com/eratio08/vitest-mock-extended)                     | the same, ported to Vitest                                                  |
-| [ng-mocks](https://www.npmjs.com/package/ng-mocks)                                 | 14.17.3, 2026-08-24 | 2 502 024    | [help-me-mom/ng-mocks](https://github.com/help-me-mom/ng-mocks)                                       | healthy; mocks an Angular **declaration graph**, not one class              |
-| [@testing-library/angular](https://www.npmjs.com/package/@testing-library/angular) | 19.4.2, 2026-08-07  | 1 020 821    | [testing-library/angular-testing-library](https://github.com/testing-library/angular-testing-library) | rendering-first, but `/vitest-utils` ships a `createMock` of its own        |
-| [vitest-when](https://www.npmjs.com/package/vitest-when)                           | 0.10.2, 2026-09-03  | 702 637      | [mcous/vitest-when](https://github.com/mcous/vitest-when)                                             | `when(mock).calledWith(…).thenReturn(…)` for mocks you already have         |
-| [@suites/unit](https://www.npmjs.com/package/@suites/unit)                         | 3.1.1, 2026-05-08   | 473 130      | [suites-dev/suites](https://github.com/suites-dev/suites)                                             | DI-driven unit builder, recommended by the NestJS docs                      |
-| [@golevelup/ts-vitest](https://www.npmjs.com/package/@golevelup/ts-vitest)         | 4.0.0, 2026-03-18   | 353 803      | [golevelup/nestjs](https://github.com/golevelup/nestjs)                                               | `createMock<T>()` deep Proxy, the Nest community default                    |
-| [Vitest's own `vi`](https://vitest.dev/api/vi)                                     | Vitest 4            | —            | [vitest-dev/vitest](https://github.com/vitest-dev/vitest)                                             | `vi.fn` / `vi.spyOn` / `vi.mockObject` — increasingly the default answer    |
+| Library                                                                            | Latest                   | Downloads/week | Repo                                                                                                  | What it is                                                                  |
+| ---------------------------------------------------------------------------------- | ------------------------ | -------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| [sinon](https://www.npmjs.com/package/sinon)                                       | 22.1.0, 2026-07-20       | 13 622 394     | [sinonjs/sinon](https://github.com/sinonjs/sinon)                                                     | the general-purpose toolkit; `createStubInstance` is the class-reading part |
+| [jest-mock-extended](https://www.npmjs.com/package/jest-mock-extended)             | 4.0.2, 2026-10-08        | 3 154 155      | [marchaos/jest-mock-extended](https://github.com/marchaos/jest-mock-extended)                         | deep type-driven Proxy mocks, Jest                                          |
+| [vitest-mock-extended](https://www.npmjs.com/package/vitest-mock-extended)         | 6.0.1, 2026-11-13        | 2 508 809      | [eratio08/vitest-mock-extended](https://github.com/eratio08/vitest-mock-extended)                     | the same, ported to Vitest                                                  |
+| [ng-mocks](https://www.npmjs.com/package/ng-mocks)                                 | 14.18.6, 2026-11-08      | 809 463        | [help-me-mom/ng-mocks](https://github.com/help-me-mom/ng-mocks)                                       | healthy; mocks an Angular **declaration graph**, not one class              |
+| [@testing-library/angular](https://www.npmjs.com/package/@testing-library/angular) | 19.6.0, 2026-10-17       | 421 775        | [testing-library/angular-testing-library](https://github.com/testing-library/angular-testing-library) | rendering-first, but `/vitest-utils` ships a `createMock` of its own        |
+| [vitest-when](https://www.npmjs.com/package/vitest-when)                           | 1.0.0, 2026-09-07        | 358 050        | [mcous/vitest-when](https://github.com/mcous/vitest-when)                                             | `when(mock).calledWith(…).thenReturn(…)` for mocks you already have         |
+| [@golevelup/ts-vitest](https://www.npmjs.com/package/@golevelup/ts-vitest)         | 4.0.1, 2026-10-26        | 206 065        | [golevelup/nestjs](https://github.com/golevelup/nestjs)                                               | `createMock<T>()` deep Proxy, the Nest community default                    |
+| [@suites/unit](https://www.npmjs.com/package/@suites/unit)                         | 4.1.3, 2026-11-16        | 205 704        | [suites-dev/unit](https://github.com/suites-dev/unit)                                                 | DI-driven unit builder, recommended by the NestJS docs                      |
+| [testdouble](https://www.npmjs.com/package/testdouble)                             | 4.0.0, 2026-10-12        | 125 409        | [testdouble/testdouble.js](https://github.com/testdouble/testdouble.js)                               | a general test-double library, releasing again after a pause since 2024     |
+| [Vitest's own `vi`](https://vitest.dev/api/vi)                                     | Vitest 5.1.2, 2026-11-25 | —              | [vitest-dev/vitest](https://github.com/vitest-dev/vitest)                                             | `vi.fn` / `vi.spyOn` / `vi.mockObject` — increasingly the default answer    |
 
-The biggest competitor is not a library. `jasmine-core` still gets **23 922 905** downloads a month.
+The biggest competitor is not a library. `jasmine-core` still gets **6 476 885** downloads a week.
 Angular's official v22 answer for a service double is a hand-written object:
 `const stub: Mocked<TaxCalculator> = { calculate: vi.fn() }`.
 
@@ -34671,7 +36049,7 @@ Angular's official v22 answer for a service double is a hand-written object:
 
 A _double_ is the object that stands in for the real service in a test.
 
-|                                          | vitest-auto-spy | jest-auto-spies | \*-mock-extended | @golevelup/ts-vitest |     @suites/unit     | ng-mocks | @testing-library/angular | @ngneat/spectator |         sinon          | Vitest 4 built-ins |
+|                                          | vitest-auto-spy | jest-auto-spies | \*-mock-extended | @golevelup/ts-vitest |     @suites/unit     | ng-mocks | @testing-library/angular | @ngneat/spectator |         sinon          | Vitest 5 built-ins |
 | ---------------------------------------- | :-------------: | :-------------: | :--------------: | :------------------: | :------------------: | :------: | :----------------------: | :---------------: | :--------------------: | :----------------: |
 | Reads a real **class** at runtime        |       ✅        |       ✅        |        ❌        |       partial        | constructor metadata |    ✅    |            ✅            |        ✅         |  `createStubInstance`  |  `vi.mockObject`   |
 | Mocks from a **type** with no class      |       ✅        |       ❌        |        ✅        |          ✅          |          ❌          |    ❌    |            ❌            |        ❌         |           ❌           |         ❌         |
@@ -34683,9 +36061,10 @@ A _double_ is the object that stands in for the real service in a test.
 | `mustBeCalledWith` (fails on a mismatch) |       ✅        |       ✅        |        ❌        |          ❌          |          ❌          |    ❌    |            ❌            |        ❌         |           ❌           |         ❌         |
 | Typed as a **spy type**, not as `T`      |    `Spy<T>`     |    `Spy<T>`     |  `MockProxy<T>`  |   `DeepMocked<T>`    |     `Mocked<T>`      | **`T`**  |  `Mock<T>` (see below)   |  `SpyObject<T>`   | `SinonStubbedInstance` | `MaybeMockedDeep`  |
 
-Three cells need more detail. The first two were read from the published packages on 2026-08-30.
+Three cells need more detail. The first two were re-read in the published packages on 2026-12-06
+(ng-mocks 14.18.6, `@testing-library/angular` 19.6.0).
 
-- **ng-mocks returns `T`.** `index.d.ts:1473` declares
+- **ng-mocks returns `T`.** `index.d.ts:1484` declares
   `MockService<T>(service: AnyType<T>, spyNamePrefix?: string): T`. The double is typed as the real
   service, so `.mockReturnValue(…)` does not compile. Its own e2e specs cast through `vi.mocked(...)`.
   At runtime the methods are real spies: since 14.17.0 (2026-08-10), `ngMocks.autoSpy('vitest')`
@@ -34705,8 +36084,8 @@ same API and the same `ts-essentials` deep-Proxy core, on different runners.
 #### vitest-mock-extended and Prisma
 
 Much of `vitest-mock-extended`'s traffic comes from one recipe. Prisma's testing series mocks
-`PrismaClient` with its `mockDeep`. Version 5.1.1 (2026-08-02) had 897 290 downloads in the week to
-2026-09-18.
+`PrismaClient` with its `mockDeep`. The 6.x line shipped on 2026-11-09, yet 5.1.1 still had 806 357
+downloads in the last week of npm's per-version counter on 2026-12-06, against 248 064 for all of 6.x.
 
 | Before you choose | vitest-mock-extended | vitest-auto-spy                               |
 | ----------------- | -------------------- | --------------------------------------------- |
@@ -34720,10 +36099,10 @@ The same recipe with this package's `mockDeep` adds typed `resolveWith` / `rejec
 
 #### vitest-when
 
-**`vitest-when` competes with `calledWith`, and only with that.** It has 702 637 downloads in the same
-window and a two-function API: `when(mock).calledWith(args).thenReturn(v)`. It also offers
+**`vitest-when` competes with `calledWith`, and only with that.** It has 358 050 downloads in the same
+week and a two-function API: `when(mock).calledWith(args).thenReturn(v)`. It also offers
 `thenResolve`, `thenReject`, `thenThrow`, `thenDo`, a `debug()` helper and
-`{ ignoreExtraArgs, times }`. Arguments are compared by deep equality through `@vitest/expect`'s
+`{ ignoreExtraArgs, times }`. Arguments are compared by deep equality through a bundled copy of `@vitest/expect`'s
 `equals`, so Vitest's asymmetric matchers work inside it. `calledWith` here uses the same rules.
 
 `when()` configures a mock you already have; it never creates one. So it has none of these:
@@ -34737,12 +36116,13 @@ window and a two-function API: `when(mock).calledWith(args).thenReturn(v)`. It a
 The two work together. If argument-matched answers on Vitest are all you need, `vitest-when` is the
 smaller tool. Two packaging notes:
 
-- **Take 0.10.2 and skip 0.10.1.** `0.10.1` (2026-09-01) shipped `dist/vitest-when.mjs` and `.d.mts`,
-  but its `exports` map pointed at `.js` and `.d.ts`, so it could not be imported. `0.10.2`
-  (2026-09-03) fixes the map, checked in the published package on 2026-09-04. The older advice here
-  to pin 0.10.0 no longer applies.
-- **Under pnpm, install `@vitest/expect` yourself.** The bundle always imports it, while
-  `peerDependenciesMeta` marks it optional.
+- **Skip 0.10.1.** `0.10.1` (2026-09-01) shipped `dist/vitest-when.mjs` and `.d.mts`, but its
+  `exports` map pointed at `.js` and `.d.ts`, so it could not be imported. `0.10.2` (2026-09-03)
+  fixed the map. `1.0.0` (2026-09-07), the current release, keeps it: one `.mjs` entry with its
+  `.d.mts` types, checked in the published package on 2026-12-06.
+- **Nothing extra to install under pnpm any more.** Up to 0.10.x the bundle imported
+  `@vitest/expect`, which `peerDependenciesMeta` marked optional. `1.0.0` bundles that code and
+  declares only `vitest` (`>=0.31.0 <6`) as a peer.
 
 ### Where it runs, and what it costs
 
@@ -34773,17 +36153,17 @@ register your own. So a Jest project has no supported way to use the package yet
 ³ sinon is a library, not a runner integration. Its stubs are its own, so the runner's matchers and
 its `clearMocks` / `restoreMocks` cleanup do not see them.
 
-Dependency counts come from each package's `dependencies` field on npm, read on 2026-08-30:
+Dependency counts come from each package's `dependencies` field on npm, re-read on 2026-12-06:
 
 | Package                    | Runtime dependencies                                    |
 | -------------------------- | ------------------------------------------------------- |
 | `jest-auto-spies`          | `@hirez_io/auto-spies-core` (last published 2023-06-03) |
 | `vitest-mock-extended`     | `ts-essentials`                                         |
-| `jest-mock-extended`       | `ts-essentials`, `lodash.isequal`                       |
+| `jest-mock-extended`       | `ts-essentials`, `fast-deep-equal`                      |
 | `@suites/unit`             | four `@suites/*` packages                               |
 | `@testing-library/angular` | `tslib`                                                 |
 | `@ngneat/spectator`        | `tslib`, `jquery`, `@testing-library/dom`               |
-| `sinon`                    | four `@sinonjs/*` packages and `diff`                   |
+| `sinon`                    | three `@sinonjs/*` packages and `diff`                  |
 
 ## Four things nothing else does
 
@@ -34966,8 +36346,8 @@ mocking a whole component tree.
 
 ### ng-mocks
 
-**[ng-mocks](https://github.com/help-me-mom/ng-mocks)**: 14.17.3 on 2026-08-24, 2.5M downloads a
-month, healthy.
+**[ng-mocks](https://github.com/help-me-mom/ng-mocks)**: 14.18.6 on 2026-11-08, 809 463 downloads a
+week, healthy.
 
 It wins on mocking a whole graph of components and modules. Nothing here does any of this:
 
@@ -34994,12 +36374,12 @@ Two caveats:
 
 ### @testing-library/angular
 
-**[@testing-library/angular](https://github.com/testing-library/angular-testing-library)**: 19.4.2 on
-2026-08-07. It is usually called complementary, but it overlaps. Its `/vitest-utils` entry exports
+**[@testing-library/angular](https://github.com/testing-library/angular-testing-library)**: 19.6.0 on
+2026-10-17. It is usually called complementary, but it overlaps. Its `/vitest-utils` entry exports
 `createMock` / `provideMock`, which do the job of `createSpyFromClass` / `provideAutoSpy`.
 
-The whole file, `fesm2022/testing-library-angular-vitest-utils.mjs` at 19.4.2, is 52 lines. Both
-defects below were re-read in the published package on **2026-09-02**. It is worse in three ways:
+The whole file, `fesm2022/testing-library-angular-vitest-utils.mjs` at 19.6.0, is still 52 lines.
+Both defects below were re-read in the published 19.6.0 package on **2026-12-06**, at the same lines. It is worse in three ways:
 
 - **Getters are skipped** (line 14). It assigns a mock only when
   `typeof descriptor?.value === 'function'`. A getter's descriptor has no `value`, so a service's
@@ -35024,8 +36404,9 @@ both defects reproduced in a REPL, and what the `./zoneless` `render` gives you.
 ### httpResource()
 
 **No other Angular library helps with `httpResource()`.** It is Angular's main data primitive. The
-word `httpResource` does not appear in the published packages of ng-mocks 14.17.3,
-`@ngneat/spectator` 22.1.0 or `@testing-library/angular` 19.4.2, read on 2026-09-02.
+word `httpResource` does not appear in the published packages of ng-mocks 14.18.6,
+`@ngneat/spectator` 22.1.0, `@openng/spectator` 1.0.2 or `@testing-library/angular` 19.6.0, read on
+2026-12-06.
 
 Without a helper, a spec does six steps by hand:
 
@@ -35064,7 +36445,7 @@ teardown.
 
 ### @suites/unit
 
-**[@suites/unit](https://github.com/suites-dev/suites)**: 473 130 downloads a month, recommended by
+**[@suites/unit](https://github.com/suites-dev/unit)**: 205 704 downloads a week, recommended by
 the NestJS docs. It is the most serious live competitor to the [NestJS recipe](https://asdalexey.github.io/vitest-auto-spy/recipes).
 
 Suites builds the unit from its DI metadata, so a constructor change does not rewrite the spec. This
@@ -35081,13 +36462,15 @@ differences:
 
 How Suites compares:
 
-- **Backend only, by its own description.** The DI adapters are `@suites/di.nestjs` and
-  `@suites/di.inversify`. The doubles adapters are `@suites/doubles.jest`, `.vitest` and `.sinon`
-  (all 3.1.0, listed on npm 2026-08-30). **No Bun, no `node:test`, no Angular.**
+- **Backend only, by its own description.** The DI adapters are `@suites/di.nestjs`,
+  `@suites/di.inversify` and, new in 4.1, `@suites/di.injectionjs`. The doubles adapters of the 4.x
+  line are `@suites/doubles.jest` and `.vitest` (4.1.3); `@suites/doubles.sinon` stayed at 3.1.0, and
+  the 4.x README does not list it. **No Bun, no `node:test`, no Angular.** Suites 4 also limits
+  Node.js to `^22.22.2 || ^24.15.0 || ^26.0.0`.
 - **It cannot do Angular by design.** It finds collaborators from the constructor's
   `design:paramtypes`. `readonly #x = inject(X)`, the pattern modern Angular classes use, emits no
-  such metadata. There is no open Angular request on the repo; issue #931 is the maintainer's own
-  injection-js item.
+  such metadata. The injection-js adapter shipped in 4.1 and, by its own README, covers constructor
+  injection only.
 - **`reflect-metadata` and `emitDecoratorMetadata` are required.** That is a `tsconfig` flag and a
   runtime import a Vite/esbuild project may not otherwise need. A Nest app already has both, and
   `createNestUnit` needs the same, nothing more.
@@ -35095,22 +36478,23 @@ How Suites compares:
   `createSpyFromClass` reads the real prototype, and
   [`onlyMethodsToSpyOn` reports a name that is not on it](https://asdalexey.github.io/vitest-auto-spy/core/create-spy-from-class).
   `createNestUnit` builds every class token with it.
-- **v4 has been in beta since 2025-11-04** (`4.0.0-beta.0`), still unreleased on 2026-09-19;
-  `latest` is 3.1.1 (2026-05-08). Before the 3.1 line, nothing shipped between 3.0.1 (2025-01-02) and
-  `4.0.0-alpha.0` (2025-10-27).
-- **The Vitest adapter patches another package's typings on install.** `@suites/doubles.vitest`
-  3.1.0 has a `postinstall` script. It prepends
-  `/// <reference types="@suites/doubles.vitest/unit" />` to `@suites/unit`'s own `index.d.ts`,
-  found by a relative path. Sometimes install scripts do not run: pnpm 10's default,
-  `--ignore-scripts`, a locked-down CI. Sometimes the two packages do not sit side by side. Then
-  `Mocked<T>` quietly stays the runner-neutral type, and the documented fallback is a hand-written
-  `global.d.ts`. This package's entry points carry their own types, so there is nothing to patch.
+- **4.0 shipped after a year in prerelease.** `4.0.0-alpha.0` came out on 2025-10-27 and
+  `4.0.0-beta.0` on 2025-11-04; 4.0.0 shipped on 2026-11-04, and `latest` is 4.1.3 (2026-11-16). An
+  existing suite follows the project's
+  [3 → 4 migration guide](https://github.com/suites-dev/unit/blob/master/docs/migration-v4.md).
+- **The typed mock still comes from a file you write.** The 3.x Vitest adapter patched
+  `@suites/unit`'s `index.d.ts` from a `postinstall` script; 4.x dropped that script. Now the test
+  `tsconfig` has to include a hand-written `suites.d.ts` with two `/// <reference types="…" />`
+  lines, one for the doubles adapter and one for the DI adapter. Without it, `Mocked<T>` stays the
+  runner-neutral `StubbedInstance<T>`. This package's entry points carry their own types, so there is
+  nothing to add.
 - **On Vitest the decorator metadata needs SWC.** esbuild, and so Vite, does not emit
   `design:paramtypes`. A Nest project on Vitest adds `unplugin-swc` whichever builder it uses.
   `createNestUnit` reads the same metadata and has the same need. The Angular, React, Vue and Svelte
   entries read no decorator metadata at all.
-- **The scale.** In the week to 2026-09-18, `@suites/doubles.vitest` had 25 353 downloads and
-  `@suites/unit` 80 249. One maintainer, Apache-2.0.
+- **The scale.** In the week 2026-11-29 → 2026-12-05, `@suites/doubles.vitest` had 93 842
+  downloads, `@suites/doubles.jest` 128 668 and `@suites/unit` 205 704. One listed maintainer,
+  Apache-2.0.
 
 **Solitary and sociable carry over to Angular.** Suites names the two shapes a unit test takes:
 
@@ -35129,8 +36513,8 @@ tokens, `@Optional()`, and the `await` that disappears.
 
 ### @golevelup/ts-vitest
 
-**[@golevelup/ts-vitest](https://github.com/golevelup/nestjs)**: 4.0.0 on 2026-03-18, 353 803
-downloads a month, the community default. `createMock<T>()` is a deep Proxy with no return-type
+**[@golevelup/ts-vitest](https://github.com/golevelup/nestjs)**: 4.0.1 on 2026-10-26, 206 065
+downloads a week, the community default. `createMock<T>()` is a deep Proxy with no return-type
 helpers and no argument matching. It costs about twice the type instantiations
 ([Type-check cost](#_3-type-check-cost)). **`@golevelup/nestjs-testing` is dead** (0.1.2, from 2019);
 do not cite it as the current package.
@@ -35172,7 +36556,7 @@ it:
   keeps only mocks that outlive a file. Under `isolate: false` that `Set` makes `clearMocks` slower
   with every test. It also keeps a whole run's recorded arguments, and the component trees behind
   them, alive in one worker.
-- [Fifty-seven ESLint rules](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-plugin), versioned together with the API they
+- [Sixty-one ESLint rules](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-plugin), versioned together with the API they
   recommend, and [`setupAutoSpy()`](https://asdalexey.github.io/vitest-auto-spy/utilities/setup) for the cleanup a shared test environment
   needs.
 - [Per-file `TestBed` diagnostics](https://asdalexey.github.io/vitest-auto-spy/adapters/angular#where-a-spec-spends-its-time): which specs
@@ -35183,19 +36567,28 @@ it:
 ## Sources and dates
 
 **Where the numbers come from**
-Download counts cover the npm window **2026-07-29 → 2026-08-27**, from a survey dated
-**2026-08-29**. Versions, publish dates, dependency lists, repository status and quoted typings were
-re-read from the npm registry and the published packages on **2026-08-30**. Every one reproduced.
-Treat all of it as a dated snapshot and re-check before quoting.
+Download counts cover one npm week, **2026-11-29 → 2026-12-05**, read from
+`api.npmjs.org/downloads/point` on **2026-12-06**. Versions, publish dates and dependency lists were
+re-read from the npm registry the same day. Every competitor capability this page changed was
+re-checked in the published package of the current major: `vitest-mock-extended` 6.0.1,
+`jest-mock-extended` 4.0.2, `@suites/unit` 4.1.3 with `@suites/doubles.vitest` 4.1.3, `ng-mocks`
+14.18.6, `@testing-library/angular` 19.6.0, `@golevelup/ts-vitest` 4.0.1, `@openng/spectator` 1.0.2,
+`vitest-when` 1.0.0 and Vitest 5.1.2. Treat all of it as a dated snapshot and re-check before quoting.
 
-Re-verified since:
+What changed since the previous check (2026-09-04):
 
-- **2026-09-04**: both `@testing-library/angular` `createMock` defects under [Angular](#angular),
-  re-read in the published 19.4.2 package. Both still hold at the same two lines. Both were
-  reproduced by running the published module; the output is on
-  [Migrating from @testing-library/angular](https://asdalexey.github.io/vitest-auto-spy/migrating-testing-library-angular).
-- **2026-09-04**: every version and publish date in the two status tables, re-read from the registry.
-  Every one reproduced.
+- `vitest-mock-extended` 6 and `jest-mock-extended` 4.0.2: no capability cell changed.
+- `@suites/unit` 4: the `postinstall` typing patch is gone, an injection-js adapter arrived and the
+  Sinon adapter stayed on 3.x. Its Proxy still answers every property.
+- `@testing-library/angular` 19.6.0: both `createMock` defects under [Angular](#angular) still hold
+  at the same two lines.
+- `@openng/spectator` 1.0.2 no longer imports `@angular/platform-browser-dynamic`.
+- `vitest-when` 1.0.0 bundles its matcher code, so pnpm needs no extra install.
+- `testdouble` shipped 4.0.0 and left the table of packages that stopped shipping.
+- `sinon`'s dependency list was wrong here: three `@sinonjs/*` packages and `diff`, not four.
+
+Earlier checks that still stand:
+
 - **2026-09-04**: every performance figure on this page, re-run in full. These are this package's
   own measurements; the full tables are in [Performance](https://asdalexey.github.io/vitest-auto-spy/core/performance).
 
