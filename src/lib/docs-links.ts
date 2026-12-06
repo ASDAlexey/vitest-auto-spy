@@ -81,6 +81,7 @@ export const createSpyFromClassReturns =
   'https://asdalexey.github.io/vitest-auto-spy/core/create-spy-from-class#returns-—-the-value-where-the-spy-is-built';
 export const mockConstructor = 'https://asdalexey.github.io/vitest-auto-spy/utilities/constructor-doubles#mockconstructor-factory-name';
 export const controlHelpers = 'https://asdalexey.github.io/vitest-auto-spy/core/control-helpers';
+export const calledWithLimits = 'https://asdalexey.github.io/vitest-auto-spy/core/control-helpers#one-call-or-n-—-once-times';
 export const mustBeCalledWith = 'https://asdalexey.github.io/vitest-auto-spy/core/control-helpers#what-a-mustbecalledwith-failure-prints';
 export const lenientCalledWithMiss =
   'https://asdalexey.github.io/vitest-auto-spy/core/control-helpers#cause-and-effect-why-calledwith-and-not-mockreturnvalue';
@@ -104,9 +105,12 @@ export const narrow =
   'https://asdalexey.github.io/vitest-auto-spy/utilities/fixtures#narrow-value-predicate-—-the-branch-a-test-knows-it-got';
 export const nestUnitRefusals = 'https://asdalexey.github.io/vitest-auto-spy/adapters/nestjs#what-it-refuses-and-what-the-message-says';
 export const nestHttpContext = 'https://asdalexey.github.io/vitest-auto-spy/adapters/nestjs#createhttpexecutioncontext';
+export const nestInjectSpy = 'https://asdalexey.github.io/vitest-auto-spy/adapters/nestjs#what-the-entry-exports';
 export const nestParamDecorator = 'https://asdalexey.github.io/vitest-auto-spy/adapters/nestjs#invokenestparamdecorator';
 export const observableAssertions = 'https://asdalexey.github.io/vitest-auto-spy/core/observable-assertions';
 export const observableFailures = 'https://asdalexey.github.io/vitest-auto-spy/core/observable-assertions#failure-messages';
+export const observableSynchronousOutputs =
+  'https://asdalexey.github.io/vitest-auto-spy/core/observable-assertions#synchronous-outputs-without-subscriptions';
 export const observerStubsHandle = 'https://asdalexey.github.io/vitest-auto-spy/utilities/observer-stubs#the-handle';
 export const observerStubsInstall =
   'https://asdalexey.github.io/vitest-auto-spy/utilities/observer-stubs#install-it-in-beforeeach-never-in-beforeall';
