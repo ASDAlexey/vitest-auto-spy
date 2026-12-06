@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" width="1120" height="704" viewBox="0 0 1120 704" role="img" aria-labelledby="title description" aria-label="The codemod prints a diff without writing, applies it with --write, and --verify confirms nothing is left to migrate.">
+  <title id="title">Preview the migration, then write it</title>
+  <desc id="description">A dry run of npx vitest-auto-spy codemod on user.service.spec.ts prints a diff: the jest-auto-spies import moves to vitest-auto-spy, an import type of Mock from vitest is added, jest.Mock&lt;void, [string]&gt; becomes Mock&lt;(arg0: string) =&gt; void&gt;, and jest.fn() becomes vi.fn(). Running it with --write applies the 3 edits, and --verify reports Nothing left to migrate.</desc>
+  <defs>
+    <linearGradient id="accent" x2="1" y2="0">
+      <stop stop-color="#5eead4"/>
+      <stop offset=".48" stop-color="#2dd4bf"/>
+      <stop offset="1" stop-color="#38bdf8"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".23" cy="0" r=".82" gradientTransform="scale(1 .62)">
+      <stop stop-color="#134e4a" stop-opacity=".74"/>
+      <stop offset="1" stop-color="#0d1012" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M0 36V0h36" fill="none" stroke="#65efd7" stroke-opacity=".07"/>
+    </pattern>
+    <style>
+      svg { font-family: system-ui, sans-serif; }
+      text { fill: #e6efee; }
+      .code { white-space: pre; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .muted { fill: #9fb0b2; }
+      .signal, .api { fill: #5eead4; }
+      .keyword { fill: #93c5fd; }
+      .literal { fill: #b6e58e; }
+      .del { fill: #f87171; }
+      .add { fill: #5eead4; }
+      .p1, .p2 { opacity: 0; }
+      @media (prefers-reduced-motion: no-preference) {
+      @keyframes p1 {
+        0% { opacity: 1; }
+        31.667% { opacity: 1; }
+        32.5% { opacity: 0; }
+        97.5% { opacity: 0; }
+        100% { opacity: 1; }
+      }
+      @keyframes p2 {
+        0% { opacity: 0; }
+        32.5% { opacity: 0; }
+        33.333% { opacity: 1; }
+        63.333% { opacity: 1; }
+        64.167% { opacity: 0; }
+        100% { opacity: 0; }
+      }
+      @keyframes p3 {
+        0% { opacity: 0; }
+        64.167% { opacity: 0; }
+        65% { opacity: 1; }
+        96.111% { opacity: 1; }
+        97.5% { opacity: 0; }
+        100% { opacity: 0; }
+      }
+        .p1 { animation: p1 18s linear infinite; }
+        .p2 { animation: p2 18s linear infinite; }
+        .p3 { animation: p3 18s linear infinite; }
+      }
+    </style>
+  </defs>
+  <rect x=".5" y=".5" width="1119" height="703" rx="21" fill="#0d1012" stroke="#232a2d"/>
+  <rect x="1" y="1" width="1118" height="702" rx="20" fill="url(#glow)"/>
+  <rect x="1" y="1" width="1118" height="702" rx="20" fill="url(#grid)"/>
+  <rect x="44" y="33" width="33" height="3" rx="1.5" fill="url(#accent)"/>
+  <text x="90" y="41" class="mono signal" font-size="17">vitest-auto-spy</text>
+  <text x="44" y="99" font-size="40" font-weight="700">Preview the migration, then write it</text>
+  <text x="46" y="134" class="mono muted" font-size="20">npx vitest-auto-spy codemod</text>
+  <rect x="44.5" y="164.5" width="1031" height="495" rx="14" fill="#101517" stroke="#303d40"/>
+  <path d="M45 211.5h1030M45 610.5h1030" fill="none" stroke="#273438"/>
+  <circle cx="70" cy="188" r="5" fill="#64777a"/>
+  <circle cx="85" cy="188" r="5" fill="#465c60"/>
+  <circle cx="100" cy="188" r="5" fill="#2dd4bf"/>
+  <text x="123" y="194" class="mono muted" font-size="17">src/user.service.spec.ts</text>
+  <text x="1052" y="194" text-anchor="end" class="mono muted p1" font-size="17">codemod</text>
+  <text x="1052" y="194" text-anchor="end" class="mono muted p2" font-size="17">codemod --write</text>
+  <text x="1052" y="194" text-anchor="end" class="mono muted p3" font-size="17">codemod --verify</text>
+  <rect x="57" y="250" width="1006" height="26" rx="5" fill="#3a1d22"/>
+  <rect x="57" y="250" width="3" height="26" rx="1.5" fill="#f87171"/>
+  <rect x="57" y="276" width="1006" height="26" rx="5" fill="#153a37"/>
+  <rect x="57" y="276" width="3" height="26" rx="1.5" fill="#2dd4bf"/>
+  <rect x="57" y="302" width="1006" height="26" rx="5" fill="#153a37"/>
+  <rect x="57" y="302" width="3" height="26" rx="1.5" fill="#2dd4bf"/>
+  <rect x="57" y="380" width="1006" height="26" rx="5" fill="#3a1d22"/>
+  <rect x="57" y="380" width="3" height="26" rx="1.5" fill="#f87171"/>
+  <rect x="57" y="406" width="1006" height="26" rx="5" fill="#153a37"/>
+  <rect x="57" y="406" width="3" height="26" rx="1.5" fill="#2dd4bf"/>
+  <rect x="57" y="458" width="1006" height="26" rx="5" fill="#3a1d22"/>
+  <rect x="57" y="458" width="3" height="26" rx="1.5" fill="#f87171"/>
+  <rect x="57" y="484" width="1006" height="26" rx="5" fill="#153a37"/>
+  <rect x="57" y="484" width="3" height="26" rx="1.5" fill="#2dd4bf"/>
+  <g class="mono code" font-size="17" xml:space="preserve">
+    <text x="76" y="243" class="muted">@@ -1,14 +1,15 @@</text>
+    <text x="76" y="269"><tspan class="del">-</tspan><tspan x="98"><tspan class="keyword">import</tspan> { <tspan class="api">createSpyFromClass</tspan>, <tspan class="api">Spy</tspan> } <tspan class="keyword">from</tspan> <tspan class="literal">'jest-auto-spies'</tspan>;</tspan></text>
+    <text x="76" y="295"><tspan class="add">+</tspan><tspan x="98"><tspan class="keyword">import</tspan> { <tspan class="api">createSpyFromClass</tspan>, <tspan class="api">Spy</tspan> } <tspan class="keyword">from</tspan> <tspan class="literal">'vitest-auto-spy'</tspan>;</tspan></text>
+    <text x="76" y="321"><tspan class="add">+</tspan><tspan x="98"><tspan class="keyword">import</tspan> <tspan class="keyword">type</tspan> { <tspan class="api">Mock</tspan> } <tspan class="keyword">from</tspan> <tspan class="literal">'vitest'</tspan>;</tspan></text>
+    <text x="98" y="347"><tspan class="keyword">import</tspan> { ApiService } <tspan class="keyword">from</tspan> <tspan class="literal">'./api.service'</tspan>;</text>
+    <text x="98" y="373" class="muted">⋮</text>
+    <text x="76" y="399"><tspan class="del">-</tspan><tspan x="98">  <tspan class="keyword">let</tspan> onLoad: <tspan class="api">jest</tspan>.<tspan class="api">Mock</tspan>&lt;void, [string]&gt;;</tspan></text>
+    <text x="76" y="425"><tspan class="add">+</tspan><tspan x="98">  <tspan class="keyword">let</tspan> onLoad: <tspan class="api">Mock</tspan>&lt;(arg0: string) =&gt; void&gt;;</tspan></text>
+    <text x="98" y="451" class="muted">⋮</text>
+    <text x="76" y="477"><tspan class="del">-</tspan><tspan x="98">    onLoad = <tspan class="api">jest</tspan>.<tspan class="api">fn</tspan>();</tspan></text>
+    <text x="76" y="503"><tspan class="add">+</tspan><tspan x="98">    onLoad = <tspan class="api">vi</tspan>.<tspan class="api">fn</tspan>();</tspan></text>
+  </g>
+  <rect x="57.5" y="526.5" width="326" height="70" rx="9" fill="#151e20" stroke="#293537"/>
+  <circle cx="89.5" cy="561.5" r="14" fill="#172125" stroke="#3b5557"/>
+  <g class="p1">
+    <rect x="57.5" y="526.5" width="326" height="70" rx="9" fill="#123331" stroke="#2dd4bf"/>
+    <circle cx="89.5" cy="561.5" r="14" fill="#2dd4bf"/>
+  </g>
+  <text x="89.5" y="566.5" text-anchor="middle" class="mono muted" font-size="15" font-weight="600">1</text>
+  <text x="89.5" y="566.5" text-anchor="middle" class="mono p1" font-size="15" font-weight="700" style="fill:#06231e">1</text>
+  <text x="117.5" y="555" font-size="21" font-weight="650">Preview</text>
+  <text x="117.5" y="581" class="muted" font-size="17">Prints the diff, writes nothing</text>
+  <rect x="397.5" y="526.5" width="326" height="70" rx="9" fill="#151e20" stroke="#293537"/>
+  <circle cx="429.5" cy="561.5" r="14" fill="#172125" stroke="#3b5557"/>
+  <g class="p2">
+    <rect x="397.5" y="526.5" width="326" height="70" rx="9" fill="#123331" stroke="#2dd4bf"/>
+    <circle cx="429.5" cy="561.5" r="14" fill="#2dd4bf"/>
+  </g>
+  <text x="429.5" y="566.5" text-anchor="middle" class="mono muted" font-size="15" font-weight="600">2</text>
+  <text x="429.5" y="566.5" text-anchor="middle" class="mono p2" font-size="15" font-weight="700" style="fill:#06231e">2</text>
+  <text x="457.5" y="555" font-size="21" font-weight="650">Apply</text>
+  <text x="457.5" y="581" class="muted" font-size="17">Re-run with --write</text>
+  <rect x="737.5" y="526.5" width="326" height="70" rx="9" fill="#151e20" stroke="#293537"/>
+  <circle cx="769.5" cy="561.5" r="14" fill="#172125" stroke="#3b5557"/>
+  <g class="p3">
+    <rect x="737.5" y="526.5" width="326" height="70" rx="9" fill="#123331" stroke="#2dd4bf"/>
+    <circle cx="769.5" cy="561.5" r="14" fill="#2dd4bf"/>
+  </g>
+  <text x="769.5" y="566.5" text-anchor="middle" class="mono muted" font-size="15" font-weight="600">3</text>
+  <text x="769.5" y="566.5" text-anchor="middle" class="mono p3" font-size="15" font-weight="700" style="fill:#06231e">3</text>
+  <text x="797.5" y="555" font-size="21" font-weight="650">Verify</text>
+  <text x="797.5" y="581" class="muted" font-size="17">--verify fails CI on leftovers</text>
+  <g class="p1">
+    <path d="M60 641s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" fill="none" stroke="#5eead4" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="71" cy="641" r="3" fill="none" stroke="#5eead4" stroke-width="2"/>
+    <text x="91" y="647" class="signal" font-size="19" font-weight="600">Dry run, nothing is written</text>
+    <text x="1052" y="647" text-anchor="end" class="mono muted" font-size="17">1 file would change, 3 edits</text>
+  </g>
+  <g class="p2">
+    <path d="M63 649l2-7 11-11 5 5-11 11z" fill="none" stroke="#5eead4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="91" y="647" class="signal" font-size="19" font-weight="600">The same edits, written</text>
+    <text x="1052" y="647" text-anchor="end" class="mono muted" font-size="17">1 file written, 3 edits</text>
+  </g>
+  <g class="p3">
+    <path d="M62 641l5 5 10-10" fill="none" stroke="#5eead4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="91" y="647" class="signal" font-size="19" font-weight="600">No legacy patterns left</text>
+    <text x="1052" y="647" text-anchor="end" class="mono muted" font-size="17">Nothing left to migrate.</text>
+  </g>
+</svg>
