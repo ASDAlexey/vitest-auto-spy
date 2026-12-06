@@ -60,11 +60,11 @@ import { ApiService, UserService } from './user.service';
 
 it('loads a user through the API', async () => {
   TestBed.configureTestingModule({ providers: [provideAutoSpy(ApiService)] });
-  const api = injectSpy(ApiService);
-  api.get.resolveWith({ id: 1, name: 'Ada' });
+  const apiService = injectSpy(ApiService);
+  apiService.get.resolveWith({ id: 1, name: 'Ada' });
 
   await expect(TestBed.inject(UserService).load(1)).resolves.toEqual({ id: 1, name: 'Ada' });
-  expect(api.get).toHaveBeenCalledWith('/users/1');
+  expect(apiService.get).toHaveBeenCalledWith('/users/1');
 });
 ```
 
@@ -75,6 +75,10 @@ ng test
 ```
 
 The test passes when `load(1)` returns the preset user and calls the spy with `/users/1`.
+
+With `{ strict: true }`, a missing response fails at the call instead of returning `undefined`.
+Try it: pass `{ strict: true }` as the second argument to `provideAutoSpy`, remove the
+`apiService.get.resolveWith(...)` line, and run the test. Restore the line to make the test pass again.
 
 ## Next steps
 

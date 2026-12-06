@@ -215,7 +215,7 @@ export interface AddThrowHelper {
 }
 
 /** Helpers attached to an `Observable`-returning spy. */
-export interface AddObservableSpyMethods<T> {
+export interface AddObservableSpyMethods<T, Property extends boolean = false> {
   /**
    * Emit `value` — buffered, so a subscription taken afterwards still receives it.
    *
@@ -233,7 +233,8 @@ export interface AddObservableSpyMethods<T> {
   nextWith(value?: T): void;
   /** Emit one value then complete. */
   nextOneTimeWith(value?: T): void;
-  nextWithValues(valuesConfigs: ValueConfig<T>[]): void;
+  /** Use `{ mode: 'push' }` on a property spy to run the sequence on its backing subject. */
+  nextWithValues(valuesConfigs: ValueConfig<T>[], ...options: Property extends true ? [options?: { mode: 'push' }] : []): void;
   nextWithPerCall(valuesPerCall?: ValueConfigPerCall<T>[]): SubjectOf<T>[];
   throwWith(value: unknown): void;
   complete(): void;
@@ -749,7 +750,7 @@ export type Spy<T, Options extends SpyOptions = SpyOptions> = AddAccessorsSpies<
       : NonNullable<T[K]> extends Func
         ? AddSpyMethodsByReturnTypes<SelectOverload<NonNullable<T[K]>, Options, K>> | Extract<T[K], null | undefined>
         : NonNullable<T[K]> extends ObservableLike<infer O>
-          ? Extract<T[K], null | undefined> | (AddObservableSpyMethods<O> & NonNullable<T[K]> & ObservablePropSpyMethods)
+          ? Extract<T[K], null | undefined> | (AddObservableSpyMethods<O, true> & NonNullable<T[K]> & ObservablePropSpyMethods)
           : T[K];
   };
 
