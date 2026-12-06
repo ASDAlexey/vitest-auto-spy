@@ -15,6 +15,12 @@ when only a type does, `createMock<T>(partial)` when the double is read rather t
 spied method earns helpers from its return type — `calledWith`/`mustBeCalledWith` always,
 `resolveWith`/`rejectWith` for a `Promise`, `nextWith`/`throwWith` for an `Observable`.
 
+## Markdown quick links
+
+- [Installation and adapter errors](https://asdalexey.github.io/vitest-auto-spy/markdown/installation.md) · [Установка и ошибки адаптера](https://asdalexey.github.io/vitest-auto-spy/markdown/ru/installation.md)
+- [Choosing a factory](https://asdalexey.github.io/vitest-auto-spy/markdown/choose-a-factory.md) · [Выбор фабрики](https://asdalexey.github.io/vitest-auto-spy/markdown/ru/choose-a-factory.md)
+- [Fixing strict-mode errors](https://asdalexey.github.io/vitest-auto-spy/markdown/strict-mode.md) · [Исправление ошибок строгого режима](https://asdalexey.github.io/vitest-auto-spy/markdown/ru/strict-mode.md)
+
 ## Core
 
 - [Getting started](https://asdalexey.github.io/vitest-auto-spy/core/introduction): Install vitest-auto-spy and write your first Angular spec with a typed spy of a whole service, on Vitest.
