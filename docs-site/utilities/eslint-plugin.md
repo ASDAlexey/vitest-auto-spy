@@ -95,7 +95,7 @@ need different severities.
 
 ### 3. Type information: only four rules need it {#_3-type-information-is-optional-and-one-rule-wants-it}
 
-Fifty-four rules read only the file itself. They work without `parserOptions.project`, add no
+Fifty-seven rules read only the file itself. They work without `parserOptions.project`, add no
 noticeable lint time, and work even when your specs are not in any `tsconfig`.
 
 Four rules read TypeScript types:
@@ -116,9 +116,9 @@ languageOptions: {
 
 ### 4. What the first run looks like
 
-On an existing project, expect the first run to be red. The recommended preset treats 46 rules as errors.
+On an existing project, expect the first run to be red. The recommended preset treats 47 rules as errors.
 
-Thirteen rules are `warn`. They show up in the output but do not fail the build:
+Fourteen rules are `warn`. They show up in the output but do not fail the build:
 
 - **A cost, not a defect:** [`prefer-render-shallow`](/utilities/eslint-rules#prefer-render-shallow).
 - **Evidence is a guess from one file:**
@@ -134,6 +134,7 @@ Thirteen rules are `warn`. They show up in the output but do not fail the build:
 - **A shorter or clearer spelling of correct code:**
   [`prefer-spy-on-own-method`](/utilities/eslint-rules#prefer-spy-on-own-method),
   [`prefer-to-have-signal-value`](/utilities/eslint-rules#prefer-to-have-signal-value),
+  [`prefer-typed-overrides`](/utilities/eslint-rules#prefer-typed-overrides),
   [`no-redundant-as-instance`](/utilities/eslint-rules#no-redundant-as-instance).
 - **Only the author knows the fix:**
   [`no-unasserted-console-spy`](/utilities/eslint-rules#no-unasserted-console-spy).
@@ -160,7 +161,7 @@ leave them on.
 
 | You are                                    | What the plugin does for you                                                                       |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| writing Vitest, never used Jasmine or Jest | the 52 core rules work; the four Jasmine rules never fire                                          |
+| writing Vitest, never used Jasmine or Jest | the 57 core rules work; the four Jasmine rules never fire                                          |
 | moving off `jest-auto-spies` / Jest        | the core rules do the work; `no-done-callback` and `prefer-as-spy` catch the most                  |
 | moving off `jasmine-auto-spies`            | all 61 rules; set `prefer-native-spy-api` to `'off'` until the Jasmine compatibility layer is gone |
 
@@ -282,7 +283,7 @@ last spread, as in the example, or the spreads overwrite them.
 
 Before you downgrade everything, look at what the first run really contains:
 
-- The twelve `warn` rules are already warnings. `prefer-render-shallow` is often the loudest rule on
+- The fourteen `warn` rules are already warnings. `prefer-render-shallow` is often the loudest rule on
   a component project, so check how much of the first run it accounts for.
 - `no-compile-components`, `no-redundant-mock-reset` and `no-relative-mock-under-builder` stay
   silent until their option (or, for the last two, your config or a builder target) tells them how
@@ -710,7 +711,7 @@ failure on its own. Four guard against a red test whose message is already clear
 compile error.
 
 This column is evidence, not severity. The config does not set severity from it; how loud a
-finding is belongs to your project. The thirteen `warn` rules are graded on other grounds, listed in
+finding is belongs to your project. The fourteen `warn` rules are graded on other grounds, listed in
 [What the first run looks like](#_4-what-the-first-run-looks-like).
 
 The four Jasmine rules were not probed this way, because their subject is a migration, not runner

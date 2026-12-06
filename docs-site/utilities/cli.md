@@ -201,8 +201,9 @@ suite is not a failing one. If your suite is built by the Angular builder, Nx or
 [When a bare run is not your suite](#when-a-bare-run-is-not-your-suite) first.
 
 **For CI, add `perf --gate`.** It fails only over a file or a test body that is slow compared with the
-rest of the same run, re-measures it on its own first, and explains the cause from a CPU profile. See
-[The gate](#the-gate).
+rest of the same run. Before it fails, it re-measures that file on its own and explains the cause from
+a CPU profile. See [The gate](#the-gate), or copy the
+[ready job with a cached history](#a-perf-gate-job-with-a-cached-history).
 
 ### Read the perf report
 
@@ -274,7 +275,7 @@ CPU time over the whole run. Below that, `perf` says so and names no files.
 A few extra lines appear under the header only when they have something to say:
 
 - `` `ng test` took 8.70s end to end, 3.50s of it outside the run Vitest timed `` — when `perf` ran the
-  command itself and a second or more went to building, bundling, starting, exiting, coverage
+  command itself and a second or more went elsewhere: building, bundling, starting, exiting, coverage
   reports or a hang.
 - `setupAutoSpy hooks 14ms, 7.2% of the tests phase` — what the library's own per-test hooks cost.
   They are timed only during a `perf` run.
@@ -309,8 +310,8 @@ without `--gate`, so a plain report and a gated run agree about what is over.
 
 A bare `vitest run` reads the config in the current directory. In many repositories there is none:
 the Angular builder, an Nx target or a script assembles the suite. A bare run then uses Vitest's
-defaults — no `globals`, no path aliases, every `*.spec.*` in the tree — and every file fails to
-collect, while the phase table still looks plausible.
+defaults: no `globals`, no path aliases, every `*.spec.*` in the tree. Every file fails to collect,
+while the phase table still looks plausible.
 
 `perf` checks this before it runs anything. It runs Vitest itself only when the repository has a root
 `vite(st).config.*` or a `test` script that calls `vitest`; otherwise it stops. (On Vitest 2 and 3 a `vitest.workspace.*` or
@@ -370,9 +371,9 @@ On a builder target, pass `--reporters=vitest-auto-spy/perf-reporter`. A CI job 
 `perf` exits 2 when it has nothing to read. Each case prints its own message:
 
 - no Vitest installed in `--cwd`, or the package's reporter file missing from `dist`;
-- the Vitest run wrote no report — if the `--command` exited non-zero, the run failed, so make it
-  pass first; if it exited 0, the config it reached does not attach the reporter, and the message
-  prints [the two lines to add](#when-a-bare-run-is-not-your-suite);
+- the Vitest run wrote no report. If the `--command` exited non-zero, the run failed: make it pass
+  first. If it exited 0, the config it reached does not attach the reporter; the message prints
+  [the two lines to add](#when-a-bare-run-is-not-your-suite);
 - a `--json` path that does not exist, a file that is not valid JSON, JSON that is not a perf report,
   or a report format this version does not read;
 - a report in which no test body ran;
@@ -392,16 +393,19 @@ Vitest reports as interrupted (Ctrl-C, a signal or `--bail`) counts as unfinishe
 
 ### The gate
 
-If two Vitest projects run the same spec, the gate judges each project separately. If an older report repeats a path without project names, `--gate` exits with code `2` instead of choosing a reading. Record a fresh report with named projects; omit `--gate` to inspect the old timings.
-Without flags, `perf` only advises; `--gate` is what makes it fail CI. (`--fail-on`, `--fail-on-red`
-and `--fail-on-flaky` can add exit 1 for other reasons.) The gate fails over a test body or a file that is
-slow compared with the rest of the same run, and only after re-measuring it on its own.
+Without flags, `perf` only advises; `--gate` is what makes it fail CI. The gate fails over a test body
+or a file that is slow compared with the rest of the same run. It fails only after re-measuring that
+file on its own. `--fail-on`, `--fail-on-red` and `--fail-on-flaky` can add exit 1 for other reasons.
 
 ```bash
 npx vitest-auto-spy perf --gate
 npx vitest-auto-spy perf --gate --command 'npm test -- {paths:--include=}'   # your own harness
 npx vitest-auto-spy perf --gate --gate-only src/app/cart.spec.ts,src/app/user.spec.ts
 ```
+
+If two Vitest projects run the same spec, the gate judges each project separately. An older report
+that repeats a path without project names makes `--gate` exit 2: record a fresh report, or drop
+`--gate` to read the old timings.
 
 **What is over budget.** The gate judges only test bodies and hooks (the `tests` phase), never the
 environment or imports, which depend on the machine.
@@ -418,10 +422,10 @@ whole-run budget (off by default).
 
 **Nothing fails on one reading.** Every candidate is re-measured on its own, through the same
 `--command`. A file that is fast on its own is reported as **not reproduced** — a note, not a failure:
-it was slow because it shared a worker. When re-measuring is impossible (a `--command` without
-`{paths}`, or `--json` without `--command` on a report that recorded no Vitest config), the gate
-reports its candidates as warnings and does not fail on them. `--no-confirm` gates on a single reading
-instead.
+it was slow because it shared a worker. When re-measuring is impossible, the gate reports its
+candidates as warnings and does not fail on them. That happens with a `--command` without `{paths}`,
+or with `--json` and no `--command` on a report that recorded no Vitest config. `--no-confirm` gates
+on a single reading instead.
 
 **`--json` alone re-measures too.** The perf reporter records the Vitest config file the suite ran
 with. With `--json` and no `--command`, the gate runs `vitest run --config <that file>` over the
@@ -510,9 +514,9 @@ How to read the card:
 - **where the time went** — shares of the sampled CPU time. A function counts once per sample however
   deep it recurses, so the lines add up to more than 100 %: `setUpWith` includes the change detection
   under it.
-- **likely cause** — at most two sentences, each from a stated rule: more than half the time in hooks,
-  one test three times the next, a DOM or framework package over 20 %, garbage collection over 10 %.
-  It is absent when no rule fires.
+- **likely cause** — at most two sentences, each from a stated rule. The rules: more than half the
+  time in hooks, one test three times the next, a DOM or framework package over 20 %, garbage
+  collection over 10 %. It is absent when no rule fires.
 
 **On an Angular spec** the card adds an `angular` row: TestBed set-up (`configureTestingModule`,
 `compileComponents`, `resetTestingModule`, the `override*` calls), component creation, change
@@ -732,9 +736,9 @@ Each author then gets a file they never opened. The four flags below fix that. N
 file that the plain gate would pass. A finding that becomes a warning is still printed, with the
 reason.
 
-**`--changed [ref]` — judge only spec files the change reaches.** The gate collects the changed files:
-the diff against the merge base of `ref` and `HEAD` (the last commit both share), plus uncommitted and
-untracked files. It then judges only the spec files that import a changed file, directly or through
+**`--changed [ref]` — judge only spec files the change reaches.** The gate collects the changed files.
+They are the diff against the merge base of `ref` and `HEAD` (the last commit both share), plus
+uncommitted and untracked files. It then judges only the spec files that import a changed file, directly or through
 other files. Imports are followed the way
 [`ng-test --changed`](#ng-test-—-sharding-and-changed-only-runs-under-the-angular-builder) follows
 them: relative imports and tsconfig `paths` aliases. A changed template or stylesheet counts for the
@@ -1079,6 +1083,117 @@ runtime dependencies of its own.
 Every command is safe to pipe. `npx vitest-auto-spy codemod | head` closes the pipe early; the command
 stops writing and exits with the code it had already decided on, without an `EPIPE` stack trace.
 
+### A `perf --gate` job with a cached history
+
+A starting point for a suite with a root Vitest config. The default branch records each run into
+`perf-history.jsonl`, and every merge request is gated against that history. The file lives in the CI
+cache, so nothing is committed. Under the Angular builder or Nx, add the `--command` from
+[When a bare run is not your suite](#when-a-bare-run-is-not-your-suite) to both `perf` lines.
+
+**What the exit code of `perf --gate` means:**
+
+| Exit | What happened                                                                                         | What to do                                       |
+| ---- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `0`  | Nothing over budget, or every candidate was fast on its own (`not reproduced`)                        | Nothing                                          |
+| `1`  | A slow file or test body was confirmed on its own; the finding prints its cause                       | Fix the test, or change a budget flag on purpose |
+| `2`  | Nothing could be judged: the suite failed or did not finish, there was no report, or a flag was wrong | Fix the run first; never read it as a pass       |
+
+The recording command exits 0 even over a slow test. It exits 2 only when it has nothing to record: no
+report, or a run that did not finish.
+
+**GitLab CI:**
+
+```yaml
+default:
+  image: node:22
+
+perf-record:
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  cache:
+    key: perf-history
+    paths: [perf-history.jsonl]
+  script:
+    - npm ci
+    - npx vitest-auto-spy perf --baseline perf-history.jsonl --update-baseline
+
+perf-gate:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  cache:
+    key: perf-history
+    paths: [perf-history.jsonl]
+    policy: pull
+  script:
+    - npm ci
+    - npx vitest-auto-spy perf --gate --baseline perf-history.jsonl --code-quality gl-code-quality.json
+  artifacts:
+    when: always
+    reports:
+      codequality: gl-code-quality.json
+```
+
+The cache has to reach the merge request job: see the three cache settings under
+[Fail a merge request only for what it changed](#fail-a-merge-request-only-for-what-it-changed).
+
+**GitHub Actions.** The history is saved only from the default branch; a pull request restores it:
+
+```yaml
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - uses: actions/cache/restore@v4
+        with:
+          path: perf-history.jsonl
+          key: perf-history-${{ github.run_id }}
+          restore-keys: perf-history-
+      - if: github.event_name == 'push'
+        run: npx vitest-auto-spy perf --baseline perf-history.jsonl --update-baseline
+      - if: github.event_name == 'push'
+        uses: actions/cache/save@v4
+        with:
+          path: perf-history.jsonl
+          key: perf-history-${{ github.run_id }}
+      - if: github.event_name == 'pull_request'
+        run: npx vitest-auto-spy perf --gate --baseline perf-history.jsonl
+```
+
+Until three runs are recorded there is no growth check. Before the first one, the gate also prints
+`No history to compare against at …`. Either way it judges on the budgets alone.
+
+**Rolling it out on a suite that is already slow.** Let exit 1 warn for a while, and keep exit 2
+failing: a red suite or a broken command must never pass. In GitLab, add to `perf-gate`:
+
+```yaml
+allow_failure:
+  exit_codes: [1]
+```
+
+In GitHub Actions, `continue-on-error` cannot tell the codes apart, so check the code in the step:
+
+```yaml
+- if: github.event_name == 'pull_request'
+  run: |
+    status=0
+    npx vitest-auto-spy perf --gate --baseline perf-history.jsonl || status=$?
+    if [ "$status" -eq 1 ]; then echo "::warning::perf --gate confirmed a slow test; see the log"; exit 0; fi
+    exit "$status"
+```
+
+To fail a merge request only for the specs its diff reaches, add `--changed` and `--debt warn`; see
+[Fail a merge request only for what it changed](#fail-a-merge-request-only-for-what-it-changed).
+
 ## Doctor checks
 
 Every `doctor` finding links to its entry here. Each entry says what the check reports, why it
@@ -1333,8 +1448,8 @@ runs, keyed on the lockfile hash.
 It also fires when `environment` is already `all` or `ci` but no CI config caches the directory: every
 run then starts with an empty cache. `environment: none` and `enabled: false` are taken as decisions
 and not reported. When every CI config only includes jobs from another repository (`include:` with
-`project:`, `remote:`, `component:` or `template:`), doctor cannot see what those jobs cache, so this
-second case is not reported.
+`project:`, `remote:`, `component:` or `template:`), doctor cannot see what those jobs cache. This
+second case is then not reported.
 
 #### `builder-setup-unreached`
 
@@ -1621,13 +1736,13 @@ pass, and the run stays green with an empty report.
 ### Vitest 5 upgrade
 
 These checks find what breaks or changes when you move from Vitest 4 to 5. Unless an entry says
-otherwise, a finding is an **error on Vitest 5** (it is broken now) and a **note on Vitest 4** (fix it
-before the upgrade; the exit code does not move).
+otherwise, a finding is an **error on Vitest 5**: it is broken now. On Vitest 4 it is a **note**: fix
+it before the upgrade; the exit code does not move.
 
 Every check reads the Vitest version from the nearest `node_modules` up the tree. It also counts
-Vitest as installed when a workspace root's `package.json` declares it — the walk stops at the first
-directory with a `workspaces` field, a `.git` or a `pnpm-workspace.yaml` — so `doctor` works inside a
-workspace package.
+Vitest as installed when a workspace root's `package.json` declares it, so `doctor` works inside a
+workspace package. The walk up stops at the first directory with a `workspaces` field, a `.git` or a
+`pnpm-workspace.yaml`.
 
 #### `vitest-5-removed`
 
@@ -1750,7 +1865,7 @@ test:
 
 **Reports** an import of `@vitest/expect` or `@vitest/runner`, or a `declare module '@vitest/expect'`.
 
-**Why it matters:** Vitest 5 bundles both packages and no longer depends on them. The import resolves
+**Why it matters:** Vitest 5 bundles both packages and does not depend on them. The import resolves
 to a stale separate copy or to nothing: `expect.extend` through it registers nothing on the `expect`
 your tests call, and the type augmentation types nothing.
 
@@ -1763,7 +1878,7 @@ remove the packages from `package.json`.
 **Reports** a one-parameter `interface Matchers<T = any>` inside `declare module 'vitest'`, or matchers
 declared on the global `jest.Matchers`.
 
-**Why it matters:** Vitest 5 declares `Matchers<R, T>`, so the one-parameter form no longer merges. In a
+**Why it matters:** Vitest 5 declares `Matchers<R, T>`, so the one-parameter form does not merge. In a
 `.ts` file that is TS2428; in a `.d.ts` under `skipLibCheck` there is no error at all, and your
 matchers return the wrong type. The global `jest.Matchers` is gone too, so matchers declared there are
 missing at the call (TS2339).
@@ -1979,16 +2094,16 @@ project:
 // @vitest-environment node
 ```
 
-- **Only proven files are named.** A spec is a candidate only when it, the setup files, and every
-  repository module they import were read, none mentions a DOM name, and every package they import is
-  on a short DOM-free list (`vitest`, `rxjs`, `date-fns`, `lodash`, `zod`, …). Anything it cannot
-  resolve is **undecided**, never assumed safe: a wrong guess fails your suite with `document is not
-defined`.
+- **Only proven files are named.** A spec is a candidate only when three things hold. It, the setup
+  files, and every repository module they import were read. None of them mentions a DOM name. Every
+  package they import is on a short DOM-free list (`vitest`, `rxjs`, `date-fns`, `lodash`, `zod`, …).
+  Anything it cannot resolve is **undecided**, never assumed safe: a wrong guess fails your suite with
+  `document is not defined`.
 - **A setup file can block every spec.** When a setup file mentions a DOM name, every spec reaches the
   DOM. The finding then counts what splitting it would buy: ``With the DOM part moved out, 20 spec
 files reach no DOM and could move to `node`, freeing 9.86s of environment.``
 - **The saving is priced honestly.** A worker's environment is saved only when every file it ran is
-  DOM-free; when a DOM neighbour means the move frees nothing, the finding says so.
+  DOM-free. When a DOM neighbour means the move frees nothing, the finding says so.
 
 A spec that already declares `@vitest-environment <name>` (or the Jest spelling, which Vitest also
 reads) is not a candidate.
@@ -2010,8 +2125,8 @@ export default defineConfig({ test: { environment: 'happy-dom' } });
 ```
 
 happy-dom implements less of the platform than jsdom, so this is a swap to test, not a flag to flip.
-Under `@angular/build:unit-test` from 21, the builder picks happy-dom by itself whenever it resolves,
-so the finding says to install `happy-dom` and names the runner config only when that config sets
+Under `@angular/build:unit-test` from 21, the builder picks happy-dom by itself whenever it resolves.
+So the finding says to install `happy-dom`, and names the runner config only when that config sets
 `jsdom`. Quiet on `@angular/build` 20.x.
 
 #### `perf-transform`
@@ -2130,8 +2245,8 @@ export default defineConfig({ test: { maxWorkers: 4 } }); // half the cores of a
 ```
 
 The right number depends on the machine, not the suite: compare the wall clock before and after. On
-Vitest 5 the count comes from the run (the resolved `maxWorkers`, or the highest lane used), so a run
-that never used more than half the cores is not told to cap them.
+Vitest 5 the count comes from the run: the resolved `maxWorkers`, or the highest lane used. A run that
+never used more than half the cores is not told to cap them.
 
 #### `perf-long-pole`
 
@@ -2267,7 +2382,7 @@ build it:
   else `$XDG_CONFIG_HOME/git/ignore`; `GIT_CONFIG_GLOBAL` is honoured, `[include]` is not followed),
   `.git/info/exclude` (through a worktree's `.git` file too), the root `.gitignore`, and every
   `.gitignore` below it, each relative to its own directory. Only directories count: an ignored file is
-  still listed. A pattern with a `\` escape or a POSIX class is dropped (the scan just reads more), and a
+  still listed. A pattern with a `\` escape or a POSIX class is dropped (the scan just reads more). A
   `!` rule that cannot be read makes its file ignored whole. A `.gitignore` above the scan root is not
   read, so run from the repository root.
 - **A nested repository is not entered**: a git worktree (whose `.git` is a file) or a nested clone.
@@ -2285,25 +2400,24 @@ import graph built over that list. It ignores specifiers inside comments and str
 
 `helper-from-wrong-entry` and `no-unawaited-helper` answer a question about a name, and neither
 guesses. The table of which entry exports which name is **generated from this package's own `exports`
-map**: the barrels are compiled, the exported names come from the compiler, and the promise-returning
+map**. The barrels are compiled, the exported names come from the compiler, and the promise-returning
 helpers come from their signatures. A hand-written table would drift the first time a helper moved.
 A per-file linter has no such table, which is why these are `doctor` checks and not lint rules.
 
 Both are conservative:
 
 - **One major version.** `doctor` reads the version installed in your repository and stays silent when
-  the majors differ. Helpers can move between entries inside a major too — thirty-two left `/angular`
-  for three new entries in 5.21.0 — so `helper-from-wrong-entry` also reads the `exports` of the copy
-  each file resolves, and names only entries that copy publishes. Running a newer CLI
-  (`npx vitest-auto-spy@latest doctor`) against an older install reports nothing for a helper whose
-  new entry the install does not have. When the installed manifest cannot be read, the check stays
+  the majors differ. Helpers can move between entries inside a major too. So `helper-from-wrong-entry`
+  also reads the `exports` of the copy each file resolves, and names only entries that copy publishes.
+  A newer CLI (`npx vitest-auto-spy@latest doctor`) run against an older install reports nothing for a
+  helper whose new entry the install does not have. When the installed manifest cannot be read, the check stays
   silent.
 - **One shape.** `no-unawaited-helper` reports only a call that both starts and ends a statement.
   `await`, `return`, an assignment, an argument, a `.then`, a concise arrow body and an explicit
   `void` all leave it alone. So does a method of the same name, and any call whose callee this file
   did not import from this package. `expectEmission` renamed with `as` is still resolved; someone
   else's `stable` never is.
-- **Code only.** Strings, template literals and comments are skipped before anything is matched, so a
+- **Code only.** Strings, template literals and comments are skipped before anything is matched. So a
   codemod fixture, a docs generator, a quoted snippet in a `describe` title or a commented-out line is
   never reported. Comments are skipped first, because an apostrophe in prose would otherwise open a
   string.
@@ -2327,11 +2441,11 @@ Vitest's public API, via a reporter this package ships. On Vitest 5 a bare run a
 `pool`, `maxWorkers`, `environment`, `fsModuleCache` — and which of them you set yourself (Vitest's
 `providedOptions`). The advice reads those values instead of searching config text, so a setting made
 in a builder, a workspace project or on the command line counts. `perf` treats a run as a builder run
-when `--command` (or the `npm` script it calls) runs `ng` or `nx`, or when the workspace has a unit-test
-target and no root Vitest config. `isolate` and `environment` the builder passes to Vitest are its
-decisions, not yours, so they do not silence a finding. Under the builder the modules Vitest reports
-are `spec-*.js` and `chunk-*.js` bundles; a confirmed finding's card names a spec's own bundle after
-the spec and leaves chunks out.
+in two cases: `--command` (or the `npm` script it calls) runs `ng` or `nx`, or the workspace has a
+unit-test target and no root Vitest config. `isolate` and `environment` the builder passes to Vitest
+are its decisions, not yours, so they do not silence a finding. Under the builder the modules Vitest
+reports are `spec-*.js` and `chunk-*.js` bundles. A confirmed finding's card names a spec's own bundle
+after the spec and leaves chunks out.
 
 **An environment is counted once per worker.** Vitest builds the environment once per worker, then
 copies that number into the report of every file the worker ran. Summing over files multiplies one
@@ -2354,18 +2468,18 @@ change it: the server transforms each module once either way.
 the first time, the ones the lane's previous file had not. When the same module was first loaded in
 several lanes, each of those files is one reading of what the load costs. A file that grew more than
 twice the middle reading stays in the first note, as `+21 MB beyond the first load of
-@sentry/angular`; a file that loaded nothing new stays there with its whole growth. With a single
+@sentry/angular`. A file that loaded nothing new stays there with its whole growth. With a single
 reading the whole growth is put down to the load. A measured run asks Vitest for the thirty heaviest
-imports under `isolate: false` (ten otherwise); a first load too light for that list is not recognised,
-and its growth is reported as kept.
+imports under `isolate: false` (ten otherwise). A first load too light for that list is not
+recognised, and its growth is reported as kept.
 
 **Slowest imports.** On Vitest 4.1 and newer a measured run asks for the ten slowest imports of each
 file (thirty under `isolate: false`) when the config sets no `experimental.importDurations.limit`. The
 re-measurement raises a lower limit for its own run only.
 
-**The CPU profile.** During the gate's re-measurement `perf` sets `VITEST_AUTO_SPY_PERF_PROFILE`; the
-reporter adds the package's profiler to every project's `setupFiles` for that pass only, and it records
-each file through the worker's own `node:inspector` session, sampling every 500 µs. `--cpu-prof` would
+**The CPU profile.** During the gate's re-measurement `perf` sets `VITEST_AUTO_SPY_PERF_PROFILE`. For
+that pass only, the reporter adds the package's profiler to every project's `setupFiles`. The profiler
+records each file through the worker's own `node:inspector` session, sampling every 500 µs. `--cpu-prof` would
 record nothing: a pool worker is terminated rather than allowed to exit, and Node writes that profile
 on exit. The same pass records every test body, not only those over 100 ms, so the card can name the
 slowest. Shares leave idle ticks out. A profile that cannot be read leaves the finding without those
@@ -2385,14 +2499,14 @@ be something the author of the diff did and can undo. Four decisions follow.
   is somebody's code.
 - **Budgets are counted in the run's median test.** A loaded runner slows every test alike, so the
   verdict is the same on a laptop and on a runner nine times slower. The `--max-file-ms` floor can only
-  spare a file. An earlier rule — a millisecond floor and a multiple of the median **file** — judged
-  file size and runner speed instead: the same report replayed at slower speeds flagged more and more
-  files, and splitting a file passed it.
+  spare a file. A millisecond floor with a multiple of the median **file** would judge file size and
+  runner speed instead. The same report replayed at slower speeds would flag more and more files, and
+  splitting a file would pass it.
 - **Nothing fails on one measurement.** "Your test is slow" and "your test shared a worker with four
   others" are different statements. A gate that cannot tell them apart gets switched off within a week.
-- **On request, it asks whose a finding is.** A slow file the diff does not reach, or one that was
-  already that slow on the default branch, is not something the author did. `--changed` and
-  `--debt warn` turn such a finding into a warning instead of hiding it: a gate that hides the slow
+- **On request, it asks whose a finding is.** A slow file the diff does not reach is not something the
+  author did. Neither is one that was already that slow on the default branch. `--changed` and
+  `--debt warn` turn such a finding into a warning instead of hiding it. A gate that hides the slow
   file is as useless as one that blames the wrong person for it.
 
 The over-budget tables come from the same functions the gate judges with, and `--gate-only` narrows
@@ -2409,23 +2523,24 @@ raises `schema`.
   `specFiles`, `truncated`), `exitCode`, `tally` (`errors`, `warnings`, `notes`), and every finding with
   `check`, `severity`, `file`, `message`, `fix` and `details`. `--min-severity` shapes only the text;
   the document always has every finding.
-- **`perf`**: `run` (files, tests, wall and CPU milliseconds, the two medians, the phases, and
-  `slowestFiles` — the `--top` slowest files, 10 by default, each with its repository-relative path,
-  total milliseconds, test count and per-phase milliseconds), `budgets`, `gate` (`status`,
-  `confirmation` and the verdict rows), `tally` and every finding. A run with nothing to judge still
+- **`perf`**: `run`, `budgets`, `gate` (`status`, `confirmation` and the verdict rows), `tally` and
+  every finding. `run` holds files, tests, wall and CPU milliseconds, the two medians, the phases, and
+  `slowestFiles`. That is the `--top` slowest files (10 by default), each with its repository-relative
+  path, total milliseconds, test count and per-phase milliseconds. A run with nothing to judge still
   prints a document, with `error` and `run: null`.
 - **`perf`, when the report has the data**: `run.vitest` (the Vitest version), `run.partial`,
   `run.config` (the resolved options and `provided`), `run.startup` (`{ ms, workers }`), `run.lanes`
   (`{ lanes, spanMs, busy, longPole?: { file, aloneMs } }`), and on Vitest 5 a `transform` entry in each
   `slowestFiles[].phases`, with `import` and `setup` net of it. When there is something to say: `end`
   (`passed`, `failed` or `interrupted`), `hung: true`, `coverageMs`, `libraryHooksMs` and `endToEndMs`.
-  The report format is version 6; versions 1 to 6 are read. Every field version 5 added (the run's
-  `end`, `hung` and `coverage`, a file's `heapStep`, `setupImports` and `autoSpy`, an import's `self`)
-  and the run's `configFile` from version 6 (the Vitest config file, relative to `root`) are optional.
+  The report format is version 6; versions 1 to 6 are read. Fields from versions 5 and 6 are optional:
+  the run's `end`, `hung`, `coverage` and `configFile` (the Vitest config file, relative to `root`), a
+  file's `heapStep`, `setupImports` and `autoSpy`, and an import's `self`.
 
 **`--format markdown`** renders the same document as GitHub/GitLab markdown: a findings table
-(severity, check, file, message, fix) and the tally; for `perf` also the phase table, the slowest files
-(with a `Transform` column on Vitest 5), the lanes line, the Vitest version and the gate's verdicts.
+(severity, check, file, message, fix) and the tally. For `perf` it adds the phase table, the slowest
+files (with a `Transform` column on Vitest 5), the lanes line, the Vitest version and the gate's
+verdicts.
 `|` and line breaks inside a cell are escaped. An unfinished run says "the run did not finish" where a
 red one says "the suite did not pass".
 
@@ -2433,17 +2548,17 @@ red one says "the suite did not pass".
 that file; one about the whole repository under `package.json`. The file is written even when empty,
 because an empty report is how the widget learns last run's issues are gone. It follows
 `--min-severity`. On `perf` it carries the advice, the gate and the flaky tests. The widget tracks a
-finding by its fingerprint: digits in a message are blanked, because durations and counts move between
-runs, but text inside backticks is kept, because that is where the message names a test, a file or a
+finding by its fingerprint. Digits in a message are blanked, because durations and counts move between
+runs. Text inside backticks is kept, because that is where the message names a test, a file or a
 flag. So `` `returns 200` `` and `` `returns 404` `` stay two findings, while `3.90s` is still
 normalised.
 
 **Color.** In a terminal, `error` is red, `warn` yellow, `info` plain, and the gate's verdict line red
 when something fails. In the perf tables, row times are red and headers dim. The card colors
 over-budget numbers and bodies past `--max-test-ms` red, other timings yellow, share bars yellow from
-20 % and red from 40 %, with the frame dimmed. Color is off in a pipe or a file unless `FORCE_COLOR`
-asks for it, or the run is a GitLab CI (`GITLAB_CI`) or GitHub Actions (`GITHUB_ACTIONS`) job, whose
-logs render color. `NO_COLOR`, `FORCE_COLOR=0` and `TERM=dumb` turn it off everywhere. JSON, markdown
-and Code Quality output never carry an escape. Every line of a finding but the first is indented, so a
-harness that collects a finding as its `error` line plus the indented lines under it gets all of it,
-the card included.
+20 % and red from 40 %, with the frame dimmed. Color is off in a pipe or a file, with two exceptions:
+`FORCE_COLOR` asks for it, or the run is a GitLab CI (`GITLAB_CI`) or GitHub Actions
+(`GITHUB_ACTIONS`) job, whose logs render color. `NO_COLOR`, `FORCE_COLOR=0` and `TERM=dumb` turn it
+off everywhere. JSON, markdown and Code Quality output never carry an escape. Every line of a finding
+but the first is indented. A harness that collects a finding as its `error` line plus the indented
+lines under it therefore gets all of it, the card included.

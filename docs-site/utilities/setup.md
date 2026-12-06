@@ -27,8 +27,8 @@ export default defineConfig({
 ```
 
 With the Angular `@angular/build:unit-test` builder, list the file under the test target's
-`options.setupFiles` in `angular.json` instead. `/setup` is for Vitest only: `bun:test`, `node:test`
-and Rstest have no setup entry to host it.
+`options.setupFiles` in `angular.json` instead. `/setup` is for Vitest only: the library has
+no `bun:test`, `node:test` or Rstest version of it.
 
 ## Common setups
 
@@ -56,7 +56,8 @@ An option you pass in the same object as the preset wins over it. See
 
 ## Options
 
-Every option is optional. "Grade" options take `'throw'` (fail), `'warn'` (report only) or `'off'`.
+Every option is optional. An option of type "grade" sets what happens when its check finds a
+problem: `'throw'` (fail), `'warn'` (report only) or `'off'`.
 
 | Option                                                                                 | Type                            | Default   | What it does                                                                      |
 | -------------------------------------------------------------------------------------- | ------------------------------- | --------- | --------------------------------------------------------------------------------- |
@@ -2011,16 +2012,21 @@ of whichever file imports it, so it survives every later sweep.
 
 ### Global fake timers in depth
 
-Both ends of the global fake timers are guarded, which is the half a hand-written pair of hooks gets
-wrong. A spec that drives the clock itself would otherwise reach a second `vi.useRealTimers()`. Under
-happy-dom that second call leaves the environment without `clearInterval`, which breaks during the
-teardown of whichever file runs next and blames that file.
+Installing and removing the fakes both check the clock first, so neither runs twice. A hand-written
+pair of hooks usually skips the check on removal: when a spec has already switched to real timers
+itself, the hook makes a second `vi.useRealTimers()` call. Under happy-dom that second call leaves
+the environment without `clearInterval`, which breaks during the teardown of whichever file runs
+next and blames that file.
 
 ### Why the builder before 22.2 runs the setup file once
 
-`@angular/build:unit-test` before 22.2.0, with coverage, serves each test file, setup files included,
-as a small wrapper that imports the built bundle. The setup module stays resolved in the shared
-environment, so its top level never runs again. Without coverage the same run is fine, which is why
+If you collect coverage, upgrade `@angular/build` to 22.2.0 or later: an older builder may run the
+setup file once instead of once per spec file. For an older builder, see the workarounds in
+[The hooks belong to the file this call ran in](#the-hooks-belong-to-the-file-this-call-ran-in).
+
+The cause: `@angular/build:unit-test` before 22.2.0, with coverage, serves each test file, setup
+files included, as a small wrapper that imports the built bundle. The setup module stays resolved in
+the shared environment, so its top level never runs again. Without coverage the same run is fine, which is why
 it looks like "coverage broke the tests". `@angular/build` 22.2.0 fixes it (angular-cli pull request
 34143): setup files are no longer wrapped, so their hooks are registered for every spec file under
 `--coverage` too.

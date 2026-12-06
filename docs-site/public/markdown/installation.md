@@ -8,6 +8,9 @@ Install the package as a dev dependency:
 npm i -D vitest-auto-spy
 ```
 
+Minor versions come out often. [Release cadence](https://asdalexey.github.io/vitest-auto-spy/core/installation#release-cadence) explains what each kind of
+release may change and how to pin a version.
+
 If you already use Vitest, import the factory in your spec. No setup file is required for basic spies:
 
 ```ts
@@ -98,9 +101,9 @@ setup file only for two optional features:
   throws `Cannot set base providers because it has already been called`. (Rare case: if one file
   serves both `ng test` and plain `vitest`, guard that call with `isAngularUnitTestBuilder()` from
   `vitest-auto-spy/setup`.)
-- Keep `import 'vitest-auto-spy/rxjs'` in the setup file, not in another `.ts` file. From `@angular/build` 22.2 the builder
-  does not compile other helper files, even ones listed in `tsconfig.spec.json`. The setup file needs
-  no `tsconfig` entry.
+- Keep `import 'vitest-auto-spy/rxjs'` in the setup file, not in another `.ts` file. The setup file
+  needs no `tsconfig` entry. Another helper file does not work: from `@angular/build` 22.2 the
+  builder does not compile it, even when `tsconfig.spec.json` lists it.
 
 Every check of `setupAutoSpy()` and its default is listed on [Test-run hygiene](https://asdalexey.github.io/vitest-auto-spy/utilities/setup).
 To check that everything works, run the spec from [Getting started](https://asdalexey.github.io/vitest-auto-spy/core/introduction). The next page,
@@ -263,7 +266,8 @@ import { injectSpy, provideAutoSpy } from 'vitest-auto-spy/angular';
 file instead. It works with whichever runner entry you already import.
 
 **Common mistake:** a spy built before any entry point is imported fails with
-`No mock adapter registered`. The message names the runner it detected and the import to add.
+`No mock adapter registered`. The message names the runner it detected and the import to add. See
+[Troubleshooting](https://asdalexey.github.io/vitest-auto-spy/core/installation#no-mock-adapter-registered).
 
 ## TypeScript
 
@@ -286,7 +290,47 @@ otherwise the Observable helpers are typed loosely. The setup file from
 `Spy<T>` is not assignable to `T`, because it leaves out `private` and `#private` members. Declare the
 variable as `Spy<T>`, or convert with [`asInstance` / `asSpy`](https://asdalexey.github.io/vitest-auto-spy/core/spy-typing).
 
+## Release cadence
+
+Releases are cut automatically when a change reaches `master`, and the version follows
+[Semantic Versioning](https://semver.org):
+
+| Release | What it may contain                                  | Example         |
+| ------- | ---------------------------------------------------- | --------------- |
+| patch   | bug fixes                                            | 5.70.2 → 5.70.3 |
+| minor   | new helpers, options, lint rules and `doctor` checks | 5.72.0 → 5.73.0 |
+| major   | removed or renamed API, raised peer ranges           | 4.x → 5.0.0     |
+
+A minor release often carries a single feature, so several can come out in one week. A minor is
+meant to keep your specs compiling and passing. One 5.x minor broke that: 5.21.0 moved 32 Angular
+setup-file exports from `vitest-auto-spy/angular` to three narrower entries, and its changelog
+section lists the new imports. Before you upgrade a large suite, read the changelog sections you
+skip: the package ships the last ten releases in `node_modules/vitest-auto-spy/CHANGELOG.md`,
+and the [full changelog](https://github.com/ASDAlexey/vitest-auto-spy/blob/master/CHANGELOG.md) is
+on GitHub. To move from one major to the next, follow [Upgrading to 5.0](https://asdalexey.github.io/vitest-auto-spy/upgrading-5).
+
+How to pin the version in `package.json`:
+
+| Range     | Installs                  | Use it when                                   |
+| --------- | ------------------------- | --------------------------------------------- |
+| `^5.73.0` | every 5.x minor and patch | you want new helpers (the `npm i` default)    |
+| `~5.73.0` | patches of 5.73 only      | you upgrade minors by hand                    |
+| `5.73.0`  | that version only         | you review each upgrade; `npm i -E` writes it |
+
 ## Troubleshooting
+
+### No mock adapter registered
+
+**Symptom:** creating a spy throws
+`[vitest-auto-spy] No mock adapter registered: a spy was built before … was imported`.
+
+**Cause:** the factory you called does not know which runner's mock function to use. Each runner
+entry (`vitest-auto-spy`, `/bun`, `/node`, `/rstest`) connects one when it is imported. No such
+import ran before the spy was built.
+
+**Fix:** import the factories from the entry for your runner, in the spec or once in a setup file. The
+message names the runner it detected and the import to add. The table is in
+[Entry points](https://asdalexey.github.io/vitest-auto-spy/core/installation#entry-points).
 
 ### Two copies of the Angular testing module
 

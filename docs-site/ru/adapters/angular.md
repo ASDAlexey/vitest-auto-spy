@@ -37,6 +37,44 @@ it('shows the user name', async () => {
 `provideAutoSpy` собирает объект со спаями из класса сервиса. `stable` запускает обнаружение
 изменений и эффекты, затем ждёт, пока фикстура стабилизируется.
 
+**Сигнал у сервиса.** `mockSignalProp` ставит на спай настоящий записываемый сигнал и возвращает его.
+Вызовите его до первого рендера, а затем меняйте значение через `set()`:
+
+```ts
+import { injectSpy, mockSignalProp, provideAutoSpy, stable } from 'vitest-auto-spy/angular';
+
+TestBed.configureTestingModule({ imports: [ToolbarComponent], providers: [provideAutoSpy(SessionService)] });
+const isAdmin = mockSignalProp(injectSpy(SessionService), 'isAdmin', false);
+const fixture = TestBed.createComponent(ToolbarComponent);
+await stable(fixture);
+
+isAdmin.set(true);
+await stable(fixture);
+
+expect(fixture.nativeElement.textContent).toContain('Admin');
+```
+
+Подробнее — в разделе [Управление сигналом](#driving-a-signal).
+
+**Два значения, затем ошибка.** `nextWithValues` проигрывает последовательность Observable по
+порядку; запись с `errorValue` завершает её этой ошибкой. Задайте её до того, как компонент
+подпишется:
+
+```ts
+TestBed.configureTestingModule({ imports: [ProfileComponent], providers: [provideAutoSpy(UserService)] });
+injectSpy(UserService).load.nextWithValues([
+  { value: { id: 1, name: 'Ada' } },
+  { value: { id: 1, name: 'Ada Lovelace' } },
+  { errorValue: new Error('offline') },
+]);
+const fixture = TestBed.createComponent(ProfileComponent);
+await stable(fixture);
+```
+
+Хелперам для Observable нужен `import 'vitest-auto-spy/rxjs'` в setup-файле; см.
+[Установка](/ru/core/installation). Остальные виды записей описаны в разделе
+[`nextWithValues`](/ru/core/control-helpers#a-precise-sequence-—-nextwithvalues).
+
 Используйте билдер `@angular/build:unit-test` или Vite-плагин Analog с setup-файлом для `TestBed`.
 Оба варианта описаны в разделе [Установка](/ru/core/installation). Спаи работают с zone.js и без
 него. Если настройка падает до первой проверки, см. [Angular: решение проблем](/ru/adapters/angular-troubleshooting).
@@ -66,7 +104,12 @@ it('shows the user name', async () => {
 хелперы `mock*Prop` вместе с `restoreMockedProps` и `countMockedProps`, семейство `expectEmission`,
 а также `registerAutoSpyDefaults` / `clearAutoSpyDefaults`. Фабрики спаев остаются в
 `vitest-auto-spy`, поэтому спеке, которой нужен ещё и `createSpyFromClass`, понадобятся две строки
-импорта.
+импорта:
+
+```ts
+import { createSpyFromClass } from 'vitest-auto-spy';
+import { injectSpy, provideAutoSpy } from 'vitest-auto-spy/angular';
+```
 
 Чтобы запускать те же спеки в Bun, возьмите [`vitest-auto-spy/bun-angular`](/ru/runtimes/bun-angular).
 Она экспортирует всё с этой страницы, кроме трёх `register*Matchers`, и добавляет DOM и поддержку

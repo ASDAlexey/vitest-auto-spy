@@ -6,7 +6,7 @@
 
 Use `createSpyFromClass()` instead of writing a `vi.fn()` for each method. Set a response, run your real code, and check what it called. Works with Vitest, Bun, node:test, and Rstest.
 
-[Русский README](https://github.com/ASDAlexey/vitest-auto-spy/blob/master/README.ru.md) · [Run your first test](#quick-start) · [Use it with Angular](#angular)
+[Русский README](https://github.com/ASDAlexey/vitest-auto-spy/blob/master/README-ru.md) · [Run your first test](#quick-start) · [Use it with Angular](#angular)
 
 [![npm version](https://img.shields.io/npm/v/vitest-auto-spy?color=brightgreen&logo=npm)](https://www.npmjs.com/package/vitest-auto-spy)
 [![downloads per day](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.npmjs.org%2Fdownloads%2Fpoint%2Flast-day%2Fvitest-auto-spy&query=%24.downloads&color=brightgreen&logo=npm&label=downloads%2Fday)](https://www.npmjs.com/package/vitest-auto-spy)
@@ -3688,7 +3688,7 @@ export default [{ files: ['**/*.spec.ts'], ...autoSpy.configs.recommended }];
 - Flat config only. The legacy `.eslintrc` `plugins: [...]` form cannot load a subpath export.
 - Scope it to spec files yourself: `Object.defineProperty` or an object of `vi.fn()`s is fine in
   application code.
-- In `recommended`, 45 rules are `error` and 13 are `warn`. The `warn` rules either name a migration a
+- In `recommended`, 47 rules are `error` and 14 are `warn`. The `warn` rules either name a migration a
   project takes file by file (`prefer-render-shallow`, `prefer-set-inputs`) or decide on a heuristic.
 - `autoSpy.configs.typeErrors` holds the rules whose findings are compile errors (`prefer-as-spy`,
   `no-mocked-for-spy`). Spread it after a blanket downgrade so they keep their severity.

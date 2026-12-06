@@ -13,6 +13,9 @@ description: Спаи для классов React-приложения (серв
 `createSpyFromClass`, `createAutoMock`, `autoMocked`, тип `Spy<T>`, `asInstance`, `resetAutoSpy` и
 хелперы для моков модулей, которые встретятся ниже. Полный список — в [справочнике API](/ru/api).
 
+Первый пример в каждом из трёх разделов ниже — готовый файл спеки; короткие блоки — фрагменты,
+которые вставляют в одну из этих спек.
+
 ## Через Context-провайдер {#through-a-context-provider}
 
 ```tsx

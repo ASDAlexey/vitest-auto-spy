@@ -37,6 +37,43 @@ it('shows the user name', async () => {
 `provideAutoSpy` builds the spy object from the service class. `stable` runs change detection and
 flushes effects, then waits for the fixture to settle.
 
+**A signal on the service.** `mockSignalProp` puts a real, writable signal on the spy and returns it.
+Call it before the first render, then change the value with `set()`:
+
+```ts
+import { injectSpy, mockSignalProp, provideAutoSpy, stable } from 'vitest-auto-spy/angular';
+
+TestBed.configureTestingModule({ imports: [ToolbarComponent], providers: [provideAutoSpy(SessionService)] });
+const isAdmin = mockSignalProp(injectSpy(SessionService), 'isAdmin', false);
+const fixture = TestBed.createComponent(ToolbarComponent);
+await stable(fixture);
+
+isAdmin.set(true);
+await stable(fixture);
+
+expect(fixture.nativeElement.textContent).toContain('Admin');
+```
+
+More in [Driving a signal](#driving-a-signal).
+
+**Two values, then an error.** `nextWithValues` plays an Observable sequence in order; an
+`errorValue` entry ends it with that error. Set it before the component subscribes:
+
+```ts
+TestBed.configureTestingModule({ imports: [ProfileComponent], providers: [provideAutoSpy(UserService)] });
+injectSpy(UserService).load.nextWithValues([
+  { value: { id: 1, name: 'Ada' } },
+  { value: { id: 1, name: 'Ada Lovelace' } },
+  { errorValue: new Error('offline') },
+]);
+const fixture = TestBed.createComponent(ProfileComponent);
+await stable(fixture);
+```
+
+Observable helpers need `import 'vitest-auto-spy/rxjs'` in the setup file; see
+[Installation](/core/installation). The other entry shapes are in
+[`nextWithValues`](/core/control-helpers#a-precise-sequence-—-nextwithvalues).
+
 Use the `@angular/build:unit-test` builder or Analog's Vite plugin with a `TestBed` setup file. See
 [Installation](/core/installation) for both. The spies work with and without zone.js. If setup
 fails before your first assertion, see [Angular troubleshooting](/adapters/angular-troubleshooting).
@@ -65,7 +102,12 @@ Choose the next step for your test:
 `vitest-auto-spy/angular` also re-exports a few things from the root entry: the `Spy<T>` type, the
 `mock*Prop` helpers with `restoreMockedProps` and `countMockedProps`, the `expectEmission` family,
 and `registerAutoSpyDefaults` / `clearAutoSpyDefaults`. The spy factories stay on
-`vitest-auto-spy`, so a spec that needs `createSpyFromClass` too has two import lines.
+`vitest-auto-spy`, so a spec that needs `createSpyFromClass` too has two import lines:
+
+```ts
+import { createSpyFromClass } from 'vitest-auto-spy';
+import { injectSpy, provideAutoSpy } from 'vitest-auto-spy/angular';
+```
 
 To run the same specs on Bun, use [`vitest-auto-spy/bun-angular`](/runtimes/bun-angular). It exports
 everything on this page except the three `register*Matchers`, and it adds the DOM and `templateUrl`

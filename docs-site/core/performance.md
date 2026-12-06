@@ -1385,19 +1385,22 @@ How each row got to its current size is under
 
 ### What is in the download
 
-The published tarball is **1 019 kB** over **114 files** (`npm pack --dry-run`, 2026-09-26). It is
-3.5 MB unpacked. It carries the 5.x changelog only; the full history is in the repository.
+The published tarball of 5.73.0 is **1 029 kB** over **148 files**, 3.6 MB unpacked. Measured
+2026-12-06 with `npm pack vitest-auto-spy@5.73.0`, which downloads the file npm serves. It carries
+the changelog of the last ten releases and the npm part of the README; the full texts are in the
+repository.
 
 Where the bytes are:
 
 | File                           |   Size | Loaded by a spec run?                                            |
 | ------------------------------ | -----: | ---------------------------------------------------------------- |
-| the `vitest-auto-spy` CLI      | 252 kB | no: it is the command-line tool                                  |
-| the ESLint plugin (`.cjs`)     | 180 kB | no: ESLint loads it                                              |
-| the root entry                 | 170 kB | always                                                           |
-| the `/angular` entry           |  59 kB | on Angular; it imports the core from the root                    |
-| `README.md`                    | 417 kB | no                                                               |
-| `AGENTS.md` with `agent-docs/` | 389 kB | no: the reference for coding agents that read the installed copy |
+| the `vitest-auto-spy` CLI      | 332 kB | no: it is the command-line tool                                  |
+| the ESLint plugin (`.cjs`)     | 204 kB | no: ESLint loads it                                              |
+| the root entry                 | 210 kB | always                                                           |
+| the `/angular` entry           |  76 kB | on Angular; it imports the core from the root                    |
+| `README.md`                    |  41 kB | no                                                               |
+| `AGENTS.md` with `agent-docs/` | 479 kB | no: the reference for coding agents that read the installed copy |
+| `skills/vitest-auto-spy/`      | 116 kB | no: the same reference as an installable skill                   |
 
 `/setup` and `/node` are built as one file each. Each used to reach twelve to fourteen modules
 through the loader. Per spec file, Node 24, median of 25 runs:
@@ -1683,7 +1686,8 @@ The tarball's own history:
 | (same tree) | 751 kB, 82 files    | after the standalone bundles, before the repair round              |
 | 2026-09-17  | 818 kB, 84 files    |                                                                    |
 | 2026-09-20  | 867 kB, 96 files    | twelve files from the Angular split and two CLI JSON reports       |
-| 2026-09-26  | 1 019 kB, 114 files | current                                                            |
+| 2026-09-26  | 1 019 kB, 114 files |                                                                    |
+| 2026-12-03  | 1 029 kB, 148 files | 5.73.0, current; measured from the registry on 2026-12-06          |
 
 An older edition presented the v2.0.0 figures as a reduction. They were correct for that package,
 which was a different package from today's.

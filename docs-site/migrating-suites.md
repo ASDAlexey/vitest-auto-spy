@@ -5,7 +5,7 @@ description: Move your NestJS tests from TestBed.solitary or TestBed.sociable to
 
 # Migrating from `@suites/unit`
 
-Use this guide to move a NestJS unit test from [`@suites/unit`](https://github.com/suites-dev/suites)
+Use this guide to move a NestJS unit test from [`@suites/unit`](https://github.com/suites-dev/unit)
 to [`createNestUnit`](/adapters/nestjs#building-the-unit-from-its-metadata) from `vitest-auto-spy/nestjs`.
 Both read the dependencies Nest records for the class and replace them with spies by default.
 Replace the `TestBed` chain with `createNestUnit()` and use `spies.get()` instead of `unitRef.get()`:
@@ -42,10 +42,10 @@ npm i -D vitest-auto-spy
 
 - **Keep your `tsconfig`.** Both packages need `reflect-metadata` and `emitDecoratorMetadata: true`, as does Nest itself.
 - **Keep your Vitest config.** Vite's esbuild transform doesn't write `design:paramtypes`, the metadata Nest uses for constructor types. Keep the SWC plugin (`unplugin-swc`) you already use to write it.
-- **Remove `global.d.ts` if it only references `@suites/doubles.vitest/unit`.** That reference adds Vitest's mock types to `Mocked<T>` and `unitRef.get()`. `Spy<T>` is a direct export and needs no patch.
+- **Remove `suites.d.ts`.** Suites 4 needs this hand-written file in the test `tsconfig`, with one `/// <reference types="…" />` line for `@suites/doubles.vitest/unit` and one for `@suites/di.nestjs/metadata`. Without it, `Mocked<T>` and `unitRef.get()` stay the runner-neutral `StubbedInstance<T>`. `Spy<T>` is a direct export and needs no extra file.
 
-Suites also tries to add the mock types by patching the `@suites/unit` declarations in `node_modules`.
-Its `postinstall` cannot do that when install scripts are disabled (pnpm 10 by default or `--ignore-scripts`).
+Suites 3.x added the same types from a `postinstall` script that patched `@suites/unit` in `node_modules`.
+Version 4.0 removed that script, so a project still on 3.x has nothing else to undo.
 
 You replace three direct packages with one. `@suites/unit` pulls in four more runtime packages:
 `@suites/core.unit`, `types.common`, `types.di`, and `types.doubles`. The Nest adapter imports
@@ -239,7 +239,7 @@ Why the old stub worked: `@suites/doubles.vitest` starts with an empty `Proxy` i
 Its `get` handler fills in missing properties:
 
 ```js
-// @suites/doubles.vitest 3.1.0, mock.static.js
+// @suites/doubles.vitest 4.1.3, mock.static.js
 get: (obj, property) => {
   if (!(property in obj)) {
     // …
@@ -267,7 +267,7 @@ Both reject unused tokens so you don't configure a spy the class never sees. If 
 
 ## What you give up
 
-- **Inversify.** Keep Suites if you use `@suites/di.inversify`. `createNestUnit` reads only Nest's metadata, and Inversify support is not planned. Suites also lists a `tsyringe` adapter that wasn't on npm when checked.
+- **Inversify and injection-js.** Keep Suites if you use `@suites/di.inversify` or `@suites/di.injectionjs` (new in 4.1, constructor injection only). `createNestUnit` reads only Nest's metadata, and support for other containers is not planned.
 - **Jest.** There is no Jest entry or public way to plug in another runner. If you stay on Jest, use `@suites/doubles.jest`.
 - **`identifierMetadata`.** Suites lets you pass extra metadata to `get` and `mock` to distinguish bindings. `createNestUnit` identifies each binding by its token alone.
 - **Pre-construction setup via `.mock(…).impl(…)`.** If the constructor calls a dependency, pass `providers: [provideAutoSpy(Dep, config)]` instead.
@@ -276,7 +276,7 @@ Both reject unused tokens so you don't configure a spy the class never sees. If 
 
 - **No runtime dependencies.** Drop the four transitive `@suites/*` packages, the two direct adapters, and the runtime `@nestjs/common` import from your test tooling.
 - **Tests catch typos.** [Stubbing a method that doesn't exist](#the-difference-that-will-change-a-spec) fails.
-- **Runner choice.** Use the same test pattern on Vitest, [`bun:test`](/runtimes/bun), and [`node:test`](/runtimes/node). Suites is backend-only and ships adapters for Jest, Vitest, and Sinon.
+- **Runner choice.** Use the same test pattern on Vitest, [`bun:test`](/runtimes/bun), and [`node:test`](/runtimes/node). Suites is backend-only. Its 4.x doubles adapters cover Jest and Vitest, and `@suites/doubles.sinon` stayed at 3.1.0.
 - **Frontend support in the same package.** Test [Angular](/adapters/angular), [React](/adapters/react), [Vue](/adapters/vue), or [Svelte](/adapters/svelte). Suites reads constructor `design:paramtypes`, so it can't pick up Angular dependencies declared as `readonly #x = inject(X)`.
 - **Streams and accessors.** Suites gives you a `vi.fn()` when you read a getter and no stream helpers for `Observable` methods. Here those methods get [`nextWith` and other stream helpers](/core/control-helpers#observable-methods-properties-—-nextwith), and getters and setters get [their own spies](/core/create-spy-from-class#accessor-spies-—-accessorspies).
 - **More tools for Nest tests.** Use [observable spies](/core/observable-assertions), `calledWith`, `resolveWith`, `mustBeCalledWith`, [strict mode](/core/strict-mode), and [fixtures](/core/create-spy-from-class).
@@ -284,7 +284,7 @@ Both reject unused tokens so you don't configure a spy the class never sees. If 
 
 ## What Suites gets right
 
-The Nest docs recommend Suites. It gets close to half a million downloads a month.
+The Nest docs recommend Suites. It gets more than 800 000 downloads a month.
 `createNestUnit` keeps two ideas from Suites:
 
 - **Read the dependencies Nest already records.** `@Injectable()` and `emitDecoratorMetadata` record the types. You don't repeat them as `{ provide, useValue }` entries or update a second list when the constructor changes.
@@ -294,10 +294,10 @@ Angular's `TestBed` lets you make the same choice in the provider list. Use `pro
 
 ## Versions this was written against
 
-- `@suites/unit` 3.1.1 (published 2026-05-08), with `@suites/di.nestjs` and `@suites/doubles.vitest` at 3.1.0.
-- `4.0.0-beta.0` came out on 2025-11-04. At the time of the check, no newer 4.x release had shipped. The later 3.1.x releases belong to the 3.x line.
-- There were no releases between 3.0.1 (2025-01-02) and `4.0.0-alpha.0` (2025-10-27).
+- `@suites/unit` 4.1.3 (published 2026-11-16), with `@suites/doubles.vitest` 4.1.3 and `@suites/di.nestjs` 4.0.3.
+- 4.0.0 shipped on 2026-11-04, a year after `4.0.0-alpha.0` (2025-10-27) and `4.0.0-beta.0` (2025-11-04). The 3.x line ended at 3.1.1 (2026-05-08). A suite still on 3.x can follow the project's [3 → 4 migration guide](https://github.com/suites-dev/unit/blob/master/docs/migration-v4.md) or move straight to `createNestUnit`.
+- Suites 4 requires Node.js `^22.22.2 || ^24.15.0 || ^26.0.0`.
 
 The comparison uses the published packages, not the documentation site. A registry check on
-2026-09-19 confirmed the versions and dates. At that point, 3.1.1 was still `latest`. In the week
-ending 2026-09-18, `@suites/unit` had 80 249 downloads and `@suites/doubles.vitest` had 25 353.
+2026-12-06 confirmed the versions and dates. In the week 2026-11-29 → 2026-12-05, `@suites/unit`
+had 205 704 downloads and `@suites/doubles.vitest` had 93 842.

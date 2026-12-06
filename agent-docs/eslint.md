@@ -75,6 +75,8 @@ each test, so don't add them to `allowedFunctionCalls`. For `vitest/expect-expec
 | `no-done-callback` | `error` | — | a first parameter of a test or hook (`it.only` / `.skip` / `.concurrent` / `skipIf(…)` and the other modifiers included; in `it.each(…)(…)` a last parameter named `done`) that is **called**, **passed on** as an argument, or never used at all → `async` + an awaited assertion, and `done.fail(…)` at the call site. A parameter read only as `ctx.skip()` / `ctx.task` / `ctx.expect` is Vitest's `TestContext` and is left alone, destructured or not |
 | `no-floating-assertion` | `error` | — | `expect()` in a `.then()` nobody awaits → `expect(await promise)` |
 | `no-bare-called-with` | `error` | — | `spy.m.calledWith(1);` as a statement — a stub nobody continued, asserting nothing; chai's `expect(fn).to.have.been.calledWith()` exempt |
+| `no-mock-return-value-over-called-with` | `error` | — | `spy.calledWith(1).mockReturnValue('first')` and a plain `spy.mockReturnValue('all')` on the same fresh spy, in either order — the plain answer wins and `spy(1)` returns `'all'` → delete the plain `mockReturnValue()` to keep the branch, or the branch if every call answers the same. Read only on two adjacent statements right after a `const` holding `createFunctionSpy('name')` or `createAutoMock<T>()` with no overrides or options, with literal arguments and the same spy or dotted member in both; `mustBeCalledWith` counts too. `mockReturnValueOnce`, class spies, aliases, setups split across hooks and the `node:test` entry are left alone |
+| `prefer-typed-overrides` | `warn` | — | an unannotated, single-use `const overrides = { … }` passed by name to `provideAutoSpy(X, { overrides })` from `/angular` or `/bun-angular` — a wrong key surfaces at the call, not at the literal → `const overrides = { … } satisfies DeepPartial<X>`, or an inline `overrides: { … }`. Exported or reused bags, spreads, computed keys and a bag that already has `satisfies` are skipped; no fix, since the rule does not guess the service type |
 | `no-overridden-provider` | `error` | suggest | two providers for one token in one array, or one a `TestBed.overrideProvider` in the same hook replaces → the earlier one never runs; the exact duplicate can be deleted |
 | `no-inject-before-override` | `error` | — | `TestBed.inject()` / `injectSpy()` / `renderShallow()` in a hook, in a suite that still calls `override*` or `overrideComponentProvider`; an `injectSpy` / `TestBed.inject` above an override in the same `beforeCreate` |
 | `no-private-member-access` | `error` | — | `instance['privateMember']`, `(instance as any).privateMember` (and `as unknown as`, and a decoy type), `vi.spyOn(Object.getPrototypeOf(x), 'm')` → drive the member through the public API. **Type-aware**: silent without `parserOptions.project`, and silent on an index signature |
@@ -122,24 +124,24 @@ each test, so don't add them to `allowedFunctionCalls`. For `vitest/expect-expec
 | `no-save-arguments-by-value` | `error` | — | `spy.calls.saveArgumentsByValue()` — a no-op here, so the spec silently asserts on post-mutation state |
 | `prefer-native-spy-api` | `error` | `--fix` / suggest | `.and` / `.calls` where the spy's own API says the same thing — turn it on for the last mile off the jasmine shim. The fix renames only the member (`and.returnValue` → `mockReturnValue`, `withArgs` → `calledWith`), so comments stay; a rewrite that would drop one is a suggestion |
 
-Fifty-eight rules, **every one an `error` except `prefer-render-shallow`,
+Sixty-one rules, **every one an `error` except `prefer-render-shallow`,
 `no-stub-class-double`, `no-structural-double`, `prefer-create-mock`, `no-instance-lifecycle-spy`,
 `prefer-set-inputs`, `no-unasserted-argument`, `prefer-spy-on-own-method`, `prefer-to-have-signal-value`,
-`no-unasserted-console-spy`, `no-real-wait-in-test`, `no-inline-test-data` and
-`no-redundant-as-instance`**; eight fix on their own, twenty-one offer suggestions. Fifty-four are syntactic; `no-private-member-access`, `no-mistyped-use-value`,
+`no-unasserted-console-spy`, `no-real-wait-in-test`, `no-inline-test-data`, `prefer-typed-overrides` and
+`no-redundant-as-instance`**; eight fix on their own, twenty-one offer suggestions. Fifty-seven are syntactic; `no-private-member-access`, `no-mistyped-use-value`,
 `no-unknown-use-value-key` and `prefer-to-have-signal-value` read types, and all four report nothing at all without `parserOptions.project` / `projectService`
 rather than guessing. `no-compile-components` waits the same way for a fact no file holds — which
 builder the project has — and reports nothing until `{ builder: 'inline-resources' }` states it;
 `no-relative-mock-under-builder` waits for a builder target serving the file, or `{ builder: 'unit-test' }`.
 
-The thirteen `warn`s do not rank findings by importance. Each names something other than a defect: a
+The fourteen `warn`s do not rank findings by importance. Each names something other than a defect: a
 cheaper render (`prefer-render-shallow`), a heuristic reading with no `provide:` to settle it
 (`no-stub-class-double`, `no-structural-double`, `no-instance-lifecycle-spy`), a repair that turns
 many files red at once (`prefer-create-mock`), a question only the author can answer
 (`no-unasserted-argument`, `no-unasserted-console-spy`, `no-real-wait-in-test`), a place data should
 live rather than a defect (`no-inline-test-data`), or a preferred spelling
 of working code (`prefer-spy-on-own-method`, `prefer-set-inputs`, `prefer-to-have-signal-value`,
-`no-redundant-as-instance`). Set
+`prefer-typed-overrides`, `no-redundant-as-instance`). Set
 any of the `warn`s to `'error'` once the batch is done.
 
 Three rules can report on a _correct_ project, and only one has an option:

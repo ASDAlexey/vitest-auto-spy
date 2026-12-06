@@ -5,22 +5,41 @@ description: calledWith, mustBeCalledWith, resolveWith, nextWith and the rest - 
 
 # Control helpers
 
-Every method of a spy gets helpers that tell it what to answer. Which helpers it gets depends on the
-method's return type: a `Promise` method gets `resolveWith`, an `Observable` method gets `nextWith`,
-and every method gets `calledWith` to answer only for certain arguments.
+Every method of a spy gets helpers that tell it what to answer. A `Promise` method gets `resolveWith`;
+an `Observable` method gets `nextWith`. Every method gets `calledWith`, which answers only for certain
+arguments.
 
 ```ts
+import { Observable, of } from 'rxjs';
 import { createSpyFromClass } from 'vitest-auto-spy';
 
 import 'vitest-auto-spy/rxjs';
 
 // once per project, for the Observable helpers
 
+interface User {
+  id: number;
+  name: string;
+}
+
+class UserService {
+  isAdmin(id: number): boolean {
+    return id === 0;
+  }
+  getName(id: number): string {
+    return `User ${id}`;
+  }
+  async save(user: User): Promise<void> {}
+  load(id: number): Observable<User> {
+    return of({ id, name: 'Guest' });
+  }
+}
+
 const users = createSpyFromClass(UserService);
 
-users.isAdmin.calledWith(7).mockReturnValue(true); // boolean isAdmin(id): true for 7, undefined for others
-users.save.resolveWith(undefined); // Promise<void> save(user)
-users.load.nextWith({ id: 7, name: 'Ann' }); // Observable<User> load(id)
+users.isAdmin.calledWith(7).mockReturnValue(true); // true for 7, undefined for any other id
+users.save.resolveWith(undefined);
+users.load.nextWith({ id: 7, name: 'Ann' });
 ```
 
 | The method returns | Helpers                                                                                                      | Section                                                               |
@@ -64,16 +83,22 @@ not matter: `mockReturnValue` replaces the chain's dispatch, so every call answe
 chain decides nothing. To drop the chain on purpose, call `resetAutoSpy(spy)` first; `mockReset()`
 leaves the chain in place. The library reports this as a misconfiguration (a warning, or a
 throw under [`setupAutoSpy({ misconfiguration: 'throw' })`](/utilities/setup) and the `strict`
-preset). For "this value for these arguments, that value for everything else", put the fallback in
-[`returns`](/core/create-spy-from-class#returns-—-the-value-where-the-spy-is-built) or use
-`resolveWith` / `nextWith` / `failWith`. A `calledWith` chain wins over those:
+preset).
+
+**One value for these arguments, another for every other call.** Put the fallback in
+[`returns`](/core/create-spy-from-class#returns-—-the-value-where-the-spy-is-built) and the specific
+answer on a `calledWith` chain. The chain wins for its arguments:
 
 ```ts
-import { injectSpy, provideAutoSpy } from 'vitest-auto-spy/angular';
+const users = createSpyFromClass(UserService, { returns: { getName: 'Guest' } });
+users.getName.calledWith(1).mockReturnValue('Ann');
 
-provideAutoSpy(ProductsService, { returns: { find: FALLBACK } });
-injectSpy(ProductsService).find.calledWith(7).mockReturnValue(SPECIFIC); // both work
+expect(users.getName(1)).toBe('Ann');
+expect(users.getName(2)).toBe('Guest');
 ```
+
+`resolveWith`, `nextWith` and `failWith` work as the fallback the same way, and so does
+`returns` in Angular's `provideAutoSpy(Service, { returns })`.
 
 Use `mockReturnValue` only when it is meant to be the whole answer. Not reported as a mix:
 
@@ -81,9 +106,8 @@ Use `mockReturnValue` only when it is meant to be the whole answer. Not reported
   from `spy.getMockImplementation()`;
 - the `Once` family (`mockReturnValueOnce` …). Its queue runs out and the chain answers again.
 
-The report comes from the library's own spy engine. You get it on Vitest and Rstest, but not under
-`setSpyEngine('runner')`, on Bun or on `node:test`: there the runner installs the implementation where
-the library cannot see it.
+**Where the report works:** Vitest and Rstest. Bun, `node:test` and `setSpyEngine('runner')` do not
+have it, because there the runner installs the implementation where the library cannot see it.
 
 ### A chain kept in a variable
 

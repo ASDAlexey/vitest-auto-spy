@@ -41,6 +41,17 @@ the controller. The result is `unknown`; async factories return their promise un
 parameter decorators, pipes and schemas require Nest's pipeline and are refused. Examples:
 [Nest HTTP helpers](https://asdalexey.github.io/vitest-auto-spy/adapters/nestjs#createhttpexecutioncontext).
 
+**Nest test level.** Service or controller method: `createNestUnit`. Guard: `createNestUnit(Guard)` +
+`createHttpExecutionContext({ request })`. Interceptor: `createAutoMock<CallHandler>()` with
+`next.handle.mockReturnValue(of(body))`. Pipes, validation, routing, status codes: a real app via
+`app.inject()` (Fastify) or `supertest` (Express), services still `provideAutoSpy`. Integration
+tokens are strings, so keep the typed mock in a variable:
+`{ provide: getRepositoryToken(User), useValue: createAutoMock<Repository<User>>() }`, the same with
+`getModelToken(Cat.name)` and `Model<Cat>` (mock each query, answer `exec()`). `ConfigService` is a class
+and gets spied; its overloaded `get`/`getOrThrow` reject `calledWith('KEY')`, use `mockReturnValue` or
+`mockImplementation`. Recipes:
+[Choosing the test level](https://asdalexey.github.io/vitest-auto-spy/adapters/nestjs#choosing-the-test-level).
+
 **Types without Vitest.** `/node`, `/bun`, `/bun-angular`, `/rstest`, `/jasmine-compat`,
 `/angular-router`, `/console`, `/nestjs`, `/observer-spy` and `/rxjs` type-check with no Vitest
 installed and `skipLibCheck: false`. `Spy<T>` is one type on every entry: once the program imports an

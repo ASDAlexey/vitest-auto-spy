@@ -45,6 +45,9 @@ description: Пошаговая замена jest-auto-spies или @bugsplat/vi
    npx vitest-auto-spy codemod --verify   # проверить результат, а не дифф
    ```
 
+   `--verify` проверяет перенесённые файлы, а не число тестов. Как убедиться, что ни один тест не
+   пропал, — в разделе [Не потеряла ли миграция тест?](#did-the-migration-lose-a-test)
+
    На Jest-файле он выполняет семь преобразований:
    - разделение импортов из шага 3;
    - `TestBed.inject(X) as Spy<X>` → `asSpy<X>(…)`;

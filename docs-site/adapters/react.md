@@ -13,6 +13,9 @@ wherever the component gets the real object, most often a Context provider.
 `createSpyFromClass`, `createAutoMock`, `autoMocked`, the `Spy<T>` type, `asInstance`, `resetAutoSpy`
 and the module-mock helpers used below. The full list is in the [API reference](/api).
 
+The first example in each of the three sections below is a complete spec file; the shorter blocks are
+fragments to paste into one of those specs.
+
 ## Through a Context provider
 
 ```tsx

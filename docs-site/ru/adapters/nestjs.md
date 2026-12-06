@@ -399,6 +399,233 @@ it('extracts the user id', () => {
 Включите legacy-декораторы параметров в компиляторе тестов (`experimentalDecorators` в TypeScript).
 Для Vitest используйте `unplugin-swc`: [настройка компилятора](#the-metadata-comes-from-your-compiler).
 
+## Выбор уровня теста {#choosing-the-test-level}
+
+Берите самый маленький тест, в котором ещё работает проверяемый код. Каждая строка добавляет слой Nest.
+
+| Что проверяете                                        | Чем                                                                     |
+| ----------------------------------------------------- | ----------------------------------------------------------------------- |
+| Метод сервиса или контроллера                         | [`createNestUnit(Target)`](#building-the-unit-from-its-metadata)        |
+| Guard                                                 | `createNestUnit(Guard)` и `createHttpExecutionContext()`                |
+| Interceptor                                           | `createHttpExecutionContext()` и `createAutoMock<CallHandler>()`        |
+| Pipes, валидацию, маршрутизацию, коды ответа, filters | настоящее приложение: `app.inject()` на Fastify, `supertest` на Express |
+
+Первые три строки вызывают один класс напрямую. Обработка запроса в Nest там не запускается, поэтому
+`ParseIntPipe` или `ValidationPipe` на маршруте ничего не делают. Если они входят в то, что вы
+проверяете, берите последнюю строку.
+
+### Guard {#a-guard}
+
+Guard получает спай своего сервиса от `createNestUnit`, а запрос — из контекста.
+
+```ts
+import 'reflect-metadata';
+
+import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
+import { expect, it } from 'vitest';
+import { createHttpExecutionContext, createNestUnit } from 'vitest-auto-spy/nestjs';
+
+import { ApiKeyService } from './api-key.service';
+
+@Injectable()
+class ApiKeyGuard implements CanActivate {
+  constructor(private readonly keys: ApiKeyService) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    const request = context.switchToHttp().getRequest<{ headers: Record<string, string | undefined> }>();
+    return this.keys.isValid(request.headers['x-api-key'] ?? '');
+  }
+}
+
+it('lets a valid key through', () => {
+  const { unit: guard, spies } = createNestUnit(ApiKeyGuard);
+  spies.get(ApiKeyService).isValid.calledWith('secret').mockReturnValue(true);
+
+  const context = createHttpExecutionContext({ request: { headers: { 'x-api-key': 'secret' } } });
+
+  expect(guard.canActivate(context)).toBe(true);
+});
+```
+
+### Interceptor {#an-interceptor}
+
+`CallHandler` — интерфейс, поэтому соберите его из типа. Его `handle()` возвращает поток, который
+вернул бы маршрут.
+
+```ts
+import { type CallHandler, type ExecutionContext, Injectable, type NestInterceptor } from '@nestjs/common';
+import { type Observable, firstValueFrom, of, tap } from 'rxjs';
+import { expect, it } from 'vitest';
+import { createAutoMock } from 'vitest-auto-spy';
+import { createHttpExecutionContext } from 'vitest-auto-spy/nestjs';
+
+interface HeaderResponse {
+  header(name: string, value: string): void;
+}
+
+@Injectable()
+class LocationInterceptor implements NestInterceptor {
+  intercept(context: ExecutionContext, next: CallHandler<{ id: string }>): Observable<{ id: string }> {
+    const response = context.switchToHttp().getResponse<HeaderResponse>();
+    return next.handle().pipe(tap((body) => response.header('Location', `/images/${body.id}`)));
+  }
+}
+
+it('sets the Location header from the response body', async () => {
+  const response = createAutoMock<HeaderResponse>();
+  const next = createAutoMock<CallHandler<{ id: string }>>();
+  next.handle.mockReturnValue(of({ id: 'img-1' }));
+
+  const context = createHttpExecutionContext({ response });
+  await firstValueFrom(new LocationInterceptor().intercept(context, next));
+
+  expect(response.header).toHaveBeenCalledWith('Location', '/images/img-1');
+});
+```
+
+Здесь у interceptor нет зависимостей, поэтому хватает `new`. Если он внедряет сервисы, соберите его
+через `createNestUnit(LocationInterceptor)`.
+
+### Через обработку HTTP-запроса {#through-the-http-pipeline}
+
+Когда важны pipes, валидация или маршрутизация, запустите приложение и отправьте запрос. Контроллер
+настоящий, сервис за ним по-прежнему спай.
+
+```ts
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { Test } from '@nestjs/testing';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { type Spy } from 'vitest-auto-spy';
+import { injectSpy, provideAutoSpy } from 'vitest-auto-spy/nestjs';
+
+import { ImagesController } from './images.controller';
+// GET /images/:id с ParseIntPipe
+import { ImagesService } from './images.service';
+
+let app: NestFastifyApplication;
+let images: Spy<ImagesService>;
+
+beforeEach(async () => {
+  const moduleRef = await Test.createTestingModule({
+    controllers: [ImagesController],
+    providers: [provideAutoSpy(ImagesService)],
+  }).compile();
+
+  app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+  await app.init();
+  await app.getHttpAdapter().getInstance().ready();
+  images = injectSpy(moduleRef, ImagesService, { requireMethods: ['find'] });
+});
+
+afterEach(() => app.close());
+
+it('parses the id before the service sees it', async () => {
+  images.find.calledWith(7).resolveWith({ id: 7, url: '/7.png' });
+
+  const ok = await app.inject({ method: 'GET', url: '/images/7' });
+  expect(ok.statusCode).toBe(200);
+  expect(ok.json()).toEqual({ id: 7, url: '/7.png' });
+
+  const bad = await app.inject({ method: 'GET', url: '/images/abc' });
+  expect(bad.statusCode).toBe(400);
+  expect(images.find).toHaveBeenCalledTimes(1);
+});
+```
+
+На Express создайте приложение через `moduleRef.createNestApplication()`, вызовите `await app.init()`
+и отправьте запрос через `supertest`: `await request(app.getHttpServer()).get('/images/7').expect(200)`.
+
+Если для клиента уже есть специальная библиотека моков, оставьте её, например `aws-sdk-client-mock`
+для клиентов AWS SDK. Она проверяет команды, отправленные клиенту, и обычный спай её не заменяет.
+
+## Токены баз данных и конфигурации {#database-and-config-tokens}
+
+Интеграции Nest регистрируют свои провайдеры под строковыми токенами. Передайте типизированный мок
+под тем же токеном и держите его в переменной: `spies.get(token)` и `injectSpy` не знают тип,
+который стоит за строковым токеном.
+
+### Репозиторий TypeORM {#typeorm-repository}
+
+`@InjectRepository(User)` внедряет по токену `getRepositoryToken(User)`. Соберите репозиторий из типа:
+
+```ts
+import 'reflect-metadata';
+
+import { getRepositoryToken } from '@nestjs/typeorm';
+import type { Repository } from 'typeorm';
+import { expect, it } from 'vitest';
+import { createAutoMock } from 'vitest-auto-spy';
+import { createNestUnit } from 'vitest-auto-spy/nestjs';
+
+import { User } from './user.entity';
+import { UsersService } from './users.service';
+
+// constructor(@InjectRepository(User) users: Repository<User>)
+
+it('finds a user by email', async () => {
+  const users = createAutoMock<Repository<User>>();
+  const { unit } = createNestUnit(UsersService, {
+    providers: [{ provide: getRepositoryToken(User), useValue: users }],
+  });
+
+  users.findOneBy.calledWith({ email: 'ada@example.com' }).resolveWith({ id: 1, email: 'ada@example.com' });
+
+  await expect(unit.findByEmail('ada@example.com')).resolves.toEqual({ id: 1, email: 'ada@example.com' });
+});
+```
+
+Та же запись `{ provide: getRepositoryToken(User), useValue: users }` работает и в
+`Test.createTestingModule({ providers: [...] })`.
+
+### Модель Mongoose {#mongoose-model}
+
+`@InjectModel(Cat.name)` внедряет по токену `getModelToken(Cat.name)`. Методы модели возвращают
+query, поэтому дайте query отдельный мок и задайте ответ `exec()` на нём:
+
+```ts
+import { getModelToken } from '@nestjs/mongoose';
+import type { Model } from 'mongoose';
+
+const cats = createAutoMock<Model<Cat>>();
+const query = createAutoMock<ReturnType<Model<Cat>['countDocuments']>>();
+cats.countDocuments.mockReturnValue(query);
+query.exec.resolveWith(3);
+
+const { unit } = createNestUnit(CatsService, {
+  providers: [{ provide: getModelToken(Cat.name), useValue: cats }],
+});
+
+await expect(unit.count()).resolves.toBe(3); // count() возвращает this.cats.countDocuments().exec()
+```
+
+### `ConfigService` {#configservice}
+
+`ConfigService` — класс, поэтому `createNestUnit` подменяет его спаем без настройки. Задайте ответы
+для ключей, которые читает код:
+
+```ts
+import { ConfigService } from '@nestjs/config';
+
+const { unit, spies } = createNestUnit(BillingService);
+spies.get(ConfigService).getOrThrow.mockReturnValue('https://billing.test');
+
+expect(unit.endpoint()).toBe('https://billing.test/invoices');
+expect(spies.get(ConfigService).getOrThrow).toHaveBeenCalledWith('BILLING_URL');
+```
+
+Вне `createNestUnit` тот же спай даёт `createSpyFromClass(ConfigService)` или
+`provideAutoSpy(ConfigService)`. Если нужны только значения, а не проверка вызовов, проще передать в
+`providers` настоящий `new ConfigService({ BILLING_URL: 'https://billing.test' })`.
+
+**Частая ошибка:** `getOrThrow.calledWith('BILLING_URL')` не компилируется. У `get` и `getOrThrow`
+есть перегрузки, и спай берёт параметры последней из них. Задайте один ответ через
+`mockReturnValue` или ветвитесь по ключу в `mockImplementation((key: string) => …)`.
+
+### Prisma {#prisma}
+
+Клиент Prisma — один объект со свойством на каждую модель. Про `mockDeep<PrismaClient>()` см.
+[Мок Prisma Client](/ru/guides/mocking-prisma).
+
 ## Зависимости {#dependencies}
 
 `@nestjs/common` и `@nestjs/testing` остаются вашими dev-зависимостями: точка входа их не

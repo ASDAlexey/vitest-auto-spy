@@ -40,6 +40,9 @@ To set responses after creating the spy, use [control helpers](./control-helpers
 
 The second argument is an options object. Every option is optional.
 
+Several rows below mention _discovery_: the library reads every method on the class prototype,
+including base classes, and every method it finds becomes a spy.
+
 | Option                   | Type                                                                           | Default                                 | Meaning                                                                                                                                   |
 | ------------------------ | ------------------------------------------------------------------------------ | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `returns`                | `{ method: value }`                                                            | none                                    | what a method answers; it stays a spy ([details](#returns-—-the-value-where-the-spy-is-built))                                            |
@@ -60,8 +63,7 @@ The second argument is an options object. Every option is optional.
 | `autoSpyAccessors`       | `boolean`                                                                      | `false`                                 | spy every getter and setter on the prototype chain                                                                                        |
 | `lazySpies`              | `boolean \| 'proxy'`                                                           | by class width                          | when each method's spy is built ([details](#lazy-spies-—-lazyspies))                                                                      |
 
-"Discovery" means the library reads every method on the class prototype, including base classes.
-Every method it finds becomes a spy.
+Four ways to choose what is spied:
 
 ```ts
 // 1. all discovered methods (the default)
@@ -85,9 +87,18 @@ createSpyFromClass(UserService, {
 
 **Common mistake:** passing an array to spy on _only_ those methods. An array **adds** names to the
 discovered set (as in `jest-auto-spies`), and discovery already finds every prototype method. To spy on
-nothing but a list, use `onlyMethodsToSpyOn`. A name in `onlyMethodsToSpyOn` that the class does not have
-prints a warning; the additive lists stay silent, because naming members the prototype lacks is their
-purpose.
+nothing but a list, use `onlyMethodsToSpyOn`.
+
+**Common mistake:** expecting every list to report a name the class does not have. Only
+`onlyMethodsToSpyOn` warns, because there a misspelling silently leaves the real method out:
+
+```
+createSpyFromClass(UserService): onlyMethodsToSpyOn names 'lod' (did you mean 'load'?), not a method of UserService.
+```
+
+`methodsToSpyOn`, `instanceMethodsToSpyOn` and the array stay silent, because naming members the
+prototype lacks is their purpose. In a TypeScript spec the compiler still checks every list against the
+class.
 
 ### `strict` — a method nobody configured {#strict}
 
@@ -108,8 +119,7 @@ configured, and `onUnstubbedCall` for recording instead of failing: [Strict mode
 ### `instanceMethodsToSpyOn` — callables that are not on the prototype
 
 Discovery reads the **prototype**, where `class` methods live. A function stored in an _instance field_
-is not there: an arrow-function property, an Angular `signal()` / `computed()` field, a method of an ngrx
-`signalStore()` (which [`fillMissing`](#fill-missing) covers by default). Name such members:
+is not there, so name it in `instanceMethodsToSpyOn`:
 
 ```ts
 class TaskStore {
@@ -122,6 +132,12 @@ createSpyFromClass(TaskStore, {
   instanceMethodsToSpyOn: ['count', 'reload'],
 });
 ```
+
+Members that live on the instance:
+
+- an arrow-function property;
+- an Angular `signal()` / `computed()` field;
+- a method of an ngrx `signalStore()`, which [`fillMissing`](#fill-missing) covers by default.
 
 `instanceMethodsToSpyOn` and `methodsToSpyOn` behave the same: both **add** to what discovery found.
 Prefer `instanceMethodsToSpyOn` in new code, because the name says why the member is listed. Neither
@@ -212,6 +228,33 @@ reported:
   belongs.
 
 A misspelled `onlyMethodsToSpyOn` entry is reported the same way.
+
+**Common mistake:** a wrong name in `observablePropsToSpyOn`. Nothing reports it at runtime, so the
+compiler is the only check, and its message never mentions observables:
+
+```ts
+class UserService {
+  readonly users$: Observable<User[]> = of([]);
+  load(): Observable<User[]> {
+    return of([]);
+  }
+}
+
+createSpyFromClass(UserService, { observablePropsToSpyOn: ['load'] }); // ❌
+```
+
+```
+error TS2345: Argument of type '{ observablePropsToSpyOn: "load"[]; }' is not assignable to parameter of type '"load"[] | ClassSpyConfiguration<UserService> | undefined'.
+  Types of property 'observablePropsToSpyOn' are incompatible.
+    Type '"load"[]' is not assignable to type '"users$"[]'.
+      Type '"load"' is not assignable to type '"users$"'.
+```
+
+The last line lists what the option accepts: the class's `Observable` **properties**. `load` is a
+method that returns an `Observable`, so its spy already has `nextWith`: drop it from the list and call
+`users.load.nextWith([])`. A class with no `Observable` property accepts nothing, and the line reads
+`Type 'string' is not assignable to type 'never'`. Both cases:
+[Reading the type error for a wrong key](./spy-typing#reading-the-type-error-for-a-wrong-key).
 
 ## `returns` or `overrides` {#returns-or-overrides}
 
@@ -638,6 +681,10 @@ registerAutoSpyDefaults([
     [AccountService, { gettersToSpyOn: ['isGuest'] }],
   ]);
   ```
+
+  A class with no `Observable` property rejects every `observablePropsToSpyOn` name with
+  `Type 'string' is not assignable to type 'never'`, reported on the name itself
+  ([why `never`](./spy-typing#reading-the-type-error-for-a-wrong-key)).
 
 - **Rows apply in order**, so a later row for the same class replaces an earlier one, as a second call
   would. A table and single calls write to the same registry.

@@ -56,6 +56,7 @@ it('reads a spy back from DI', () => {
 | несовпадение `AddPromiseSpyMethods<unknown>` и `WithMockReturnValue<…>`              | —           | [Обобщённому классу нужен аргумент типа](#a-generic-class-needs-its-type-argument)                   |
 | `'x' does not exist in type 'MethodReturns<{ …: any; }>'`                            | —           | [Обобщённому классу нужен аргумент типа](#a-generic-class-needs-its-type-argument)                   |
 | `TS2540` при присваивании члену спая                                                 | —           | [`readonly` сохраняется на спае](#readonly-survives-onto-the-double-and-mockvalueprop-is-the-answer) |
+| `Type 'string' is not assignable to type 'never'` в `observablePropsToSpyOn`         | —           | [Как читать ошибку типа для неверного ключа](#reading-the-type-error-for-a-wrong-key)                |
 
 `TS2352` часто появляется во многих файлах сразу после миграции с `jest-auto-spies`, где принято
 писать `TestBed.inject(X) as Spy<X>`. Замените каждое такое место на `asSpy(TestBed.inject(X))`.
@@ -63,6 +64,63 @@ it('reads a spy back from DI', () => {
 Число ошибок не всегда уменьшается по одной. TypeScript перестаёт проверять вызов на первом неверном
 аргументе, поэтому «осталась одна ошибка» может скрывать ещё несколько (в одном файле было
 40 → 1 → 1 → 1 → 0). Если файлу уже понадобился один `asInstance`, поищите в нём и другие места.
+
+## Как читать ошибку типа для неверного ключа {#reading-the-type-error-for-a-wrong-key}
+
+`observablePropsToSpyOn` принимает имена **свойств**-`Observable` класса и больше ничего. Неверное имя
+не компилируется, но сообщение говорит о строковых типах, а не об Observable, и указывает на весь объект
+опций. Читайте его последнюю строку.
+
+```ts
+import { Observable, of } from 'rxjs';
+import { createSpyFromClass } from 'vitest-auto-spy';
+
+class UserService {
+  readonly users$: Observable<User[]> = of([]);
+  load(): Observable<User[]> {
+    return of([]);
+  }
+}
+
+class NoticeService {
+  load(): Observable<Notice[]> {
+    return of([]);
+  }
+}
+
+createSpyFromClass(UserService, { observablePropsToSpyOn: ['usres$'] }); // ❌ опечатка
+createSpyFromClass(NoticeService, { observablePropsToSpyOn: ['load'] }); // ❌ метод, а не свойство
+```
+
+Опечатка: последняя строка называет ключ, который опция принимает.
+
+```
+error TS2345: Argument of type '{ observablePropsToSpyOn: "usres$"[]; }' is not assignable to parameter of type '"load"[] | ClassSpyConfiguration<UserService> | undefined'.
+  Types of property 'observablePropsToSpyOn' are incompatible.
+    Type '"usres$"[]' is not assignable to type '"users$"[]'.
+      Type '"usres$"' is not assignable to type '"users$"'.
+```
+
+Метод, возвращающий `Observable`, в классе без свойств-`Observable`:
+
+```
+error TS2345: Argument of type '{ observablePropsToSpyOn: string[]; }' is not assignable to parameter of type '"load"[] | ClassSpyConfiguration<NoticeService> | undefined'.
+  Types of property 'observablePropsToSpyOn' are incompatible.
+    Type 'string[]' is not assignable to type 'never[]'.
+      Type 'string' is not assignable to type 'never'.
+```
+
+- `never` значит, что у класса нет ни одного ключа, который принимает опция. Имя показано как `string`,
+  а не `"load"`, потому что ни один литеральный тип не подходит.
+- `load` у `UserService`, где `users$` есть, даёт первый вид ошибки:
+  `Type '"load"' is not assignable to type '"users$"'`.
+- Для метода исправление одно: уберите его из списка. Метод, возвращающий `Observable`, уже спай с
+  `nextWith`, `throwWith` и остальными: `notices.load.nextWith([])`.
+- В строке `registerAutoSpyDefaults` та же ошибка выглядит как `TS2322: Type 'string' is not assignable
+to type 'never'` прямо на имени. `createAutoMock<T>({ observablePropsToSpyOn: [...] })` начинает с
+  `No overload matches this call`; читать нужно строку под `Overload 2 of 2`.
+- Списки методов устроены так же, только наоборот: `methodsToSpyOn: ['users$']` падает с
+  `Type '"users$"' is not assignable to type '"load"'`.
 
 ## Заглушка тоже проверяется, а не только вызов {#the-stub-is-checked-too-not-only-the-call}
 

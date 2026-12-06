@@ -84,3 +84,4 @@ Try it: pass `{ strict: true }` as the second argument to `provideAutoSpy`, remo
 
 - [Compare the four factories](./auto-mock-by-type#what-each-factory-gives-you-by-default) to choose a double for a class, interface, nested object or plain data.
 - [Set a signal on a dependency or component](/recipes#set-a-signal-on-a-dependency-or-on-the-component) when the code under test reads a signal.
+- [Check the real HTTP request](/adapters/angular-http) when the test must see the URL, body and response instead of a spied service.

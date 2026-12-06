@@ -55,6 +55,7 @@ one cause. None of these messages mentions spies.
 | a mismatch between `AddPromiseSpyMethods<unknown>` and `WithMockReturnValue<…>`      | —         | [A generic class needs its type argument](#a-generic-class-needs-its-type-argument)                       |
 | `'x' does not exist in type 'MethodReturns<{ …: any; }>'`                            | —         | [A generic class needs its type argument](#a-generic-class-needs-its-type-argument)                       |
 | `TS2540` on an assignment to a spy member                                            | —         | [`readonly` survives onto the double](#readonly-survives-onto-the-double-and-mockvalueprop-is-the-answer) |
+| `Type 'string' is not assignable to type 'never'` under `observablePropsToSpyOn`     | —         | [Reading the type error for a wrong key](#reading-the-type-error-for-a-wrong-key)                         |
 
 `TS2352` often appears in many files at once after a migration from `jest-auto-spies`, whose guides
 write `TestBed.inject(X) as Spy<X>`. Replace each one with `asSpy(TestBed.inject(X))`.
@@ -62,6 +63,63 @@ write `TestBed.inject(X) as Spy<X>`. Replace each one with `asSpy(TestBed.inject
 The error count does not always drop one by one. TypeScript stops checking a call at the first bad
 argument, so "one error left" can hide several more (one file went 40 → 1 → 1 → 1 → 0). If a file
 already needed one `asInstance`, look for more in the same file.
+
+## Reading the type error for a wrong key
+
+`observablePropsToSpyOn` accepts the names of the class's `Observable` **properties** and nothing else.
+A wrong name fails to compile, but the message talks about string types, not observables, and points at
+the whole options object. Read its last line.
+
+```ts
+import { Observable, of } from 'rxjs';
+import { createSpyFromClass } from 'vitest-auto-spy';
+
+class UserService {
+  readonly users$: Observable<User[]> = of([]);
+  load(): Observable<User[]> {
+    return of([]);
+  }
+}
+
+class NoticeService {
+  load(): Observable<Notice[]> {
+    return of([]);
+  }
+}
+
+createSpyFromClass(UserService, { observablePropsToSpyOn: ['usres$'] }); // ❌ a typo
+createSpyFromClass(NoticeService, { observablePropsToSpyOn: ['load'] }); // ❌ a method, not a property
+```
+
+A typo: the last line names the key it accepts.
+
+```
+error TS2345: Argument of type '{ observablePropsToSpyOn: "usres$"[]; }' is not assignable to parameter of type '"load"[] | ClassSpyConfiguration<UserService> | undefined'.
+  Types of property 'observablePropsToSpyOn' are incompatible.
+    Type '"usres$"[]' is not assignable to type '"users$"[]'.
+      Type '"usres$"' is not assignable to type '"users$"'.
+```
+
+A method that returns an `Observable`, on a class with no `Observable` property:
+
+```
+error TS2345: Argument of type '{ observablePropsToSpyOn: string[]; }' is not assignable to parameter of type '"load"[] | ClassSpyConfiguration<NoticeService> | undefined'.
+  Types of property 'observablePropsToSpyOn' are incompatible.
+    Type 'string[]' is not assignable to type 'never[]'.
+      Type 'string' is not assignable to type 'never'.
+```
+
+- `never` means the class has no key the option accepts. The name shows as `string`, not `"load"`,
+  because no literal type fits.
+- Naming `load` on `UserService`, which does have `users$`, gives the first shape instead:
+  `Type '"load"' is not assignable to type '"users$"'`.
+- The fix for a method is to drop it from the list. A method that returns an `Observable` is already a
+  spy with `nextWith`, `throwWith` and the rest: `notices.load.nextWith([])`.
+- In a `registerAutoSpyDefaults` row the same mistake is `TS2322: Type 'string' is not assignable to
+type 'never'`, on the name itself. `createAutoMock<T>({ observablePropsToSpyOn: [...] })` starts with
+  `No overload matches this call`; the line under `Overload 2 of 2` is the one to read.
+- The method lists work the same way in reverse: `methodsToSpyOn: ['users$']` fails with
+  `Type '"users$"' is not assignable to type '"load"'`.
 
 ## The stub is checked too, not only the call
 

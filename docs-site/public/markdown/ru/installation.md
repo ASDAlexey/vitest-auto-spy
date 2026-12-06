@@ -8,6 +8,9 @@ Source: https://asdalexey.github.io/vitest-auto-spy/ru/core/installation
 npm i -D vitest-auto-spy
 ```
 
+Минорные версии выходят часто. Что может поменять релиз каждого вида и как зафиксировать версию,
+объясняет раздел [Частота релизов](https://asdalexey.github.io/vitest-auto-spy/ru/core/installation#release-cadence).
+
 Если у вас уже есть Vitest, импортируйте фабрику в тесте. Для обычных спаев setup-файл не нужен:
 
 ```ts
@@ -98,9 +101,9 @@ const users = createSpyFromClass(UserService);
   бросит `Cannot set base providers because it has already been called`. (Редкий случай: если один
   файл служит и `ng test`, и обычному `vitest`, оберните этот вызов в проверку
   `isAngularUnitTestBuilder()` из `vitest-auto-spy/setup`.)
-- Держите `import 'vitest-auto-spy/rxjs'` в setup-файле, а не в другом `.ts`. С `@angular/build` 22.2 прочие
-  вспомогательные файлы билдер не компилирует, даже если они перечислены в `tsconfig.spec.json`.
-  В `tsconfig` setup-файл добавлять не нужно.
+- Держите `import 'vitest-auto-spy/rxjs'` в setup-файле, а не в другом `.ts`. В `tsconfig` setup-файл
+  добавлять не нужно. Другой вспомогательный файл не подойдёт: с `@angular/build` 22.2 билдер его не
+  компилирует, даже если он перечислен в `tsconfig.spec.json`.
 
 Все проверки `setupAutoSpy()` и их значения по умолчанию — на странице
 [Гигиена тестового прогона](https://asdalexey.github.io/vitest-auto-spy/ru/utilities/setup). Чтобы убедиться, что всё работает, запустите спеку
@@ -267,7 +270,7 @@ import { injectSpy, provideAutoSpy } from 'vitest-auto-spy/angular';
 
 **Частая ошибка:** спай, созданный до импорта любой точки входа, падает с
 `No mock adapter registered`. Сообщение называет раннер, который библиотека распознала, и импорт,
-который нужно добавить.
+который нужно добавить. Подробнее — в разделе [Если что-то не работает](https://asdalexey.github.io/vitest-auto-spy/ru/core/installation#no-mock-adapter-registered).
 
 ## TypeScript
 
@@ -290,7 +293,48 @@ import { injectSpy, provideAutoSpy } from 'vitest-auto-spy/angular';
 `Spy<T>` нельзя передать туда, где ждут `T`, потому что в нём нет членов `private` и `#private`. Объявляйте
 переменную как `Spy<T>` или переводите одно в другое через [`asInstance` / `asSpy`](https://asdalexey.github.io/vitest-auto-spy/ru/core/spy-typing).
 
+## Частота релизов
+
+Релизы выходят автоматически, когда изменение попадает в `master`, а номер версии следует
+[семантическому версионированию](https://semver.org/lang/ru/):
+
+| Релиз | Что может содержать                                        | Пример          |
+| ----- | ---------------------------------------------------------- | --------------- |
+| патч  | исправления ошибок                                         | 5.70.2 → 5.70.3 |
+| минор | новые хелперы, опции, правила линтера и проверки `doctor`  | 5.72.0 → 5.73.0 |
+| мажор | удалённый или переименованный API, поднятые peer-диапазоны | 4.x → 5.0.0     |
+
+Минорный релиз часто несёт одну фичу, поэтому за неделю их может выйти несколько. Минор должен
+сохранять ваши спеки компилирующимися и зелёными. Один минор ветки 5.x это нарушил: 5.21.0 перенёс
+32 экспорта Angular для setup-файла из `vitest-auto-spy/angular` в три более узкие точки входа, а его
+раздел changelog перечисляет новые импорты. Прежде чем обновлять большой набор тестов, прочитайте
+разделы changelog за пропущенные версии: пакет приносит последние десять релизов в
+`node_modules/vitest-auto-spy/CHANGELOG.md`, а
+[полный changelog](https://github.com/ASDAlexey/vitest-auto-spy/blob/master/CHANGELOG.md) лежит на
+GitHub. Как перейти с одного мажора на следующий, описывает [Переход на 5.0](https://asdalexey.github.io/vitest-auto-spy/ru/upgrading-5).
+
+Как зафиксировать версию в `package.json`:
+
+| Диапазон  | Что ставит                   | Когда подходит                                           |
+| --------- | ---------------------------- | -------------------------------------------------------- |
+| `^5.73.0` | все миноры и патчи ветки 5.x | вам нужны новые хелперы (так пишет `npm i` по умолчанию) |
+| `~5.73.0` | только патчи 5.73            | миноры вы обновляете вручную                             |
+| `5.73.0`  | только эту версию            | каждое обновление вы проверяете; пишет `npm i -E`        |
+
 ## Если что-то не работает
+
+### No mock adapter registered
+
+**Симптом:** создание спая бросает
+`[vitest-auto-spy] No mock adapter registered: a spy was built before … was imported`.
+
+**Причина:** вызванная фабрика не знает, mock-функцию какого раннера использовать. Каждая точка входа
+раннера (`vitest-auto-spy`, `/bun`, `/node`, `/rstest`) подключает свою при импорте. До создания
+спая ни один такой импорт не выполнился.
+
+**Что сделать:** импортируйте фабрики из точки входа вашего раннера — в спеке или один раз в
+setup-файле. Сообщение называет распознанный раннер и импорт, который нужно добавить. Таблица — в
+разделе [Точки входа](https://asdalexey.github.io/vitest-auto-spy/ru/core/installation#entry-points).
 
 ### Две копии тестового модуля Angular
 

@@ -5,7 +5,7 @@ description: Перенесите тесты NestJS с TestBed.solitary или T
 
 # Миграция с `@suites/unit`
 
-Если вы переносите юнит-тесты NestJS с [`@suites/unit`](https://github.com/suites-dev/suites),
+Если вы переносите юнит-тесты NestJS с [`@suites/unit`](https://github.com/suites-dev/unit),
 используйте [`createNestUnit`](/ru/adapters/nestjs#building-the-unit-from-its-metadata) из `vitest-auto-spy/nestjs`.
 Обе библиотеки читают зависимости, которые Nest записывает для класса, и по умолчанию подменяют их спаями.
 Замените цепочку вызовов `TestBed` на `createNestUnit()`, а `unitRef.get()` — на `spies.get()`:
@@ -42,10 +42,10 @@ npm i -D vitest-auto-spy
 
 - **Оставьте `tsconfig` как есть.** Обоим пакетам нужны `reflect-metadata` и `emitDecoratorMetadata: true`, как и самому Nest.
 - **Оставьте настройки Vitest.** esbuild в Vite не записывает `design:paramtypes` — метаданные с типами параметров конструктора. Сохраните плагин SWC (`unplugin-swc`), который их записывает.
-- **Удалите `global.d.ts`, если в нём только ссылка на `@suites/doubles.vitest/unit`.** Эта ссылка добавляет типы моков Vitest к `Mocked<T>` и `unitRef.get()`. `Spy<T>` экспортируется напрямую и не требует патча.
+- **Удалите `suites.d.ts`.** Suites 4 требует подключить в тестовый `tsconfig` этот написанный вручную файл с двумя строками `/// <reference types="…" />`: для `@suites/doubles.vitest/unit` и для `@suites/di.nestjs/metadata`. Без него `Mocked<T>` и `unitRef.get()` остаются нейтральным к раннеру типом `StubbedInstance<T>`. `Spy<T>` экспортируется напрямую и не требует отдельного файла.
 
-Suites также пытается добавить типы моков, правя объявления `@suites/unit` в `node_modules`.
-Его скрипт `postinstall` не сработает, если скрипты установки отключены (по умолчанию в pnpm 10 или с `--ignore-scripts`).
+В Suites 3.x те же типы добавлял скрипт `postinstall`, который правил `@suites/unit` в `node_modules`.
+В версии 4.0 этот скрипт убрали, так что в проекте на 3.x больше ничего удалять не нужно.
 
 Вместо трёх пакетов вы устанавливаете один. `@suites/unit` подтягивает ещё четыре пакета для выполнения тестов:
 `@suites/core.unit`, `types.common`, `types.di` и `types.doubles`. Адаптер Nest при запуске импортирует
@@ -241,7 +241,7 @@ spies.get(Api).getUserz.mockResolvedValue(user); // TypeError
 Обработчик `get` создаёт недостающие свойства:
 
 ```js
-// @suites/doubles.vitest 3.1.0, mock.static.js
+// @suites/doubles.vitest 4.1.3, mock.static.js
 get: (obj, property) => {
   if (!(property in obj)) {
     // …
@@ -270,7 +270,7 @@ get: (obj, property) => {
 
 ## Чем приходится пожертвовать {#what-you-give-up}
 
-- **Inversify.** Если вы используете `@suites/di.inversify`, оставайтесь на Suites. `createNestUnit` читает только метаданные Nest. Поддержка Inversify не планируется. Suites также указывает адаптер `tsyringe`, которого не было в npm на момент проверки.
+- **Inversify и injection-js.** Если вы используете `@suites/di.inversify` или `@suites/di.injectionjs` (появился в 4.1, только внедрение через конструктор), оставайтесь на Suites. `createNestUnit` читает только метаданные Nest. Поддержка других контейнеров не планируется.
 - **Jest.** Точки входа для Jest нет, а подключить другой раннер через публичный API нельзя. Если остаётесь на Jest, используйте `@suites/doubles.jest`.
 - **`identifierMetadata`.** Suites принимает дополнительные метаданные в `get` и `mock`, чтобы различать привязки. В `createNestUnit` привязка определяется только токеном.
 - **Настройка через `.mock(…).impl(…)` до вызова конструктора.** Если конструктор вызывает зависимость, вместо этого передайте `providers: [provideAutoSpy(Dep, config)]`.
@@ -279,7 +279,7 @@ get: (obj, property) => {
 
 - **Никаких зависимостей времени выполнения.** Тестовым инструментам больше не нужны четыре транзитивных пакета `@suites/*`, два отдельных адаптера и импорт `@nestjs/common`.
 - **Тест ловит опечатки.** [Настройка спая для несуществующего метода](#the-difference-that-will-change-a-spec) вызывает ошибку.
-- **Выбор раннера.** По той же схеме можно писать тесты для Vitest, [`bun:test`](/ru/runtimes/bun) и [`node:test`](/ru/runtimes/node). Suites рассчитан на бэкенд и поставляет адаптеры для Jest, Vitest и Sinon.
+- **Выбор раннера.** По той же схеме можно писать тесты для Vitest, [`bun:test`](/ru/runtimes/bun) и [`node:test`](/ru/runtimes/node). Suites рассчитан на бэкенд. Его адаптеры 4.x поддерживают Jest и Vitest, а `@suites/doubles.sinon` остался на версии 3.1.0.
 - **Тот же пакет для фронтенда.** Тестируйте [Angular](/ru/adapters/angular), [React](/ru/adapters/react), [Vue](/ru/adapters/vue) или [Svelte](/ru/adapters/svelte). Suites читает `design:paramtypes` конструктора, поэтому не видит зависимости Angular, объявленные через `readonly #x = inject(X)`.
 - **Потоки, геттеры и сеттеры.** В Suites чтение геттера даёт `vi.fn()`, а у методов с `Observable` нет хелперов для потоков. Здесь для этих методов есть [`nextWith` и другие хелперы](/ru/core/control-helpers#observable-methods-properties-—-nextwith), а у геттеров и сеттеров — [свои спаи](/ru/core/create-spy-from-class#accessor-spies-—-accessorspies).
 - **Больше инструментов для тестов Nest.** Используйте [спаи для Observable](/ru/core/observable-assertions), `calledWith`, `resolveWith`, `mustBeCalledWith`, [строгий режим](/ru/core/strict-mode) и [фикстуры](/ru/core/create-spy-from-class).
@@ -287,7 +287,7 @@ get: (obj, property) => {
 
 ## В чём Suites прав {#what-suites-gets-right}
 
-Документация Nest рекомендует Suites. Его скачивают почти полмиллиона раз в месяц.
+Документация Nest рекомендует Suites. Его скачивают больше 800 000 раз в месяц.
 `createNestUnit` сохраняет две идеи Suites:
 
 - **Читайте зависимости, которые Nest уже записывает.** `@Injectable()` и `emitDecoratorMetadata` записывают типы. Не нужно дублировать их в записях `{ provide, useValue }` и обновлять второй список при изменении конструктора.
@@ -297,8 +297,8 @@ get: (obj, property) => {
 
 ## Версии, по которым это писалось {#versions-this-was-written-against}
 
-- `@suites/unit` 3.1.1 (опубликован 2026-05-08), с `@suites/di.nestjs` и `@suites/doubles.vitest` версии 3.1.0.
-- `4.0.0-beta.0` вышел 2025-11-04. На момент проверки более новых релизов 4.x не было. Последующие релизы 3.1.x относятся к ветке 3.x.
-- Между 3.0.1 (2025-01-02) и `4.0.0-alpha.0` (2025-10-27) релизов не было.
+- `@suites/unit` 4.1.3 (опубликован 2026-11-16), с `@suites/doubles.vitest` 4.1.3 и `@suites/di.nestjs` 4.0.3.
+- 4.0.0 вышел 2026-11-04, через год после `4.0.0-alpha.0` (2025-10-27) и `4.0.0-beta.0` (2025-11-04). Ветка 3.x закончилась на 3.1.1 (2026-05-08). Набор тестов на 3.x можно обновить по [руководству проекта по переходу с 3 на 4](https://github.com/suites-dev/unit/blob/master/docs/migration-v4.md) или сразу перенести на `createNestUnit`.
+- Suites 4 требует Node.js `^22.22.2 || ^24.15.0 || ^26.0.0`.
 
-Сравнение основано на опубликованных пакетах, а не на сайте документации. Проверка в реестре 2026-09-19 подтвердила версии и даты. На тот момент 3.1.1 оставалась версией с тегом `latest`. За неделю, закончившуюся 2026-09-18, `@suites/unit` скачали 80 249 раз, а `@suites/doubles.vitest` — 25 353 раза.
+Сравнение основано на опубликованных пакетах, а не на сайте документации. Проверка в реестре 2026-12-06 подтвердила версии и даты. За неделю 2026-11-29 → 2026-12-05 `@suites/unit` скачали 205 704 раза, а `@suites/doubles.vitest` — 93 842 раза.

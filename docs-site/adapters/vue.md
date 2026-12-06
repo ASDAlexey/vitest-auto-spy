@@ -108,7 +108,106 @@ More in [Accessor spies](/core/create-spy-from-class#accessor-spies-—-accessor
 
 **Common mistake:** a setup store, `defineStore('cart', () => …)`, is a plain object of refs and
 functions, not a class, so `createSpyFromClass` has nothing to read. Use
-[`createAutoMock<T>()`](/core/auto-mock-by-type): it builds the same spy from the store's type.
+[`createAutoMock<T>()`](/core/auto-mock-by-type): it builds the same spy from the store's type,
+as the next section shows.
+
+## A Pinia setup store
+
+A setup store and the component that uses it:
+
+```ts
+// cart.store.ts
+import { defineStore } from 'pinia';
+import { computed, ref } from 'vue';
+
+export interface CartItem {
+  sku: string;
+  price: number;
+}
+
+export const useCartStore = defineStore('cart', () => {
+  const items = ref<CartItem[]>([]);
+  const total = computed(() => items.value.reduce((sum, item) => sum + item.price, 0));
+
+  function add(item: CartItem) {
+    items.value.push(item);
+  }
+
+  async function checkout(token: string): Promise<{ orderId: string }> {
+    const response = await fetch('/api/checkout', { method: 'POST', body: token });
+    return response.json();
+  }
+
+  return { items, total, add, checkout };
+});
+```
+
+```vue
+<!-- CartSummary.vue -->
+<script setup lang="ts">
+import { ref } from 'vue';
+
+import { useCartStore } from './cart.store';
+
+const cart = useCartStore();
+const orderId = ref('');
+
+async function pay() {
+  orderId.value = (await cart.checkout('tok_abc')).orderId;
+}
+</script>
+
+<template>
+  <p>{{ cart.items.length }} items, {{ cart.total }} total</p>
+  <button @click="pay">Pay</button>
+  <p v-if="orderId">Order {{ orderId }}</p>
+</template>
+```
+
+The test replaces `useCartStore` with a function that returns a spy built from the store's type:
+
+```ts
+// CartSummary.spec.ts
+import { flushPromises, mount } from '@vue/test-utils';
+import { expect, it, vi } from 'vitest';
+import { asInstance, createAutoMock } from 'vitest-auto-spy/vue';
+
+import CartSummary from './CartSummary.vue';
+import { useCartStore } from './cart.store';
+
+vi.mock('./cart.store');
+
+type CartStore = ReturnType<typeof useCartStore>;
+
+it('renders the cart and pays through the store', async () => {
+  const cart = createAutoMock<CartStore>({ items: [{ sku: 'book', price: 12 }], total: 12 });
+  vi.mocked(useCartStore).mockReturnValue(asInstance(cart));
+  cart.checkout.resolveWith({ orderId: 'ord_42' });
+
+  const wrapper = mount(CartSummary);
+  expect(wrapper.text()).toContain('1 items, 12 total');
+
+  await wrapper.get('button').trigger('click');
+  await flushPromises();
+
+  expect(cart.checkout).toHaveBeenCalledWith('tok_abc');
+  expect(wrapper.text()).toContain('Order ord_42');
+  expect(cart.add).not.toHaveBeenCalled();
+});
+```
+
+- `vi.mock('./cart.store')` turns `useCartStore` into a `vi.fn()`; `mockReturnValue` makes it
+  return the spy. No Pinia instance is created, so the test needs no `createPinia()` or
+  `setActivePinia()`.
+- `ReturnType<typeof useCartStore>` is the store as the component sees it: refs and computed values
+  are unwrapped, so `items` is a `CartItem[]` and `total` is a `number`.
+- `asInstance(cart)` passes the spy where TypeScript expects the store type.
+- Actions (`checkout`, `add`) become spies. Configure them with `resolveWith`,
+  `mockReturnValue` or `calledWith`, and assert on them as usual.
+
+**Common mistake:** leaving state or a getter out of the first argument. Every member you do not set
+there is a spy function, so the template prints the function for `cart.total` and `cart.items.length` is `0`.
+Pass state and getters as plain values. They are not reactive: set them before `mount`.
 
 ## Which runner
 

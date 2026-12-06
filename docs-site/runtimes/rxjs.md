@@ -82,7 +82,7 @@ products.getProducts.throwWith(new Error('offline')); // error the stream
 products.getProducts.complete(); // complete the stream
 
 // a precise sequence
-products.getProducts.nextWithValues([{ value: [{ name: 'Tea' }] }, { errorValue: 'offline' }, { complete: true }]);
+products.getProducts.nextWithValues([{ value: [{ name: 'Tea' }] }, { errorValue: 'offline' }]); // an error ends the stream
 
 // a fresh stream per call: the first call gets ['a'], the second ['b']
 products.getProducts.nextWithPerCall([{ value: ['a'] }, { value: ['b'] }]);

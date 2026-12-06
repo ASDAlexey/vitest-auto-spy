@@ -45,6 +45,9 @@ below, then the separate page [Migrating from jasmine-auto-spies](/migrating-jas
    npx vitest-auto-spy codemod --verify   # then check the result, not the diff
    ```
 
+   `--verify` checks the migrated files, not the test count. To confirm no test went missing, see
+   [Did the migration lose a test?](#did-the-migration-lose-a-test)
+
    On a Jest file it runs seven transforms:
    - the import split from step 3;
    - `TestBed.inject(X) as Spy<X>` → `asSpy<X>(…)`;

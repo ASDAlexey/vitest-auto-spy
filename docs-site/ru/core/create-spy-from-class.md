@@ -40,6 +40,9 @@ it('uses a preset user response', async () => {
 
 Второй аргумент — объект опций. Все опции необязательны.
 
+В нескольких строках таблицы упоминается _поиск методов_: библиотека читает все методы на прототипе
+класса, включая базовые классы, и каждый найденный метод становится спаем.
+
 | Опция                    | Тип                                                                        | По умолчанию                            | Смысл                                                                                                                                             |
 | ------------------------ | -------------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `returns`                | `{ метод: значение }`                                                      | нет                                     | что отвечает метод; он остаётся спаем ([подробнее](#returns-—-the-value-where-the-spy-is-built))                                                  |
@@ -60,8 +63,7 @@ it('uses a preset user response', async () => {
 | `autoSpyAccessors`       | `boolean`                                                                  | `false`                                 | спаить все геттеры и сеттеры в цепочке прототипов                                                                                                 |
 | `lazySpies`              | `boolean \| 'proxy'`                                                       | по ширине класса                        | когда строится спай каждого метода ([подробнее](#lazy-spies-—-lazyspies))                                                                         |
 
-«Поиск методов» значит, что библиотека читает все методы на прототипе класса, включая базовые классы.
-Каждый найденный метод становится спаем.
+Четыре способа выбрать, что спаить:
 
 ```ts
 // 1. все найденные методы (по умолчанию)
@@ -85,9 +87,17 @@ createSpyFromClass(UserService, {
 
 **Частая ошибка:** передать массив, чтобы спаить _только_ эти методы. Массив **добавляет** имена к
 найденным (как в `jest-auto-spies`), а поиск и так находит все методы прототипа. Чтобы спаить только
-список, используйте `onlyMethodsToSpyOn`. Имя в `onlyMethodsToSpyOn`, которого нет в классе, вызывает
-предупреждение; добавляющие списки молчат, потому что называть члены, которых нет на прототипе, — их
-задача.
+список, используйте `onlyMethodsToSpyOn`.
+
+**Частая ошибка:** ждать, что любой список сообщит об имени, которого нет в классе. Предупреждает только
+`onlyMethodsToSpyOn`, потому что там опечатка молча оставляет настоящий метод без спая:
+
+```
+createSpyFromClass(UserService): onlyMethodsToSpyOn names 'lod' (did you mean 'load'?), not a method of UserService.
+```
+
+`methodsToSpyOn`, `instanceMethodsToSpyOn` и массив молчат, потому что называть члены, которых нет на
+прототипе, — их задача. В спеке на TypeScript компилятор всё равно проверяет каждый список по классу.
 
 ### `strict` — метод, который никто не настроил {#strict}
 
@@ -108,9 +118,8 @@ users.currentTenant(); // throws: UserService.currentTenant() was called; this s
 
 ### `instanceMethodsToSpyOn` — вызываемое, чего нет на прототипе {#instancemethodstospyon-—-callables-that-are-not-on-the-prototype}
 
-Поиск читает **прототип**, где живут методы `class`. Функции в _полях экземпляра_ там нет: стрелочное
-свойство, поле Angular `signal()` / `computed()`, метод ngrx `signalStore()` (его по умолчанию покрывает
-[`fillMissing`](#fill-missing)). Такие члены называйте явно:
+Поиск читает **прототип**, где живут методы `class`. Функции в _поле экземпляра_ там нет, поэтому
+назовите её в `instanceMethodsToSpyOn`:
 
 ```ts
 class TaskStore {
@@ -123,6 +132,12 @@ createSpyFromClass(TaskStore, {
   instanceMethodsToSpyOn: ['count', 'reload'],
 });
 ```
+
+Члены, которые живут на экземпляре:
+
+- стрелочное свойство;
+- поле Angular `signal()` / `computed()`;
+- метод ngrx `signalStore()`, его по умолчанию покрывает [`fillMissing`](#fill-missing).
 
 `instanceMethodsToSpyOn` и `methodsToSpyOn` работают одинаково: оба **добавляют** к найденному. В новом
 коде берите `instanceMethodsToSpyOn` — имя объясняет, зачем член в списке. Ни один не предупреждает об
@@ -214,6 +229,33 @@ providers: [provideAutoSpy(ProductsService, { returns: { getProducts: of([]) } }
   которую присваивает конструктор.
 
 Об опечатке в `onlyMethodsToSpyOn` сообщается так же.
+
+**Частая ошибка:** неверное имя в `observablePropsToSpyOn`. Во время выполнения о нём никто не сообщает,
+поэтому проверяет только компилятор, а его сообщение ни слова не говорит об Observable:
+
+```ts
+class UserService {
+  readonly users$: Observable<User[]> = of([]);
+  load(): Observable<User[]> {
+    return of([]);
+  }
+}
+
+createSpyFromClass(UserService, { observablePropsToSpyOn: ['load'] }); // ❌
+```
+
+```
+error TS2345: Argument of type '{ observablePropsToSpyOn: "load"[]; }' is not assignable to parameter of type '"load"[] | ClassSpyConfiguration<UserService> | undefined'.
+  Types of property 'observablePropsToSpyOn' are incompatible.
+    Type '"load"[]' is not assignable to type '"users$"[]'.
+      Type '"load"' is not assignable to type '"users$"'.
+```
+
+Последняя строка перечисляет, что принимает опция: **свойства**-`Observable` класса. `load` — метод,
+который возвращает `Observable`, поэтому у его спая уже есть `nextWith`: уберите его из списка и
+вызовите `users.load.nextWith([])`. Класс без свойств-`Observable` не принимает ничего, и строка
+выглядит как `Type 'string' is not assignable to type 'never'`. Оба случая —
+[Как читать ошибку типа для неверного ключа](./spy-typing#reading-the-type-error-for-a-wrong-key).
 
 ## `returns` или `overrides` {#returns-or-overrides}
 
@@ -639,6 +681,10 @@ registerAutoSpyDefaults([
     [AccountService, { gettersToSpyOn: ['isGuest'] }],
   ]);
   ```
+
+  Класс без свойств-`Observable` отвергает любое имя в `observablePropsToSpyOn` с ошибкой
+  `Type 'string' is not assignable to type 'never'`, прямо на этом имени
+  ([почему `never`](./spy-typing#reading-the-type-error-for-a-wrong-key)).
 
 - **Строки применяются по порядку**, поэтому более поздняя строка для того же класса заменяет раннюю,
   как второй вызов. Таблица и одиночные вызовы пишут в один реестр.

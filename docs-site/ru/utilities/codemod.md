@@ -15,6 +15,8 @@ npx vitest-auto-spy codemod --write    # apply
 npx vitest-auto-spy codemod --verify   # check that nothing is left to migrate
 ```
 
+![Пробный прогон печатает дифф и ничего не записывает. --write применяет те же правки, а --verify сообщает Nothing left to migrate.](/demos/codemod.ru.svg)
+
 Пошаговое руководство по переходу — [Переход с jest-auto-spies](/ru/migrating); для jasmine —
 [Переход с jasmine-auto-spies](/ru/migrating-jasmine).
 

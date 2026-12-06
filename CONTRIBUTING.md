@@ -509,14 +509,21 @@ optional local staging mirror and is not required by the release flow.
 ## Submitting a PR
 
 1. Fork the repo and create a branch from `master`.
-2. Make your change with tests.
+2. Make your change with tests. While you iterate, run only what the change can break, and leave
+   the full gate for the end:
+   - the specs you touched: `npx vitest run src/lib/args-map.spec.ts`;
+   - `npm run test:types` and `npm run types:budget` when a public type changes — what callers
+     infer, and what it costs their `tsc`;
+   - `npm run test:mutation:branch`, then `npm run test:mutation:survivors -- <file>`, when the
+     work is on tests — a test that runs the code without asserting its behaviour shows up there.
 3. Run `npm run check` locally — it runs every step of CI's `test`, `static` and `bun` jobs in
    parallel waves, and it builds at the end. Locally it caches prettier, `tsc` and ESLint results
    in `.cache/check/`; ESLint's cache cannot see a type change in a file another file depends on, so
    CI lints without it — run `npm run check -- --no-cache` when a change moves a shared type.
-   CI also repeats the `test` job on Node 22, 24 and 26 and runs two jobs
-   `check` does not: `angular-range` (link and types on Angular 20–22) and `peer-floor` (the packed tarball
-   against the lowest Vitest and rxjs peers).
+   CI also repeats the `test` job on Node 22, 24 and 26 and runs three jobs
+   `check` does not: `angular-range` (link and types on Angular 20–22), `peer-floor` (the packed tarball
+   against the lowest Vitest and rxjs peers) and `cross-os` (the path and line-ending specs on
+   Windows and macOS).
 4. Open a pull request describing the change and the motivation.
 
 By contributing you agree that your contributions are licensed under the project's

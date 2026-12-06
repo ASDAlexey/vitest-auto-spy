@@ -107,7 +107,106 @@ cart.accessorSpies.getters.total.mockReturnValue(42);
 
 **Частая ошибка:** setup-стор, `defineStore('cart', () => …)`, — это обычный объект из ref-ов и
 функций, а не класс, и `createSpyFromClass` читать нечего. Используйте
-[`createAutoMock<T>()`](/ru/core/auto-mock-by-type): он собирает такой же спай по типу стора.
+[`createAutoMock<T>()`](/ru/core/auto-mock-by-type): он собирает такой же спай по типу стора,
+как показано в следующем разделе.
+
+## Pinia setup-стор {#a-pinia-setup-store}
+
+Setup-стор и компонент, который им пользуется:
+
+```ts
+// cart.store.ts
+import { defineStore } from 'pinia';
+import { computed, ref } from 'vue';
+
+export interface CartItem {
+  sku: string;
+  price: number;
+}
+
+export const useCartStore = defineStore('cart', () => {
+  const items = ref<CartItem[]>([]);
+  const total = computed(() => items.value.reduce((sum, item) => sum + item.price, 0));
+
+  function add(item: CartItem) {
+    items.value.push(item);
+  }
+
+  async function checkout(token: string): Promise<{ orderId: string }> {
+    const response = await fetch('/api/checkout', { method: 'POST', body: token });
+    return response.json();
+  }
+
+  return { items, total, add, checkout };
+});
+```
+
+```vue
+<!-- CartSummary.vue -->
+<script setup lang="ts">
+import { ref } from 'vue';
+
+import { useCartStore } from './cart.store';
+
+const cart = useCartStore();
+const orderId = ref('');
+
+async function pay() {
+  orderId.value = (await cart.checkout('tok_abc')).orderId;
+}
+</script>
+
+<template>
+  <p>{{ cart.items.length }} items, {{ cart.total }} total</p>
+  <button @click="pay">Pay</button>
+  <p v-if="orderId">Order {{ orderId }}</p>
+</template>
+```
+
+Тест подменяет `useCartStore` функцией, которая возвращает спай, собранный по типу стора:
+
+```ts
+// CartSummary.spec.ts
+import { flushPromises, mount } from '@vue/test-utils';
+import { expect, it, vi } from 'vitest';
+import { asInstance, createAutoMock } from 'vitest-auto-spy/vue';
+
+import CartSummary from './CartSummary.vue';
+import { useCartStore } from './cart.store';
+
+vi.mock('./cart.store');
+
+type CartStore = ReturnType<typeof useCartStore>;
+
+it('renders the cart and pays through the store', async () => {
+  const cart = createAutoMock<CartStore>({ items: [{ sku: 'book', price: 12 }], total: 12 });
+  vi.mocked(useCartStore).mockReturnValue(asInstance(cart));
+  cart.checkout.resolveWith({ orderId: 'ord_42' });
+
+  const wrapper = mount(CartSummary);
+  expect(wrapper.text()).toContain('1 items, 12 total');
+
+  await wrapper.get('button').trigger('click');
+  await flushPromises();
+
+  expect(cart.checkout).toHaveBeenCalledWith('tok_abc');
+  expect(wrapper.text()).toContain('Order ord_42');
+  expect(cart.add).not.toHaveBeenCalled();
+});
+```
+
+- `vi.mock('./cart.store')` превращает `useCartStore` в `vi.fn()`, а `mockReturnValue`
+  заставляет её вернуть спай. Экземпляр Pinia не создаётся, поэтому тесту не нужны ни
+  `createPinia()`, ни `setActivePinia()`.
+- `ReturnType<typeof useCartStore>` — стор таким, каким его видит компонент: ref-ы и computed
+  развёрнуты, так что `items` — это `CartItem[]`, а `total` — `number`.
+- `asInstance(cart)` передаёт спай туда, где TypeScript ждёт тип стора.
+- Экшены (`checkout`, `add`) становятся спаями. Настраивайте их через `resolveWith`,
+  `mockReturnValue` или `calledWith` и проверяйте как обычно.
+
+**Частая ошибка:** не передать состояние или геттер в первом аргументе. Каждый член, не заданный там,
+— функция-спай, поэтому шаблон выводит функцию вместо `cart.total`, а `cart.items.length` равен `0`.
+Передавайте состояние и геттеры обычными значениями. Они не реактивны: задайте их до `mount`.
 
 ## Какой раннер {#which-runner}
 

@@ -86,7 +86,7 @@ products.getProducts.throwWith(new Error('offline')); // ошибка в пот�
 products.getProducts.complete(); // завершение
 
 // точная последовательность
-products.getProducts.nextWithValues([{ value: [{ name: 'Tea' }] }, { errorValue: 'offline' }, { complete: true }]);
+products.getProducts.nextWithValues([{ value: [{ name: 'Tea' }] }, { errorValue: 'offline' }]); // ошибка завершает поток
 
 // свой поток на каждый вызов: первый вызов получит ['a'], второй — ['b']
 products.getProducts.nextWithPerCall([{ value: ['a'] }, { value: ['b'] }]);

@@ -14,6 +14,8 @@ npx vitest-auto-spy codemod --write    # apply it
 npx vitest-auto-spy codemod --verify   # check that nothing is left to migrate
 ```
 
+![A dry run prints the diff and writes nothing. --write applies the same edits, and --verify reports Nothing left to migrate.](/demos/codemod.svg)
+
 The step-by-step migration guide is [Migrating from jest-auto-spies](/migrating); for jasmine, see
 [Migrating from jasmine-auto-spies](/migrating-jasmine).
 

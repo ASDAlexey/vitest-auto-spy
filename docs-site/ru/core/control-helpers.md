@@ -5,22 +5,41 @@ description: calledWith, mustBeCalledWith, resolveWith, nextWith и другие
 
 # Управляющие хелперы
 
-У каждого метода спая есть хелперы, которые говорят ему, что отвечать. Набор зависит от типа
-возврата: метод с `Promise` получает `resolveWith`, метод с `Observable` — `nextWith`, а любой метод —
-`calledWith`, чтобы отвечать только на определённые аргументы.
+У каждого метода спая есть хелперы, которые говорят ему, что отвечать. Метод с `Promise` получает
+`resolveWith`, метод с `Observable` — `nextWith`. Любой метод получает `calledWith`, чтобы отвечать
+только на определённые аргументы.
 
 ```ts
+import { Observable, of } from 'rxjs';
 import { createSpyFromClass } from 'vitest-auto-spy';
 
 import 'vitest-auto-spy/rxjs';
 
 // один раз на проект, для хелперов Observable
 
+interface User {
+  id: number;
+  name: string;
+}
+
+class UserService {
+  isAdmin(id: number): boolean {
+    return id === 0;
+  }
+  getName(id: number): string {
+    return `User ${id}`;
+  }
+  async save(user: User): Promise<void> {}
+  load(id: number): Observable<User> {
+    return of({ id, name: 'Guest' });
+  }
+}
+
 const users = createSpyFromClass(UserService);
 
-users.isAdmin.calledWith(7).mockReturnValue(true); // boolean isAdmin(id): true для 7, undefined для остальных
-users.save.resolveWith(undefined); // Promise<void> save(user)
-users.load.nextWith({ id: 7, name: 'Ann' }); // Observable<User> load(id)
+users.isAdmin.calledWith(7).mockReturnValue(true); // true для 7, undefined для любого другого id
+users.save.resolveWith(undefined);
+users.load.nextWith({ id: 7, name: 'Ann' });
 ```
 
 | Метод возвращает | Хелперы                                                                                                      | Раздел                                                         |
@@ -64,17 +83,22 @@ expect(() => users.getName(2)).toThrow();
 цепочка ничего не решает. Чтобы сознательно убрать цепочку, сначала вызовите `resetAutoSpy(spy)`;
 `mockReset()` оставляет цепочку на месте. Библиотека сообщает об этом как об ошибке настройки
 (предупреждение или исключение под [`setupAutoSpy({ misconfiguration: 'throw' })`](/ru/utilities/setup)
-и строгим пресетом). Если нужно «это значение для этих аргументов, другое — для всех остальных»,
-положите запасное значение в
-[`returns`](/ru/core/create-spy-from-class#returns-—-the-value-where-the-spy-is-built) или используйте
-`resolveWith` / `nextWith` / `failWith`. Цепочка `calledWith` сильнее них:
+и строгим пресетом).
+
+**Одно значение для этих аргументов, другое — для всех остальных вызовов.** Положите запасное значение
+в [`returns`](/ru/core/create-spy-from-class#returns-—-the-value-where-the-spy-is-built), а конкретный
+ответ — в цепочку `calledWith`. Для своих аргументов цепочка сильнее:
 
 ```ts
-import { injectSpy, provideAutoSpy } from 'vitest-auto-spy/angular';
+const users = createSpyFromClass(UserService, { returns: { getName: 'Guest' } });
+users.getName.calledWith(1).mockReturnValue('Ann');
 
-provideAutoSpy(ProductsService, { returns: { find: FALLBACK } });
-injectSpy(ProductsService).find.calledWith(7).mockReturnValue(SPECIFIC); // работают оба
+expect(users.getName(1)).toBe('Ann');
+expect(users.getName(2)).toBe('Guest');
 ```
+
+`resolveWith`, `nextWith` и `failWith` так же работают как запасное значение, как и `returns` в
+ангуляровском `provideAutoSpy(Service, { returns })`.
 
 `mockReturnValue` уместен, только когда это весь ответ целиком. Смешением не считаются:
 
@@ -82,9 +106,8 @@ injectSpy(ProductsService).find.calledWith(7).mockReturnValue(SPECIFIC); // ра
   собранный из `spy.getMockImplementation()`;
 - семейство `Once` (`mockReturnValueOnce` …): его очередь кончается, и цепочка снова отвечает.
 
-Сообщение приходит от собственного движка спаев библиотеки. Оно есть на Vitest и Rstest, но не под
-`setSpyEngine('runner')`, не на Bun и не на `node:test`: там раннер ставит реализацию туда, где
-библиотека её не видит.
+**Где работает это предупреждение:** в Vitest и Rstest. В Bun, `node:test` и под
+`setSpyEngine('runner')` оно недоступно: там раннер ставит реализацию туда, где библиотека её не видит.
 
 ### Цепочка, сохранённая в переменную {#a-chain-kept-in-a-variable}
 

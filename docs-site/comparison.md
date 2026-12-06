@@ -11,20 +11,31 @@ for a `Promise` and `nextWith` for an `Observable`. It runs on Vitest, Bun and `
 helpers for Angular, NestJS, React, Vue and Svelte. This page shows which library fits which situation,
 and what you gain or lose by switching.
 
+::: info Checked on 2026-12-06
+Versions and publish dates were re-read from the npm registry on 2026-12-06. Every competitor cell
+this page changed was re-checked in the published package of the current major:
+`vitest-mock-extended` 6.0.1, `jest-mock-extended` 4.0.2, `@suites/unit` 4.1.3, `ng-mocks` 14.18.6,
+`@testing-library/angular` 19.6.0, `@golevelup/ts-vitest` 4.0.1, `@openng/spectator` 1.0.2,
+`vitest-when` 1.0.0 and Vitest 5.1.2. `jest-auto-spies` 3.0.1, `@ngneat/spectator` 22.1.0 and
+`sinon` 22.1.0 have not released since the previous check. Download counts cover one week,
+2026-11-29 → 2026-12-05. Benchmark figures keep their own dates. See
+[Sources and dates](#sources-and-dates).
+:::
+
 ## Which one to pick
 
-| Your situation                                                        | Pick                                                                                            | Why                                                                                                                                         |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| You use `jest-auto-spies` and stay on Jest                            | keep [`jest-auto-spies`](https://github.com/hirezio/auto-spies)                                 | same API; `vitest-auto-spy` does not run on Jest yet                                                                                        |
-| You use `jest-auto-spies` and move to Vitest, Bun or `node:test`      | `vitest-auto-spy`                                                                               | same API, mostly an import change; see [before and after](#before-and-after)                                                                |
-| You use `ng-mocks` to replace services with spies                     | `vitest-auto-spy`                                                                               | you get `Spy<UserService>` instead of `UserService`, and specs keep AOT compilation, which ng-mocks asks you to turn off ([why](#ng-mocks)) |
-| You use `ng-mocks` to mock a whole tree of components and modules     | keep [`ng-mocks`](https://github.com/help-me-mom/ng-mocks)                                      | `MockBuilder`, `MockInstance`, `ngMocks.findInstance` have no equivalent here; use both in one project                                      |
-| You render components and assert on what the user sees                | keep [`@testing-library/angular`](https://github.com/testing-library/angular-testing-library)   | keep it for rendering; swap only its `createMock` for `createSpyFromClass`                                                                  |
-| You use `@ngneat/spectator`                                           | `vitest-auto-spy`                                                                               | its repository is gone and it does not install on Angular 22; see [Angular](#angular)                                                       |
-| You mock only interfaces, never classes, and need nothing else        | [`vitest-mock-extended`](https://github.com/eratio08/vitest-mock-extended)                      | smaller, runs on Vitest 4 and later; for the helpers too, use `createAutoMock` / `mockDeep` from `vitest-auto-spy`                          |
-| You want a NestJS unit built from DI metadata, on Jest or Vitest only | [`@suites/unit`](https://github.com/suites-dev/suites), or [`createNestUnit`](/adapters/nestjs) | see [NestJS](#nestjs)                                                                                                                       |
-| You already have mocks and want only answers that depend on arguments | [`vitest-when`](https://github.com/mcous/vitest-when)                                           | exactly that and nothing else; take 0.10.2, skip 0.10.1                                                                                     |
-| You need sandboxes, fake servers or a full test-double toolkit        | [`sinon`](https://github.com/sinonjs/sinon)                                                     | a wider tool; this package only turns a class or a type into a typed spy                                                                    |
+| Your situation                                                        | Pick                                                                                          | Why                                                                                                                                         |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| You use `jest-auto-spies` and stay on Jest                            | keep [`jest-auto-spies`](https://github.com/hirezio/auto-spies)                               | same API; `vitest-auto-spy` does not run on Jest yet                                                                                        |
+| You use `jest-auto-spies` and move to Vitest, Bun or `node:test`      | `vitest-auto-spy`                                                                             | same API, mostly an import change; see [before and after](#before-and-after)                                                                |
+| You use `ng-mocks` to replace services with spies                     | `vitest-auto-spy`                                                                             | you get `Spy<UserService>` instead of `UserService`, and specs keep AOT compilation, which ng-mocks asks you to turn off ([why](#ng-mocks)) |
+| You use `ng-mocks` to mock a whole tree of components and modules     | keep [`ng-mocks`](https://github.com/help-me-mom/ng-mocks)                                    | `MockBuilder`, `MockInstance`, `ngMocks.findInstance` have no equivalent here; use both in one project                                      |
+| You render components and assert on what the user sees                | keep [`@testing-library/angular`](https://github.com/testing-library/angular-testing-library) | keep it for rendering; swap only its `createMock` for `createSpyFromClass`                                                                  |
+| You use `@ngneat/spectator`                                           | `vitest-auto-spy`                                                                             | its repository is gone and it does not install on Angular 22; see [Angular](#angular)                                                       |
+| You mock only interfaces, never classes, and need nothing else        | [`vitest-mock-extended`](https://github.com/eratio08/vitest-mock-extended)                    | smaller, runs on Vitest 4 and later; for the helpers too, use `createAutoMock` / `mockDeep` from `vitest-auto-spy`                          |
+| You want a NestJS unit built from DI metadata, on Jest or Vitest only | [`@suites/unit`](https://github.com/suites-dev/unit), or [`createNestUnit`](/adapters/nestjs) | see [NestJS](#nestjs)                                                                                                                       |
+| You already have mocks and want only answers that depend on arguments | [`vitest-when`](https://github.com/mcous/vitest-when)                                         | exactly that and nothing else; skip the broken 0.10.1                                                                                       |
+| You need sandboxes, fake servers or a full test-double toolkit        | [`sinon`](https://github.com/sinonjs/sinon)                                                   | a wider tool; this package only turns a class or a type into a typed spy                                                                    |
 
 ## Before and after
 
@@ -92,22 +103,22 @@ The full step-by-step guides: [Migrating from jest-auto-spies](/migrating),
 ## Half the field has stopped shipping
 
 Before you compare features, check who still releases. Last release per package, read from the npm
-registry on 2026-08-30 and again on 2026-09-04:
+registry on 2026-12-06:
 
-| Library                                                                                  | Latest  | Published      | Repo                                                                                                              | State                            |
-| ---------------------------------------------------------------------------------------- | ------- | -------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| [ts-auto-mock](https://www.npmjs.com/package/ts-auto-mock)                               | 3.7.4   | **2024-08-24** | [Typescript-TDD/ts-auto-mock](https://github.com/Typescript-TDD/ts-auto-mock)                                     | feature-frozen by its author     |
-| [testdouble](https://www.npmjs.com/package/testdouble)                                   | 3.20.2  | **2024-03-21** | [testdouble/testdouble.js](https://github.com/testdouble/testdouble.js)                                           | dormant, ~2.5 years              |
-| [moq.ts](https://www.npmjs.com/package/moq.ts)                                           | 10.0.8  | **2023-05-02** | [dvabuzyarov/moq.ts](https://github.com/dvabuzyarov/moq.ts)                                                       | dormant since 2023               |
-| [@fluffy-spoon/substitute](https://www.npmjs.com/package/@fluffy-spoon/substitute)       | 1.208.0 | **2021-05-07** | [ffMathy/FluffySpoon.JavaScript.Testing.Faking](https://github.com/ffMathy/FluffySpoon.JavaScript.Testing.Faking) | last shipped 2021                |
-| [@golevelup/nestjs-testing](https://www.npmjs.com/package/@golevelup/nestjs-testing)     | 0.1.2   | **2019**       | [golevelup/nestjs](https://github.com/golevelup/nestjs)                                                           | dead — do not cite it as current |
-| [@ngneat/spectator](https://www.npmjs.com/package/@ngneat/spectator)                     | 22.1.0  | **2025-11-02** | `ngneat/spectator` is **HTTP 404** → [ngneat-archive/spectator](https://github.com/ngneat-archive/spectator)      | ~10 months, repository gone      |
-| [jest-auto-spies](https://www.npmjs.com/package/jest-auto-spies)                         | 3.0.1   | 2025-09-22     | [hirezio/auto-spies](https://github.com/hirezio/auto-spies)                                                       | quiet; its core dep is from 2023 |
-| [@bugsplat/vitest-auto-spies](https://www.npmjs.com/package/@bugsplat/vitest-auto-spies) | 1.0.0   | 2026-02-04     | [BugSplat-Git/auto-spies](https://github.com/BugSplat-Git/auto-spies)                                             | 102 downloads in the window      |
+| Library                                                                                  | Latest  | Published      | Repo                                                                                                              | State                                         |
+| ---------------------------------------------------------------------------------------- | ------- | -------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| [ts-auto-mock](https://www.npmjs.com/package/ts-auto-mock)                               | 3.7.4   | **2024-08-24** | [Typescript-TDD/ts-auto-mock](https://github.com/Typescript-TDD/ts-auto-mock)                                     | feature-frozen by its author                  |
+| [moq.ts](https://www.npmjs.com/package/moq.ts)                                           | 10.0.8  | **2023-05-02** | [dvabuzyarov/moq.ts](https://github.com/dvabuzyarov/moq.ts)                                                       | dormant since 2023                            |
+| [@fluffy-spoon/substitute](https://www.npmjs.com/package/@fluffy-spoon/substitute)       | 1.208.0 | **2021-05-07** | [ffMathy/FluffySpoon.JavaScript.Testing.Faking](https://github.com/ffMathy/FluffySpoon.JavaScript.Testing.Faking) | last shipped 2021                             |
+| [@golevelup/nestjs-testing](https://www.npmjs.com/package/@golevelup/nestjs-testing)     | 0.1.2   | **2019**       | [golevelup/nestjs](https://github.com/golevelup/nestjs)                                                           | deprecated on npm — do not cite it as current |
+| [@ngneat/spectator](https://www.npmjs.com/package/@ngneat/spectator)                     | 22.1.0  | **2025-11-02** | `ngneat/spectator` is **HTTP 404** → [ngneat-archive/spectator](https://github.com/ngneat-archive/spectator)      | over a year, repository gone                  |
+| [jest-auto-spies](https://www.npmjs.com/package/jest-auto-spies)                         | 3.0.1   | **2025-09-22** | [hirezio/auto-spies](https://github.com/hirezio/auto-spies)                                                       | over a year; its core dep is from 2023        |
+| [@bugsplat/vitest-auto-spies](https://www.npmjs.com/package/@bugsplat/vitest-auto-spies) | 1.0.0   | 2026-02-04     | [BugSplat-Git/auto-spies](https://github.com/BugSplat-Git/auto-spies)                                             | 71 downloads in the week                      |
 
-The first five rows last published more than a year ago, and `@ngneat/spectator` has lost its
-repository. On 2026-09-04 the first five were 740, 896, 1 220, 1 945 and 2 486 days old.
-`jest-auto-spies` was 346 days old then, so without a new release it passes one year on 2026-09-22.
+Every row but the last has gone more than a year without a release, and `@ngneat/spectator` has
+also lost its repository. On 2026-12-06 the rows were 834, 1 314, 2 039, 2 580, 399, 440 and 305
+days old, top to bottom. `testdouble` sat in this table until it shipped 4.0.0 on 2026-10-12; it
+releases again.
 
 Two corrections to claims this page used to make, and that other pages still make:
 
@@ -120,40 +131,41 @@ Two corrections to claims this page used to make, and that other pages still mak
     and PR gone; the `ngneat` org still exists.
   - A third-party snapshot sits at [ngneat-archive/spectator](https://github.com/ngneat-archive/spectator),
     created on 2026-06-07 and already archived.
-  - It is still downloaded **739 852 times a month** (2026-07-31 → 2026-08-29).
+  - It is still downloaded **200 062 times a week** (2026-11-29 → 2026-12-05).
   - It has three runtime dependencies: `tslib`, `@testing-library/dom` and **`jquery`**.
   - `lib/mock.d.ts:11` declares `CompatibleSpy … extends jasmine.Spy`, and `SpyObject<T>` is built
     on it. Even `@ngneat/spectator/vitest` therefore pulls Jasmine's global types into a Vitest
     project.
   - It does not install on a clean Angular 22 workspace. It imports `BrowserDynamicTestingModule`
     from `@angular/platform-browser-dynamic/testing` but declares that package nowhere. The install
-    fails with `ERR_MODULE_NOT_FOUND`. That package still ships (22.1.4) and is only deprecated, so
+    fails with `ERR_MODULE_NOT_FOUND`. That package still ships (22.3.2) and is only deprecated, so
     adding it by hand works around the error.
   - The [`@openng/spectator`](https://www.npmjs.com/package/@openng/spectator) fork
-    ([openng-org/spectator](https://github.com/openng-org/spectator), 1.0.1, 2026-07-10) is active,
-    at 16 251 downloads, 2.1 % of the original. Its Angular 22 build is a recompile with the same
-    undeclared import, so it fails the same way. The fix
-    ([#13](https://github.com/openng-org/spectator/pull/13)) has been open since 2026-07-26.
+    ([openng-org/spectator](https://github.com/openng-org/spectator), 1.0.2, 2026-10-06) is active,
+    at 4 455 downloads a week, 2.2 % of the original. 1.0.2 shipped the fix
+    ([#13](https://github.com/openng-org/spectator/pull/13)): its bundle no longer imports
+    `@angular/platform-browser-dynamic`. Its typings still declare `namespace jasmine`.
 
   The migration path has [its own page](/migrating-spectator).
 
 ## The live field
 
-The libraries that still ship, with downloads for the same window:
+The libraries that still ship, with downloads for one week, 2026-11-29 → 2026-12-05:
 
-| Library                                                                            | Latest              | Downloads/mo | Repo                                                                                                  | What it is                                                                  |
-| ---------------------------------------------------------------------------------- | ------------------- | ------------ | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| [sinon](https://www.npmjs.com/package/sinon)                                       | 22.1.0, 2026-07-20  | 50 371 190   | [sinonjs/sinon](https://github.com/sinonjs/sinon)                                                     | the general-purpose toolkit; `createStubInstance` is the class-reading part |
-| [jest-mock-extended](https://www.npmjs.com/package/jest-mock-extended)             | 4.0.1, 2026-04-20   | 9 397 966    | [marchaos/jest-mock-extended](https://github.com/marchaos/jest-mock-extended)                         | deep type-driven Proxy mocks, Jest                                          |
-| [vitest-mock-extended](https://www.npmjs.com/package/vitest-mock-extended)         | 5.1.1, 2026-08-02   | 5 443 915    | [eratio08/vitest-mock-extended](https://github.com/eratio08/vitest-mock-extended)                     | the same, ported to Vitest                                                  |
-| [ng-mocks](https://www.npmjs.com/package/ng-mocks)                                 | 14.17.3, 2026-08-24 | 2 502 024    | [help-me-mom/ng-mocks](https://github.com/help-me-mom/ng-mocks)                                       | healthy; mocks an Angular **declaration graph**, not one class              |
-| [@testing-library/angular](https://www.npmjs.com/package/@testing-library/angular) | 19.4.2, 2026-08-07  | 1 020 821    | [testing-library/angular-testing-library](https://github.com/testing-library/angular-testing-library) | rendering-first, but `/vitest-utils` ships a `createMock` of its own        |
-| [vitest-when](https://www.npmjs.com/package/vitest-when)                           | 0.10.2, 2026-09-03  | 702 637      | [mcous/vitest-when](https://github.com/mcous/vitest-when)                                             | `when(mock).calledWith(…).thenReturn(…)` for mocks you already have         |
-| [@suites/unit](https://www.npmjs.com/package/@suites/unit)                         | 3.1.1, 2026-05-08   | 473 130      | [suites-dev/suites](https://github.com/suites-dev/suites)                                             | DI-driven unit builder, recommended by the NestJS docs                      |
-| [@golevelup/ts-vitest](https://www.npmjs.com/package/@golevelup/ts-vitest)         | 4.0.0, 2026-03-18   | 353 803      | [golevelup/nestjs](https://github.com/golevelup/nestjs)                                               | `createMock<T>()` deep Proxy, the Nest community default                    |
-| [Vitest's own `vi`](https://vitest.dev/api/vi)                                     | Vitest 4            | —            | [vitest-dev/vitest](https://github.com/vitest-dev/vitest)                                             | `vi.fn` / `vi.spyOn` / `vi.mockObject` — increasingly the default answer    |
+| Library                                                                            | Latest                   | Downloads/week | Repo                                                                                                  | What it is                                                                  |
+| ---------------------------------------------------------------------------------- | ------------------------ | -------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| [sinon](https://www.npmjs.com/package/sinon)                                       | 22.1.0, 2026-07-20       | 13 622 394     | [sinonjs/sinon](https://github.com/sinonjs/sinon)                                                     | the general-purpose toolkit; `createStubInstance` is the class-reading part |
+| [jest-mock-extended](https://www.npmjs.com/package/jest-mock-extended)             | 4.0.2, 2026-10-08        | 3 154 155      | [marchaos/jest-mock-extended](https://github.com/marchaos/jest-mock-extended)                         | deep type-driven Proxy mocks, Jest                                          |
+| [vitest-mock-extended](https://www.npmjs.com/package/vitest-mock-extended)         | 6.0.1, 2026-11-13        | 2 508 809      | [eratio08/vitest-mock-extended](https://github.com/eratio08/vitest-mock-extended)                     | the same, ported to Vitest                                                  |
+| [ng-mocks](https://www.npmjs.com/package/ng-mocks)                                 | 14.18.6, 2026-11-08      | 809 463        | [help-me-mom/ng-mocks](https://github.com/help-me-mom/ng-mocks)                                       | healthy; mocks an Angular **declaration graph**, not one class              |
+| [@testing-library/angular](https://www.npmjs.com/package/@testing-library/angular) | 19.6.0, 2026-10-17       | 421 775        | [testing-library/angular-testing-library](https://github.com/testing-library/angular-testing-library) | rendering-first, but `/vitest-utils` ships a `createMock` of its own        |
+| [vitest-when](https://www.npmjs.com/package/vitest-when)                           | 1.0.0, 2026-09-07        | 358 050        | [mcous/vitest-when](https://github.com/mcous/vitest-when)                                             | `when(mock).calledWith(…).thenReturn(…)` for mocks you already have         |
+| [@golevelup/ts-vitest](https://www.npmjs.com/package/@golevelup/ts-vitest)         | 4.0.1, 2026-10-26        | 206 065        | [golevelup/nestjs](https://github.com/golevelup/nestjs)                                               | `createMock<T>()` deep Proxy, the Nest community default                    |
+| [@suites/unit](https://www.npmjs.com/package/@suites/unit)                         | 4.1.3, 2026-11-16        | 205 704        | [suites-dev/unit](https://github.com/suites-dev/unit)                                                 | DI-driven unit builder, recommended by the NestJS docs                      |
+| [testdouble](https://www.npmjs.com/package/testdouble)                             | 4.0.0, 2026-10-12        | 125 409        | [testdouble/testdouble.js](https://github.com/testdouble/testdouble.js)                               | a general test-double library, releasing again after a pause since 2024     |
+| [Vitest's own `vi`](https://vitest.dev/api/vi)                                     | Vitest 5.1.2, 2026-11-25 | —              | [vitest-dev/vitest](https://github.com/vitest-dev/vitest)                                             | `vi.fn` / `vi.spyOn` / `vi.mockObject` — increasingly the default answer    |
 
-The biggest competitor is not a library. `jasmine-core` still gets **23 922 905** downloads a month.
+The biggest competitor is not a library. `jasmine-core` still gets **6 476 885** downloads a week.
 Angular's official v22 answer for a service double is a hand-written object:
 `const stub: Mocked<TaxCalculator> = { calculate: vi.fn() }`.
 
@@ -163,7 +175,7 @@ Angular's official v22 answer for a service double is a hand-written object:
 
 A _double_ is the object that stands in for the real service in a test.
 
-|                                          | vitest-auto-spy | jest-auto-spies | \*-mock-extended | @golevelup/ts-vitest |     @suites/unit     | ng-mocks | @testing-library/angular | @ngneat/spectator |         sinon          | Vitest 4 built-ins |
+|                                          | vitest-auto-spy | jest-auto-spies | \*-mock-extended | @golevelup/ts-vitest |     @suites/unit     | ng-mocks | @testing-library/angular | @ngneat/spectator |         sinon          | Vitest 5 built-ins |
 | ---------------------------------------- | :-------------: | :-------------: | :--------------: | :------------------: | :------------------: | :------: | :----------------------: | :---------------: | :--------------------: | :----------------: |
 | Reads a real **class** at runtime        |       ✅        |       ✅        |        ❌        |       partial        | constructor metadata |    ✅    |            ✅            |        ✅         |  `createStubInstance`  |  `vi.mockObject`   |
 | Mocks from a **type** with no class      |       ✅        |       ❌        |        ✅        |          ✅          |          ❌          |    ❌    |            ❌            |        ❌         |           ❌           |         ❌         |
@@ -175,9 +187,10 @@ A _double_ is the object that stands in for the real service in a test.
 | `mustBeCalledWith` (fails on a mismatch) |       ✅        |       ✅        |        ❌        |          ❌          |          ❌          |    ❌    |            ❌            |        ❌         |           ❌           |         ❌         |
 | Typed as a **spy type**, not as `T`      |    `Spy<T>`     |    `Spy<T>`     |  `MockProxy<T>`  |   `DeepMocked<T>`    |     `Mocked<T>`      | **`T`**  |  `Mock<T>` (see below)   |  `SpyObject<T>`   | `SinonStubbedInstance` | `MaybeMockedDeep`  |
 
-Three cells need more detail. The first two were read from the published packages on 2026-08-30.
+Three cells need more detail. The first two were re-read in the published packages on 2026-12-06
+(ng-mocks 14.18.6, `@testing-library/angular` 19.6.0).
 
-- **ng-mocks returns `T`.** `index.d.ts:1473` declares
+- **ng-mocks returns `T`.** `index.d.ts:1484` declares
   `MockService<T>(service: AnyType<T>, spyNamePrefix?: string): T`. The double is typed as the real
   service, so `.mockReturnValue(…)` does not compile. Its own e2e specs cast through `vi.mocked(...)`.
   At runtime the methods are real spies: since 14.17.0 (2026-08-10), `ngMocks.autoSpy('vitest')`
@@ -197,8 +210,8 @@ same API and the same `ts-essentials` deep-Proxy core, on different runners.
 #### vitest-mock-extended and Prisma
 
 Much of `vitest-mock-extended`'s traffic comes from one recipe. Prisma's testing series mocks
-`PrismaClient` with its `mockDeep`. Version 5.1.1 (2026-08-02) had 897 290 downloads in the week to
-2026-09-18.
+`PrismaClient` with its `mockDeep`. The 6.x line shipped on 2026-11-09, yet 5.1.1 still had 806 357
+downloads in the last week of npm's per-version counter on 2026-12-06, against 248 064 for all of 6.x.
 
 | Before you choose | vitest-mock-extended | vitest-auto-spy                               |
 | ----------------- | -------------------- | --------------------------------------------- |
@@ -212,10 +225,10 @@ The same recipe with this package's `mockDeep` adds typed `resolveWith` / `rejec
 
 #### vitest-when
 
-**`vitest-when` competes with `calledWith`, and only with that.** It has 702 637 downloads in the same
-window and a two-function API: `when(mock).calledWith(args).thenReturn(v)`. It also offers
+**`vitest-when` competes with `calledWith`, and only with that.** It has 358 050 downloads in the same
+week and a two-function API: `when(mock).calledWith(args).thenReturn(v)`. It also offers
 `thenResolve`, `thenReject`, `thenThrow`, `thenDo`, a `debug()` helper and
-`{ ignoreExtraArgs, times }`. Arguments are compared by deep equality through `@vitest/expect`'s
+`{ ignoreExtraArgs, times }`. Arguments are compared by deep equality through a bundled copy of `@vitest/expect`'s
 `equals`, so Vitest's asymmetric matchers work inside it. `calledWith` here uses the same rules.
 
 `when()` configures a mock you already have; it never creates one. So it has none of these:
@@ -229,12 +242,13 @@ window and a two-function API: `when(mock).calledWith(args).thenReturn(v)`. It a
 The two work together. If argument-matched answers on Vitest are all you need, `vitest-when` is the
 smaller tool. Two packaging notes:
 
-- **Take 0.10.2 and skip 0.10.1.** `0.10.1` (2026-09-01) shipped `dist/vitest-when.mjs` and `.d.mts`,
-  but its `exports` map pointed at `.js` and `.d.ts`, so it could not be imported. `0.10.2`
-  (2026-09-03) fixes the map, checked in the published package on 2026-09-04. The older advice here
-  to pin 0.10.0 no longer applies.
-- **Under pnpm, install `@vitest/expect` yourself.** The bundle always imports it, while
-  `peerDependenciesMeta` marks it optional.
+- **Skip 0.10.1.** `0.10.1` (2026-09-01) shipped `dist/vitest-when.mjs` and `.d.mts`, but its
+  `exports` map pointed at `.js` and `.d.ts`, so it could not be imported. `0.10.2` (2026-09-03)
+  fixed the map. `1.0.0` (2026-09-07), the current release, keeps it: one `.mjs` entry with its
+  `.d.mts` types, checked in the published package on 2026-12-06.
+- **Nothing extra to install under pnpm any more.** Up to 0.10.x the bundle imported
+  `@vitest/expect`, which `peerDependenciesMeta` marked optional. `1.0.0` bundles that code and
+  declares only `vitest` (`>=0.31.0 <6`) as a peer.
 
 ### Where it runs, and what it costs
 
@@ -265,17 +279,17 @@ register your own. So a Jest project has no supported way to use the package yet
 ³ sinon is a library, not a runner integration. Its stubs are its own, so the runner's matchers and
 its `clearMocks` / `restoreMocks` cleanup do not see them.
 
-Dependency counts come from each package's `dependencies` field on npm, read on 2026-08-30:
+Dependency counts come from each package's `dependencies` field on npm, re-read on 2026-12-06:
 
 | Package                    | Runtime dependencies                                    |
 | -------------------------- | ------------------------------------------------------- |
 | `jest-auto-spies`          | `@hirez_io/auto-spies-core` (last published 2023-06-03) |
 | `vitest-mock-extended`     | `ts-essentials`                                         |
-| `jest-mock-extended`       | `ts-essentials`, `lodash.isequal`                       |
+| `jest-mock-extended`       | `ts-essentials`, `fast-deep-equal`                      |
 | `@suites/unit`             | four `@suites/*` packages                               |
 | `@testing-library/angular` | `tslib`                                                 |
 | `@ngneat/spectator`        | `tslib`, `jquery`, `@testing-library/dom`               |
-| `sinon`                    | four `@sinonjs/*` packages and `diff`                   |
+| `sinon`                    | three `@sinonjs/*` packages and `diff`                  |
 
 ## Four things nothing else does
 
@@ -458,8 +472,8 @@ mocking a whole component tree.
 
 ### ng-mocks
 
-**[ng-mocks](https://github.com/help-me-mom/ng-mocks)**: 14.17.3 on 2026-08-24, 2.5M downloads a
-month, healthy.
+**[ng-mocks](https://github.com/help-me-mom/ng-mocks)**: 14.18.6 on 2026-11-08, 809 463 downloads a
+week, healthy.
 
 It wins on mocking a whole graph of components and modules. Nothing here does any of this:
 
@@ -486,12 +500,12 @@ Two caveats:
 
 ### @testing-library/angular
 
-**[@testing-library/angular](https://github.com/testing-library/angular-testing-library)**: 19.4.2 on
-2026-08-07. It is usually called complementary, but it overlaps. Its `/vitest-utils` entry exports
+**[@testing-library/angular](https://github.com/testing-library/angular-testing-library)**: 19.6.0 on
+2026-10-17. It is usually called complementary, but it overlaps. Its `/vitest-utils` entry exports
 `createMock` / `provideMock`, which do the job of `createSpyFromClass` / `provideAutoSpy`.
 
-The whole file, `fesm2022/testing-library-angular-vitest-utils.mjs` at 19.4.2, is 52 lines. Both
-defects below were re-read in the published package on **2026-09-02**. It is worse in three ways:
+The whole file, `fesm2022/testing-library-angular-vitest-utils.mjs` at 19.6.0, is still 52 lines.
+Both defects below were re-read in the published 19.6.0 package on **2026-12-06**, at the same lines. It is worse in three ways:
 
 - **Getters are skipped** (line 14). It assigns a mock only when
   `typeof descriptor?.value === 'function'`. A getter's descriptor has no `value`, so a service's
@@ -516,8 +530,9 @@ both defects reproduced in a REPL, and what the `./zoneless` `render` gives you.
 ### httpResource()
 
 **No other Angular library helps with `httpResource()`.** It is Angular's main data primitive. The
-word `httpResource` does not appear in the published packages of ng-mocks 14.17.3,
-`@ngneat/spectator` 22.1.0 or `@testing-library/angular` 19.4.2, read on 2026-09-02.
+word `httpResource` does not appear in the published packages of ng-mocks 14.18.6,
+`@ngneat/spectator` 22.1.0, `@openng/spectator` 1.0.2 or `@testing-library/angular` 19.6.0, read on
+2026-12-06.
 
 Without a helper, a spec does six steps by hand:
 
@@ -556,7 +571,7 @@ teardown.
 
 ### @suites/unit
 
-**[@suites/unit](https://github.com/suites-dev/suites)**: 473 130 downloads a month, recommended by
+**[@suites/unit](https://github.com/suites-dev/unit)**: 205 704 downloads a week, recommended by
 the NestJS docs. It is the most serious live competitor to the [NestJS recipe](/recipes).
 
 Suites builds the unit from its DI metadata, so a constructor change does not rewrite the spec. This
@@ -573,13 +588,15 @@ differences:
 
 How Suites compares:
 
-- **Backend only, by its own description.** The DI adapters are `@suites/di.nestjs` and
-  `@suites/di.inversify`. The doubles adapters are `@suites/doubles.jest`, `.vitest` and `.sinon`
-  (all 3.1.0, listed on npm 2026-08-30). **No Bun, no `node:test`, no Angular.**
+- **Backend only, by its own description.** The DI adapters are `@suites/di.nestjs`,
+  `@suites/di.inversify` and, new in 4.1, `@suites/di.injectionjs`. The doubles adapters of the 4.x
+  line are `@suites/doubles.jest` and `.vitest` (4.1.3); `@suites/doubles.sinon` stayed at 3.1.0, and
+  the 4.x README does not list it. **No Bun, no `node:test`, no Angular.** Suites 4 also limits
+  Node.js to `^22.22.2 || ^24.15.0 || ^26.0.0`.
 - **It cannot do Angular by design.** It finds collaborators from the constructor's
   `design:paramtypes`. `readonly #x = inject(X)`, the pattern modern Angular classes use, emits no
-  such metadata. There is no open Angular request on the repo; issue #931 is the maintainer's own
-  injection-js item.
+  such metadata. The injection-js adapter shipped in 4.1 and, by its own README, covers constructor
+  injection only.
 - **`reflect-metadata` and `emitDecoratorMetadata` are required.** That is a `tsconfig` flag and a
   runtime import a Vite/esbuild project may not otherwise need. A Nest app already has both, and
   `createNestUnit` needs the same, nothing more.
@@ -587,22 +604,23 @@ How Suites compares:
   `createSpyFromClass` reads the real prototype, and
   [`onlyMethodsToSpyOn` reports a name that is not on it](/core/create-spy-from-class).
   `createNestUnit` builds every class token with it.
-- **v4 has been in beta since 2025-11-04** (`4.0.0-beta.0`), still unreleased on 2026-09-19;
-  `latest` is 3.1.1 (2026-05-08). Before the 3.1 line, nothing shipped between 3.0.1 (2025-01-02) and
-  `4.0.0-alpha.0` (2025-10-27).
-- **The Vitest adapter patches another package's typings on install.** `@suites/doubles.vitest`
-  3.1.0 has a `postinstall` script. It prepends
-  `/// <reference types="@suites/doubles.vitest/unit" />` to `@suites/unit`'s own `index.d.ts`,
-  found by a relative path. Sometimes install scripts do not run: pnpm 10's default,
-  `--ignore-scripts`, a locked-down CI. Sometimes the two packages do not sit side by side. Then
-  `Mocked<T>` quietly stays the runner-neutral type, and the documented fallback is a hand-written
-  `global.d.ts`. This package's entry points carry their own types, so there is nothing to patch.
+- **4.0 shipped after a year in prerelease.** `4.0.0-alpha.0` came out on 2025-10-27 and
+  `4.0.0-beta.0` on 2025-11-04; 4.0.0 shipped on 2026-11-04, and `latest` is 4.1.3 (2026-11-16). An
+  existing suite follows the project's
+  [3 → 4 migration guide](https://github.com/suites-dev/unit/blob/master/docs/migration-v4.md).
+- **The typed mock still comes from a file you write.** The 3.x Vitest adapter patched
+  `@suites/unit`'s `index.d.ts` from a `postinstall` script; 4.x dropped that script. Now the test
+  `tsconfig` has to include a hand-written `suites.d.ts` with two `/// <reference types="…" />`
+  lines, one for the doubles adapter and one for the DI adapter. Without it, `Mocked<T>` stays the
+  runner-neutral `StubbedInstance<T>`. This package's entry points carry their own types, so there is
+  nothing to add.
 - **On Vitest the decorator metadata needs SWC.** esbuild, and so Vite, does not emit
   `design:paramtypes`. A Nest project on Vitest adds `unplugin-swc` whichever builder it uses.
   `createNestUnit` reads the same metadata and has the same need. The Angular, React, Vue and Svelte
   entries read no decorator metadata at all.
-- **The scale.** In the week to 2026-09-18, `@suites/doubles.vitest` had 25 353 downloads and
-  `@suites/unit` 80 249. One maintainer, Apache-2.0.
+- **The scale.** In the week 2026-11-29 → 2026-12-05, `@suites/doubles.vitest` had 93 842
+  downloads, `@suites/doubles.jest` 128 668 and `@suites/unit` 205 704. One listed maintainer,
+  Apache-2.0.
 
 **Solitary and sociable carry over to Angular.** Suites names the two shapes a unit test takes:
 
@@ -621,8 +639,8 @@ tokens, `@Optional()`, and the `await` that disappears.
 
 ### @golevelup/ts-vitest
 
-**[@golevelup/ts-vitest](https://github.com/golevelup/nestjs)**: 4.0.0 on 2026-03-18, 353 803
-downloads a month, the community default. `createMock<T>()` is a deep Proxy with no return-type
+**[@golevelup/ts-vitest](https://github.com/golevelup/nestjs)**: 4.0.1 on 2026-10-26, 206 065
+downloads a week, the community default. `createMock<T>()` is a deep Proxy with no return-type
 helpers and no argument matching. It costs about twice the type instantiations
 ([Type-check cost](#_3-type-check-cost)). **`@golevelup/nestjs-testing` is dead** (0.1.2, from 2019);
 do not cite it as the current package.
@@ -664,7 +682,7 @@ it:
   keeps only mocks that outlive a file. Under `isolate: false` that `Set` makes `clearMocks` slower
   with every test. It also keeps a whole run's recorded arguments, and the component trees behind
   them, alive in one worker.
-- [Fifty-seven ESLint rules](/utilities/eslint-plugin), versioned together with the API they
+- [Sixty-one ESLint rules](/utilities/eslint-plugin), versioned together with the API they
   recommend, and [`setupAutoSpy()`](/utilities/setup) for the cleanup a shared test environment
   needs.
 - [Per-file `TestBed` diagnostics](/adapters/angular#where-a-spec-spends-its-time): which specs
@@ -675,19 +693,28 @@ it:
 ## Sources and dates
 
 ::: info Where the numbers come from
-Download counts cover the npm window **2026-07-29 → 2026-08-27**, from a survey dated
-**2026-08-29**. Versions, publish dates, dependency lists, repository status and quoted typings were
-re-read from the npm registry and the published packages on **2026-08-30**. Every one reproduced.
-Treat all of it as a dated snapshot and re-check before quoting.
+Download counts cover one npm week, **2026-11-29 → 2026-12-05**, read from
+`api.npmjs.org/downloads/point` on **2026-12-06**. Versions, publish dates and dependency lists were
+re-read from the npm registry the same day. Every competitor capability this page changed was
+re-checked in the published package of the current major: `vitest-mock-extended` 6.0.1,
+`jest-mock-extended` 4.0.2, `@suites/unit` 4.1.3 with `@suites/doubles.vitest` 4.1.3, `ng-mocks`
+14.18.6, `@testing-library/angular` 19.6.0, `@golevelup/ts-vitest` 4.0.1, `@openng/spectator` 1.0.2,
+`vitest-when` 1.0.0 and Vitest 5.1.2. Treat all of it as a dated snapshot and re-check before quoting.
 
-Re-verified since:
+What changed since the previous check (2026-09-04):
 
-- **2026-09-04**: both `@testing-library/angular` `createMock` defects under [Angular](#angular),
-  re-read in the published 19.4.2 package. Both still hold at the same two lines. Both were
-  reproduced by running the published module; the output is on
-  [Migrating from @testing-library/angular](/migrating-testing-library-angular).
-- **2026-09-04**: every version and publish date in the two status tables, re-read from the registry.
-  Every one reproduced.
+- `vitest-mock-extended` 6 and `jest-mock-extended` 4.0.2: no capability cell changed.
+- `@suites/unit` 4: the `postinstall` typing patch is gone, an injection-js adapter arrived and the
+  Sinon adapter stayed on 3.x. Its Proxy still answers every property.
+- `@testing-library/angular` 19.6.0: both `createMock` defects under [Angular](#angular) still hold
+  at the same two lines.
+- `@openng/spectator` 1.0.2 no longer imports `@angular/platform-browser-dynamic`.
+- `vitest-when` 1.0.0 bundles its matcher code, so pnpm needs no extra install.
+- `testdouble` shipped 4.0.0 and left the table of packages that stopped shipping.
+- `sinon`'s dependency list was wrong here: three `@sinonjs/*` packages and `diff`, not four.
+
+Earlier checks that still stand:
+
 - **2026-09-04**: every performance figure on this page, re-run in full. These are this package's
   own measurements; the full tables are in [Performance](/core/performance).
 

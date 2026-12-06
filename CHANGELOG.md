@@ -12,6 +12,8 @@ The latest released version here must always match the one published on
 
 ### Added
 
+- Docs: a migration guide from `vitest-mock-extended`, two short guides for common searches (mocking an Angular service in Vitest; the `jasmine.createSpyObj` equivalent), an end-to-end Pinia setup store recipe, NestJS test-level and database/config token recipes, a cached `perf --gate` CI job, and an animated codemod scene.
+
 - NestJS `injectSpy(moduleRef, token, { requireMethods: [...] })` checks that the listed methods are auto-spy mocks and fails at lookup if a real method was injected. Calls without the option remain unchecked.
 
 - `nextWithValues(values, { mode: 'push' })` on an Observable property sends values to current subscribers. Without the option, it keeps replacing the stream for future subscriptions.
@@ -21,6 +23,11 @@ The latest released version here must always match the one published on
 
 ### Changed
 
+- The comparison page was re-checked on 2026-12-06 against vitest-mock-extended 6, @suites/unit 4, ng-mocks 14.18 and Vitest 5, with download counts for one week.
+- The installation page shows the latest release and its date, explains the release cadence and how to pin a version, and covers "No mock adapter registered" under Troubleshooting. The tarball figures on the performance page are re-measured from the published 5.73.0.
+- The Angular page shows `mockSignalProp` and an Observable sequence that ends in an error right after the first example. The getting-started example now runs in the test suite.
+- The type-error guide explains the compiler message for a wrong `observablePropsToSpyOn` key. The error table separates the runtime causes of "nextWith is not a function".
+- Editorial pass over the control helpers, `createSpyFromClass`, setup and CLI pages in both languages.
 - The documentation index links to individual Markdown copies of installation, factory selection and strict-mode troubleshooting in English and Russian. The full download remains available.
 - The Angular getting-started exercise shows how to reproduce and fix a strict-mode failure. The spy typing guide shows how to check nested arguments without an untyped asymmetric matcher.
 - The English and Russian getting-started pages take you through one Angular test and link to the factory chooser and signal recipe. Unrelated sidebar groups start collapsed.
@@ -31,6 +38,9 @@ The latest released version here must always match the one published on
 
 ### Fixed
 
+- The npm registry readme is the English `README.md` again. The Russian translation moved to `README-ru.md`, so npm no longer picks it at publish time.
+- ESLint rule counts match the plugin everywhere: 61 rules, with 47 `error` and 14 `warn` in `recommended`. A new `rule-counts:check` keeps them in sync.
+- The docs theme switch has an accessible name, and the home page has a main landmark in the static HTML. The RxJS sequence example no longer completes after an error.
 - The documentation home page uses higher-contrast code and captions, wraps long code lines, and pairs each metric with its label in the markup.
 - The errors from `calledWith(…).times(0)` and `expectEmissionsSync(…, 0)` link directly to the sections on call limits and synchronous emission assertions.
 
