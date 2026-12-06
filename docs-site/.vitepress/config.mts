@@ -245,6 +245,7 @@ export default defineConfig({
 
   lang: 'en-US',
   cleanUrls: true,
+  srcExclude: ['public/markdown/**'],
   lastUpdated: true,
 
   // Both locales are fully translated: `docs-site/ru/` holds a hand-written Russian page for every
