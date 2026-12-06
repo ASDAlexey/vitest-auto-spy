@@ -4,15 +4,18 @@
  * that would not exit, and the `isolate` a second `--ab-isolate` run is started with. Each field is
  * absent when there is nothing to say, so a report without them reads exactly as before.
  */
+import { spawnSync } from 'node:child_process';
+import { symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { readTextFile } from './fs-scan';
 import type { PerfRun } from './perf-data';
-import { PERF_ISOLATE_ENV, PERF_OUTPUT_ENV, PERF_PROFILE_ENV, parsePerfRun } from './perf-data';
+import { PERF_ELU_META_KEY, PERF_ISOLATE_ENV, PERF_OUTPUT_ENV, PERF_PROFILE_ENV, parsePerfRun } from './perf-data';
 import { mergeRuns } from './perf-merge';
 import type { PerfProject, PerfTestCase, PerfTestModule } from './perf-reporter';
 import PerfReporter from './perf-reporter';
+import { ELU_SUITE } from './perf-reporter.mock';
 import { createTempRepo, removeTempRepos } from './temp-repo';
 
 const MB = 1024 * 1024;
@@ -158,6 +161,67 @@ describe('the reporter, --ab-isolate', () => {
 
     expect(on.map((each) => each.config.isolate)).toEqual([true, true]);
   });
+});
+
+describe('the reporter, worker event-loop utilization', () => {
+  it('keeps the reading of the winning case when test names coincide', () => {
+    const tests = [120, 130].map((duration, index) => ({
+      fullName: 'same title',
+      diagnostic: () => ({ duration }),
+      meta: () => ({ [PERF_ELU_META_KEY]: 1 - index }),
+    }));
+
+    expect(fileOf(moduleOf(tests))?.cases).toStrictEqual([{ name: 'same title', ms: 130, eventLoopUtilization: 0 }]);
+  });
+
+  it('reports slow serial callbacks without charging hooks or overlapping suites', () => {
+    const cwd = createTempRepo(ELU_SUITE);
+    const src = join(process.cwd(), 'src');
+    const modules = join(src, '..', 'node_modules');
+    const target = join(cwd, 'report.json');
+
+    symlinkSync(modules, join(cwd, 'node_modules'), 'junction');
+    const options = {
+      entryPoints: [join(src, 'perf-reporter.ts'), join(src, 'perf-elu-runner.ts')],
+      outdir: cwd,
+      bundle: true,
+      packages: 'external',
+      format: 'esm',
+      platform: 'node',
+    };
+    // esbuild needs Node's TextEncoder and Uint8Array from the same realm.
+    const bundled = spawnSync(
+      process.execPath,
+      ['--input-type=module', '-e', `import { build } from 'esbuild'; await build(${JSON.stringify(options)});`],
+      {
+        cwd,
+        encoding: 'utf8',
+        timeout: 10_000,
+      },
+    );
+
+    expect(bundled.status, bundled.error?.message ?? bundled.stderr).toBe(0);
+    const child = spawnSync(process.execPath, [join(modules, 'vitest/vitest.mjs'), 'run'], {
+      cwd,
+      encoding: 'utf8',
+      env: { ...process.env, [PERF_OUTPUT_ENV]: target },
+      timeout: 10_000,
+    });
+
+    expect(child.status, child.error?.message ?? `${child.stdout}\n${child.stderr}`).toBe(0);
+
+    const files = parsePerfRun(readTextFile(target) ?? '')?.files;
+    const casesOf = (name: string): PerfRun['files'][number]['cases'] | undefined =>
+      files?.find(({ file }) => file.endsWith(`/${name}.test.js`))?.cases;
+    const serial = casesOf('serial');
+
+    expect(serial).toHaveLength(3);
+    expect(serial?.find(({ name }) => name.endsWith('waits'))?.eventLoopUtilization).toBeLessThan(0.35);
+    expect(serial?.find(({ name }) => name.endsWith('blocks'))?.eventLoopUtilization).toBeGreaterThan(0.95);
+    expect(serial?.find(({ name }) => name.endsWith('short callback'))).not.toHaveProperty('eventLoopUtilization');
+    expect(casesOf('mixed')?.map(({ eventLoopUtilization }) => eventLoopUtilization)).toStrictEqual([undefined, undefined, undefined]);
+    expect(casesOf('attempts')?.map(({ eventLoopUtilization }) => eventLoopUtilization)).toStrictEqual([undefined, undefined, undefined]);
+  }, 15_000);
 });
 
 describe('the reporter, how the run ended', () => {

@@ -27,6 +27,8 @@ export const PERF_PROFILE_ENV = 'VITEST_AUTO_SPY_PERF_PROFILE';
 /** `--ab-isolate`: the reporter sets every project's `isolate` to this before the run starts. */
 export const PERF_ISOLATE_ENV = 'VITEST_AUTO_SPY_PERF_ISOLATE';
 
+export const PERF_ELU_META_KEY = 'vitestAutoSpyPerfElu';
+
 /** The `task.meta` key `setupAutoSpy` adds its per-test hook time under. Kept in sync with `src/lib/perf-meta.ts`. */
 export const AUTO_SPY_META_KEY = 'autoSpyMs';
 
@@ -55,6 +57,12 @@ export const CASES_PER_FILE = 5;
 export interface PerfCase {
   readonly name: string;
   readonly ms: number;
+  /** Worker event-loop active fraction (0–1) during the callback, not CPU usage or hook time. */
+  readonly eventLoopUtilization?: number;
+}
+
+export function eventLoopUtilizationOf(value: unknown): number | undefined {
+  return typeof value === 'number' && value >= 0 && value <= 1 ? value : undefined;
 }
 
 /** A module the spec imported itself, with everything under it. */
@@ -218,7 +226,13 @@ function parseCases(value: unknown): PerfCase[] {
 
   for (const entry of value) {
     if (isRecord(entry) && typeof entry['name'] === 'string') {
-      cases.push({ name: entry['name'], ms: numberAt(entry, 'ms') ?? 0 });
+      const eventLoopUtilization = eventLoopUtilizationOf(entry['eventLoopUtilization']);
+
+      cases.push({
+        name: entry['name'],
+        ms: numberAt(entry, 'ms') ?? 0,
+        ...(eventLoopUtilization === undefined ? {} : { eventLoopUtilization }),
+      });
     }
   }
 

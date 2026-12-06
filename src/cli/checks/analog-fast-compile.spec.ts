@@ -27,6 +27,9 @@ const CART = [
   '}',
 ].join('\n');
 
+const COMPONENT = "@Component ({ selector: 'app-cart', template: '' }) export class CartComponent { constructor(tax: TaxService) {} }";
+const DEFAULTED_COMPONENT = COMPONENT.replace('tax: TaxService', 'tax: TaxService = null');
+
 const findingsIn = (files: Record<string, string>, analog?: string): Finding[] => {
   const installed =
     analog === undefined ? {} : { 'node_modules/@analogjs/vite-plugin-angular/package.json': JSON.stringify({ version: analog }) };
@@ -106,8 +109,7 @@ describe('checkAnalogFastCompile', () => {
         details: ['src/cart.service.ts: CartService'],
       }),
     ]);
-    expect(findings[0]?.message).toContain('1 `@Injectable` class takes constructor parameters known only by their type');
-    expect(findings[0]?.message).toContain('NG0202');
+    expect(findings[0]?.message).toContain('1 class takes constructor parameters that can fail with NG0202');
     expect(findings[0]?.fix).toContain('inject()');
   });
 
@@ -117,7 +119,7 @@ describe('checkAnalogFastCompile', () => {
     );
     const [finding] = findingsIn({ 'vitest.config.mts': FAST, ...services });
 
-    expect(finding?.message).toContain('12 `@Injectable` classes take');
+    expect(finding?.message).toContain('12 classes take');
     expect(finding?.details).toHaveLength(11);
     expect(finding?.details?.at(-1)).toBe('… and 2 more');
   });
@@ -142,9 +144,42 @@ describe('checkAnalogFastCompile', () => {
 
     expect(finding).toMatchObject({ check: 'analog-fast-compile-ctor-injection', details: ['src/cart.service.ts: CartService'] });
     expect(finding?.message).toContain(
-      '1 `@Injectable` class takes a constructor parameter with a default value: @analogjs/vite-plugin-angular 3.0.1 emits',
+      '1 class takes a constructor parameter with a default value: @analogjs/vite-plugin-angular 3.0.1 emits',
     );
     expect(finding?.fix).toContain('analogjs/analog#2821');
+  });
+
+  it.each(['2.8.1', '2.9.0', '2.9.8', '3.0.1', '3.1.0-beta.18'])(
+    'on %s reports a defaulted component parameter only when no explicit token is present',
+    (analog) => {
+      const findings = findingsIn(
+        {
+          'vite.config.ts': FAST,
+          'src/component.ts': DEFAULTED_COMPONENT,
+          'src/typed.ts': COMPONENT,
+          'src/explicit.ts': DEFAULTED_COMPONENT.replace('tax: TaxService', '@Inject(TaxService) tax: TaxService'),
+        },
+        analog,
+      );
+
+      expect(findings).toEqual([
+        expect.objectContaining({ check: 'analog-fast-compile-ctor-injection', details: ['src/component.ts: CartComponent'] }),
+      ]);
+      expect(findings[0]?.message).toContain('NG0202');
+    },
+  );
+
+  it('below 2.9.0 reports a defaulted @Optional service parameter but not a plain inject() default', () => {
+    const defaulted = CART.replace('private readonly tax: TaxService', 'private readonly tax = inject(TaxService)');
+    const optional = CART.replace('private readonly tax: TaxService', '@Optional () private readonly tax: TaxService = null');
+    const explicit = optional.replace('@Optional ()', '@Optional() @Inject(TaxService)');
+    const findings = findingsIn(
+      { 'vite.config.ts': FAST, 'src/optional.ts': optional, 'src/defaulted.ts': defaulted, 'src/explicit.ts': explicit },
+      '2.8.1',
+    );
+
+    expect(findings).toEqual([expect.objectContaining({ details: ['src/optional.ts: CartService'] })]);
+    expect(findings[0]?.fix).toContain('That does not fix defaulted parameters');
   });
 
   it('stays silent when fastCompile is off, runs AOT, or nothing is constructor-injected', () => {

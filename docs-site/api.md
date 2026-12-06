@@ -553,6 +553,9 @@ suite-wide default. See [precedence](/core/strict-mode#precedence).
 | `onUnstubbedCall?` | `(call: { className: string \| undefined; method: string; args: unknown[] }) => unknown`                            | Runs instead, and its result becomes the call's result. Wins over `strict`                                 |
 | `onUnstubbedRead?` | `(read: { className: string \| undefined; member: string; kind: 'getter' \| 'observable'; count: number }) => void` | Gets the getters read and streams subscribed with nothing configured, after the test. Needs `setupAutoSpy` |
 
+For a spied Observable property, `nextWithValues(values, { mode: 'push' })` sends the sequence to
+its current subscribers. The default publishes a new stream for future subscribers.
+
 **`ValueConfig`** (for `nextWithValues`, `createObservableWithValues`): `{ value, delay? }`,
 `{ errorValue, delay? }` or `{ complete?, delay? }`.
 

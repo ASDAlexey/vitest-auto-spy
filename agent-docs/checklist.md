@@ -65,9 +65,12 @@ beside a builder target that runs happy-dom (fix: `environment: 'happy-dom'`; a 
 `// @vitest-environment jsdom`) — and `analog-testbed-laxer-than-builder` — Analog's `setupTestBed()`
 without `errorOnUnknownElements` / `errorOnUnknownProperties`, which the builder's TestBed turns on
 (fix: `setupTestBed({ errorOnUnknownElements: true, errorOnUnknownProperties: true })`).
-`analog-fast-compile-ctor-injection` warns that Analog `fastCompile` in JIT mode leaves
-`@Injectable` constructor parameters without a token (NG0202): type-only parameters below 2.9.0,
-parameters with a default value (`= inject(X)` included) from 2.9.0. `mock-reset-config-unread` notes a
+`analog-fast-compile-ctor-injection` warns about missing constructor injection tokens under Analog
+`fastCompile` in JIT mode. It reports defaulted parameters on `@Component` without `@Inject(X)`.
+On `@Injectable`, it reports type-only and defaulted `@Optional()` parameters below 2.9.0, or
+any defaulted parameter without `@Inject(X)` from 2.9.0. The 2.9.0 upgrade fixes only the type-only
+case; see [Analog #2821](https://github.com/analogjs/analog/issues/2821) for defaulted parameters.
+`mock-reset-config-unread` notes a
 `no-redundant-mock-reset` whose `configFile` names a config built by a factory or `mergeConfig`,
 with no flag beside it: the rule cannot see the flags that call sets.
 Nine more are Vitest 5 migration traps: `vitest-5-bundled-package` (an import or `declare module` of

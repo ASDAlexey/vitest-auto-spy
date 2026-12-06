@@ -114,8 +114,8 @@ subject.next([{ name: 'Coffee' }]);
 | `nextWithValues` (на свойстве-спае)                       | заменяет поток в свойстве | остаётся на старом |
 
 Если компонент подписался в `ngOnInit`, он продолжает слушать тот же поток. Вызов
-`nextWithValues` заменит поток в свойстве, и компонент не увидит новых значений. Библиотека
-предупредит об этом один раз:
+`nextWithValues` без опций заменит поток в свойстве, и компонент не увидит новых значений.
+Библиотека предупредит об этом один раз:
 
 ```text
 [vitest-auto-spy] Feed.items$.nextWithValues() ran after something subscribed to Feed.items$, and it
@@ -130,6 +130,23 @@ Docs: https://asdalexey.github.io/vitest-auto-spy/runtimes/rxjs#nextwith-pushes-
 service.items$.nextWith(['a']); // дойдёт до компонента, подписанного в ngOnInit
 service.items$.returnSubject().error(new Error('offline')); // это тоже
 ```
+
+Чтобы отправить последовательность уже подписанному компоненту, передайте `{ mode: 'push' }` на свойстве-спае:
+
+```ts
+const store = createSpyFromClass(CartStore, { observablePropsToSpyOn: ['items$'] });
+const received: { id: number }[][] = [];
+const subscription = store.items$.subscribe((items) => received.push(items));
+store.items$.nextWithValues([{ value: [{ id: 1 }] }, { value: [{ id: 2 }] }, { complete: true }], { mode: 'push' });
+expect(received).toEqual([[{ id: 1 }], [{ id: 2 }]]);
+expect(subscription.closed).toBe(true);
+```
+
+- Без опции каждый новый подписчик получает всю последовательность с начала. Текущие подписчики остаются на старом потоке, и диагностика позднего вызова по-прежнему срабатывает.
+- В режиме `push` последовательность запускается в общем `Subject` один раз — при вызове, а не при подписке. Задержки отсчитываются от предыдущего элемента. Последовательности из разных вызовов могут идти одновременно.
+- Поздний подписчик получает только последнее сохранённое значение, если оно есть, а затем новые события. Ошибка или `{ complete: true }` закрывает `Subject` и отменяет ожидающие отправки. Поздние подписчики получают ту же ошибку или завершение после сохранённого значения. Следующий вызов в режиме `push` начнёт новый поток.
+- Если подписчик уже получает последовательность, заданную без `push`, она не подменяется. При закрытии общего `Subject` через `{ complete: true }` эта последовательность сначала доиграет до конца.
+- Пустой список ничего не меняет. `resetAutoSpy()` отменяет ожидающие отправки. Режим `push` не поддерживается на спаях методов и в цепочках `calledWith`.
 
 ## Метод-запрос отвечает один раз: `nextOneTimeWith` {#a-request-method-answers-once-nextonetimewith}
 

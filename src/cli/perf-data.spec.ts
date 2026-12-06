@@ -71,6 +71,28 @@ describe('parsePerfRun, version 4', () => {
   });
 });
 
+describe('parsePerfRun, callback event-loop utilization', () => {
+  it('preserves fractions, including zero, and omits invalid readings', () => {
+    const cases = [0, 0.25, 1, -0.1, 1.1, '0.25', null, undefined].map((eventLoopUtilization, index) => ({
+      name: `test ${index}`,
+      ms: 120,
+      eventLoopUtilization,
+    }));
+    const parsed = parsePerfRun(JSON.stringify({ version: PERF_FORMAT_VERSION, files: [{ file: '/a.spec.ts', cases }] }));
+
+    expect(parsed?.files[0]?.cases.map(({ eventLoopUtilization }) => eventLoopUtilization)).toStrictEqual([
+      0,
+      0.25,
+      1,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+});
+
 describe('environmentOf', () => {
   it('counts one environment per value per lane, since Vitest 5 gives every file a new workerId', () => {
     const files = [

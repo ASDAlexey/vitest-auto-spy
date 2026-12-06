@@ -109,8 +109,8 @@ sequence before they subscribe. On a method, each call returns the current strea
 | `nextWith` / `nextOneTimeWith` / `throwWith` / `complete` | updates the shared subject          | sees the update                    |
 | `nextWithValues` (on a property spy)                      | replaces the stream on the property | stays on the old one               |
 
-If a component subscribes in `ngOnInit`, it keeps that stream. A later `nextWithValues` replaces the
-stream on the property, so the component misses the new values. The library warns once:
+If a component subscribes in `ngOnInit`, it keeps that stream. A later `nextWithValues` without
+options replaces the stream on the property, so the component misses the new values. The library warns once:
 
 ```text
 [vitest-auto-spy] Feed.items$.nextWithValues() ran after something subscribed to Feed.items$, and it
@@ -125,6 +125,23 @@ Call `nextWithValues` before you create the component, or update the stream it a
 service.items$.nextWith(['a']); // reaches the component that subscribed in ngOnInit
 service.items$.returnSubject().error(new Error('offline')); // so does this
 ```
+
+To send a sequence to a component that already subscribed, pass `{ mode: 'push' }` on the property spy:
+
+```ts
+const store = createSpyFromClass(CartStore, { observablePropsToSpyOn: ['items$'] });
+const received: { id: number }[][] = [];
+const subscription = store.items$.subscribe((items) => received.push(items));
+store.items$.nextWithValues([{ value: [{ id: 1 }] }, { value: [{ id: 2 }] }, { complete: true }], { mode: 'push' });
+expect(received).toEqual([[{ id: 1 }], [{ id: 2 }]]);
+expect(subscription.closed).toBe(true);
+```
+
+- Without the option, each new subscriber runs the full configured sequence from the start. Existing subscribers stay on their old stream, and the late-call diagnostic still applies.
+- Push mode runs the sequence once on the backing subject, starting at the call rather than at subscription. Delays are relative to the preceding entry. Calls can overlap.
+- A late subscriber gets only the latest buffered value, if any, plus any later emissions. An error or `{ complete: true }` closes the subject, cancels pending pushes, and gives late subscribers the same terminal notification after the buffered value. The next push starts a fresh subject.
+- If a subscriber already started a sequence configured without push mode, that sequence is not replaced. Closing the shared subject with `{ complete: true }` lets that sequence finish first.
+- An empty list does nothing. `resetAutoSpy()` cancels pending pushes. Method spies and their `calledWith` chains do not support push mode.
 
 ## A request method answers once: `nextOneTimeWith`
 

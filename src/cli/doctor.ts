@@ -15,6 +15,7 @@ import { angularTestBedSplitPass } from './checks/angular-testbed-split';
 import { checkBuilderSetup } from './checks/builder-setup';
 import { checkBuilderSpeed } from './checks/builder-speed';
 import { checkCoverageConfig } from './checks/coverage-config';
+import { checkEslintLegacyPlugin } from './checks/eslint-legacy-plugin';
 import { foreignPragmaPass } from './checks/foreign-pragma';
 import { buildGraph, inOnePass, isSpecFile } from './checks/graph';
 import { helperEntryPass } from './checks/helper-entry';
@@ -55,6 +56,7 @@ export function runDoctor(profile: Profile): Finding[] {
     checkRunnerDom(profile, graph),
     analogTestBedPass(profile),
     checkCoverageConfig(profile),
+    checkEslintLegacyPlugin(profile),
     checkAgentInstructions(profile),
     checkJasmineEra(profile),
     helperEntryPass(profile),

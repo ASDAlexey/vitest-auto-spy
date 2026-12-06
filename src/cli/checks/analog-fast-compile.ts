@@ -1,12 +1,10 @@
-// Analog's JIT fastCompile emits no `ctorParameters` for `@Injectable` before 2.9.0 (analogjs/analog#2616), and from
-// 2.9.0 emits `{ type: undefined }` for a parameter with a default value (#2821): either way NG0202 at inject time.
 import type { Profile } from '../profile';
 import type { Finding } from '../report';
 import { type SourceGraph, type TextPass, inOnePass } from './graph';
 import { type Span, isInsideLiteral, literalSpans } from './literals';
 import { installedVersionOf, isBelow, isKey, isRunnerConfig, runnerConfigKeys } from './vitest-5-facts';
 
-const DECORATOR = /@(?:Injectable|Service)\s*\(/g;
+const DECORATOR = /@(Injectable|Service|Component)\s*\(/g;
 const CLASS_HEAD = /^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([$A-Z_a-z][\w$]*)[^{]*{/;
 const CONSTRUCTOR = /constructor\s*\(/y;
 const SHOWN = 10;
@@ -127,9 +125,19 @@ function constructorParameters(text: string, spans: readonly Span[], open: numbe
   return undefined;
 }
 
-/** `@Injectable` classes in `text` whose constructor takes a parameter the plugin leaves without a token. */
-export function constructorInjectedClasses(text: string, breaks: (parameter: string) => boolean = needsTypeToken): string[] {
-  if (!/@(?:Injectable|Service)\b/.test(text)) {
+function breaksBeforeCtorParameters(parameter: string, decorator: string): boolean {
+  if (decorator === 'Component') {
+    return defaultedWithoutToken(parameter);
+  }
+
+  return needsTypeToken(parameter) || (/@Optional\s*\(/.test(parameter) && defaultedWithoutToken(parameter));
+}
+
+export function constructorInjectedClasses(
+  text: string,
+  breaks: (parameter: string, decorator: string) => boolean = breaksBeforeCtorParameters,
+): string[] {
+  if (!/@(?:Injectable|Service|Component)\b/.test(text)) {
     return [];
   }
 
@@ -147,7 +155,7 @@ export function constructorInjectedClasses(text: string, breaks: (parameter: str
     const bodyOpen = argsEnd + head[0].length;
     const parameters = constructorParameters(text, spans, bodyOpen, closingIndex(text, spans, bodyOpen));
 
-    if (parameters !== undefined && splitParameters(parameters).some(breaks)) {
+    if (parameters !== undefined && splitParameters(parameters).some((parameter) => breaks(parameter, String(match[1])))) {
       found.push(String(head[1]));
     }
   }
@@ -176,21 +184,23 @@ export function analogFastCompilePass(graph: SourceGraph, profile?: Profile): Te
   }
 
   const analog = profile === undefined ? undefined : installedVersionOf(profile.cwd, ANALOG_PLUGIN);
-  const typed = analog === undefined || isBelow(analog, CTOR_PARAMETERS_FROM);
+  const legacy = analog === undefined || isBelow(analog, CTOR_PARAMETERS_FROM);
   const classes: string[] = [];
 
   return {
     visit: (file, text): void => {
       if (!isRunnerConfig(file)) {
-        classes.push(...constructorInjectedClasses(text, typed ? needsTypeToken : defaultedWithoutToken).map((name) => `${file}: ${name}`));
+        classes.push(
+          ...constructorInjectedClasses(text, legacy ? breaksBeforeCtorParameters : defaultedWithoutToken).map(
+            (name) => `${file}: ${name}`,
+          ),
+        );
       }
     },
-    finish: (): Finding[] => (typed ? fastCompileFindings(configs, classes) : defaultedFindings(configs, classes, String(analog))),
+    finish: (): Finding[] => (legacy ? fastCompileFindings(configs, classes) : defaultedFindings(configs, classes, String(analog))),
   };
 }
 
-const NG0202 =
-  '`TestBed.inject`, `Injector.create` and `createWithAutoSpies` throw NG0202 ("dependency at index N of the parameter list is invalid") for each of them';
 const INJECT_FIELDS =
   'move those dependencies to `inject()` field initializers (`ng generate @angular/core:inject` migrates a project), or name each token with `@Inject(TaxService)` on the parameter';
 
@@ -198,8 +208,8 @@ function fastCompileFindings(configs: readonly string[], classes: readonly strin
   return findings(
     configs,
     classes,
-    `constructor parameters known only by their type: before 2.9.0 the plugin emits no \`ctorParameters\` for \`@Injectable\`, so ${NG0202}.`,
-    `Upgrade \`${ANALOG_PLUGIN}\` to 2.9.0 or newer, which emits \`ctorParameters\` for \`@Injectable\` (a parameter with a default value then needs \`@Inject(X)\`); or ${INJECT_FIELDS}; or turn \`fastCompile\` off. Components, directives and pipes are not affected.`,
+    'constructor parameters that can fail with NG0202: before 2.9.0, type-only or defaulted `@Optional()` parameters on `@Injectable`; defaulted parameters on `@Component` are also affected (analogjs/analog#2821).',
+    `Upgrade \`${ANALOG_PLUGIN}\` to 2.9.0 or newer for type-only \`@Injectable\` parameters. That does not fix defaulted parameters. For any affected parameter, ${INJECT_FIELDS}; or turn \`fastCompile\` off.`,
   );
 }
 
@@ -207,7 +217,7 @@ function defaultedFindings(configs: readonly string[], classes: readonly string[
   return findings(
     configs,
     classes,
-    `a constructor parameter with a default value: ${ANALOG_PLUGIN} ${analog} emits \`ctorParameters\` for \`@Injectable\` with no token for such a parameter, a default of \`inject(X)\` included, so ${NG0202}.`,
+    `a constructor parameter with a default value: ${ANALOG_PLUGIN} ${analog} emits \`ctorParameters\` without a token for defaulted parameters on \`@Injectable\` and \`@Component\`, including \`= inject(X)\`. Angular can throw NG0202 when it creates the class.`,
     `To fix, ${INJECT_FIELDS}; or turn \`fastCompile\` off until the plugin gives a defaulted parameter its token (analogjs/analog#2821).`,
   );
 }
@@ -218,7 +228,7 @@ function findings(configs: readonly string[], classes: readonly string[], reason
   }
 
   const details = classes.length > SHOWN ? [...classes.slice(0, SHOWN), `… and ${classes.length - SHOWN} more`] : classes;
-  const counted = classes.length === 1 ? '1 `@Injectable` class takes' : `${classes.length} \`@Injectable\` classes take`;
+  const counted = classes.length === 1 ? '1 class takes' : `${classes.length} classes take`;
 
   return configs.map((file) => ({
     check: 'analog-fast-compile-ctor-injection',

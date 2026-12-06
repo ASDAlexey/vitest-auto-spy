@@ -10,7 +10,7 @@ export const JASMINE_MIGRATION_TABLE_DOCS = `${DOCS}/migrating-jasmine#the-auto-
 export const COVERAGE_MATCHING_DOCS = `${DOCS}/guides/angular-unit-test-builder#coverage-matching-costs-more-than-coverage`;
 export const VITEST_5_PERF_DOCS = `${DOCS}/core/performance#vitest-5-under-the-angular-unit-test-builder`;
 
-/** Every check `doctor` can report. Each one has a heading of the same name on the CLI page. */
+/** Every check `doctor` can report. Most link to their heading on the CLI page. */
 export const DOCTOR_CHECKS: readonly string[] = [
   'analog-behind-angular-build',
   'analog-fast-compile-ctor-injection',
@@ -27,6 +27,7 @@ export const DOCTOR_CHECKS: readonly string[] = [
   'coverage-include-misses-bundle',
   'coverage-include-recompiles-globs',
   'dead-runner-config',
+  'eslint-plugin-legacy-config',
   'foreign-runner-pragma',
   'fs-module-cache-not-persisted',
   'helper-from-wrong-entry',
@@ -90,6 +91,10 @@ const CODEMOD_SECTIONS: Readonly<Record<string, string>> = {
 
 /** The docs section about a finding, or `undefined` for a check no section describes. */
 export function docsFor(check: string): string | undefined {
+  if (check === 'eslint-plugin-legacy-config') {
+    return `${DOCS}/utilities/eslint-plugin#adding-it-to-your-project`;
+  }
+
   if (DOCTOR_CHECKS.includes(check)) {
     return `${CLI_DOCS}#${check}`;
   }

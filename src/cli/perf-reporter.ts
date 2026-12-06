@@ -20,10 +20,12 @@ import {
   AUTO_SPY_META_KEY,
   CASES_PER_FILE,
   CASE_FLOOR_MS,
+  PERF_ELU_META_KEY,
   PERF_FORMAT_VERSION,
   PERF_ISOLATE_ENV,
   PERF_OUTPUT_ENV,
   PERF_PROFILE_ENV,
+  eventLoopUtilizationOf,
   measurementKey,
 } from './perf-data';
 
@@ -192,8 +194,8 @@ function heapStepOf(readings: HeapReading[], fileHeap: number | undefined): Perf
   return step;
 }
 
-function autoSpyOf(test: PerfTestCase): number | undefined {
-  const value = test.meta?.()[AUTO_SPY_META_KEY];
+function autoSpyOf(meta: Readonly<Record<string, unknown>> | undefined): number | undefined {
+  const value = meta?.[AUTO_SPY_META_KEY];
 
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
@@ -230,11 +232,14 @@ function bodiesOf(module: PerfTestModule, floorMs: number): Bodies {
     const duration = diagnostic.duration;
 
     const name = test.fullName ?? test.name ?? '(unnamed test)';
+    const meta = test.meta?.();
 
     count += 1;
 
     if (duration >= floorMs) {
-      cases.push({ name, ms: duration });
+      const eventLoopUtilization = eventLoopUtilizationOf(meta?.[PERF_ELU_META_KEY]);
+
+      cases.push({ name, ms: duration, ...(eventLoopUtilization === undefined ? {} : { eventLoopUtilization }) });
     }
 
     if (diagnostic.flaky === true) {
@@ -250,7 +255,7 @@ function bodiesOf(module: PerfTestModule, floorMs: number): Bodies {
       heaps.push({ test: name, heap: diagnostic.heap, start: diagnostic.startTime ?? count });
     }
 
-    const hooks = autoSpyOf(test);
+    const hooks = autoSpyOf(meta);
 
     autoSpy = hooks === undefined ? autoSpy : (autoSpy ?? 0) + hooks;
   }
