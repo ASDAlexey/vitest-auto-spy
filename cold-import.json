@@ -1,5 +1,5 @@
 {
-  "measuredOn": "2026-12-05",
+  "measuredOn": "2026-12-06",
   "node": "v26.13.0",
   "tolerance": {
     "ratio": 0.02,
@@ -56,7 +56,7 @@
     },
     "./eslint-plugin": {
       "modules": 2,
-      "bytes": 203927
+      "bytes": 208280
     },
     "./jasmine": {
       "modules": 3,
@@ -80,7 +80,7 @@
     },
     "./perf-reporter": {
       "modules": 1,
-      "bytes": 15517
+      "bytes": 15868
     },
     "./react": {
       "modules": 3,
@@ -92,7 +92,7 @@
     },
     "./rxjs": {
       "modules": 6,
-      "bytes": 35038
+      "bytes": 36475
     },
     "./setup": {
       "modules": 2,
