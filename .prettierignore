@@ -4,6 +4,7 @@ node_modules
 .cache
 package-lock.json
 CHANGELOG.md
+/docs-site/public/markdown/
 
 
 # Scratch, caches and agent worktrees: not shipped, not reviewed, and full of captured
