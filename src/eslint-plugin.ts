@@ -20,7 +20,7 @@
  * Flat config only. The legacy `.eslintrc` `plugins: ['…']` form resolves plugin names to
  * `eslint-plugin-*` packages, which a subpath export of this package can never be.
  */
-import { hookRegisteringHelpers } from './lib/eslint/hook-registering-helpers';
+import { hookRegisteringHelpers, installOnceHelpers, matcherRegisteringHelpers } from './lib/eslint/hook-registering-helpers';
 import { PLUGIN_VERSION } from './lib/eslint/plugin-version';
 import type { RuleModule } from './lib/eslint/rule-types';
 import { rules } from './lib/eslint/rules';
@@ -59,6 +59,10 @@ export interface AutoSpyEslintPlugin {
    * called, for `vitest/require-hook`'s `allowedFunctionCalls`.
    */
   hookRegisteringHelpers: readonly string[];
+  /** Helpers that call `expect.extend`, for `vitest/require-hook`'s `allowedFunctionCalls`. */
+  matcherRegisteringHelpers: readonly string[];
+  /** Helpers that install persistent setup without registering a hook or matcher. */
+  installOnceHelpers: readonly string[];
 }
 
 const PLUGIN_NAME = 'vitest-auto-spy';
@@ -209,6 +213,8 @@ const recommendedRules: Record<string, RuleSeverity> = {
   [`${PLUGIN_NAME}/no-done-callback`]: 'error',
   [`${PLUGIN_NAME}/no-floating-assertion`]: 'error',
   [`${PLUGIN_NAME}/no-bare-called-with`]: 'error',
+  [`${PLUGIN_NAME}/no-mock-return-value-over-called-with`]: 'error',
+  [`${PLUGIN_NAME}/prefer-typed-overrides`]: 'warn',
   [`${PLUGIN_NAME}/no-overridden-provider`]: 'error',
   [`${PLUGIN_NAME}/no-inject-before-override`]: 'error',
   [`${PLUGIN_NAME}/no-private-member-access`]: 'error',
@@ -296,6 +302,8 @@ const plugin: AutoSpyEslintPlugin = {
     typeErrors: { name: `${PLUGIN_NAME}/typeErrors`, plugins: {}, rules: typeErrorRules },
   },
   hookRegisteringHelpers,
+  installOnceHelpers,
+  matcherRegisteringHelpers,
 };
 
 // Flat config names the plugin object itself, so the config can only be completed once the plugin
