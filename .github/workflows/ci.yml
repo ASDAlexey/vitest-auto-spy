@@ -283,6 +283,65 @@ jobs:
         if: matrix.half == 'files'
         run: npm run alias:sync:check
 
+  # Every other job runs on Linux, and the CLI's path and line-ending handling has already broken on
+  # Windows once. Only the specs that exercise that handling run here; the full gate stays on Linux.
+  # Specs asserting POSIX permission bits (fs-scan, init, atomic-write) or joining a POSIX fixture
+  # root with the host's `path` (perf-gate, perf-reporter) are left out until they guard for it.
+  cross-os:
+    name: Paths and line endings (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The Windows image checks out with `core.autocrlf true`; the specs build their CRLF input
+      # explicitly, so the tree has to stay byte-for-byte what was committed.
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Restore node_modules
+        id: node-modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            node_modules
+            !node_modules/.cache
+            !node_modules/.vite
+          key: node-modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ${{ steps.node-modules.outputs.cache-hit != 'true' && 'npm' || '' }}
+
+      - if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+
+      - name: Path-sensitive specs
+        run: >-
+          npm test --
+          src/cli/report-relative-path.spec.ts
+          src/cli/report-markdown.spec.ts
+          src/cli/gitignore.spec.ts
+          src/cli/perf-merge.spec.ts
+          src/cli/doctor.spec.ts
+          src/cli/docs.spec.ts
+          src/cli/ng-test.spec.ts
+          src/cli/ng-test-select.spec.ts
+          src/cli/init-block.spec.ts
+          src/cli/codemod/imports.spec.ts
+          src/lib/stack-frames.spec.ts
+          src/lib/setup-per-file.spec.ts
+
   # Bun is a second runtime, not a second lane of the same one: `bun:test` mocks behave differently
   # from Vitest's (no `mock.settledResults`, `mockReset` drops the implementation, `spyOn` refuses
   # accessors), and the Angular preload only exists here. None of that is observable from the Node
