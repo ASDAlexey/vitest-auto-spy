@@ -32,6 +32,8 @@ const RU_LABEL: Record<string, string> = {
 
   'Patterns that hold up': 'Паттерны, которые держатся',
   'Mocking classes': 'Моки классов',
+  'Mock an Angular service': 'Мок сервиса Angular',
+  'createSpyObj in Vitest': 'createSpyObj в Vitest',
   'Mocking localStorage': 'Мок localStorage',
   'Mocking Prisma Client': 'Мок Prisma Client',
   'Storybook stories (Angular)': 'Стори Storybook (Angular)',
@@ -77,6 +79,7 @@ const RU_LABEL: Record<string, string> = {
   'Migrating from jest-auto-spies': 'Переезд с jest-auto-spies',
   'Migrating from jasmine-auto-spies': 'Переезд с jasmine-auto-spies',
   'Migrating from @ngneat/spectator': 'Переезд с @ngneat/spectator',
+  'Migrating from vitest-mock-extended': 'Переезд с vitest-mock-extended',
   'Migrating from Suites': 'Переезд с Suites',
   'Migrating from @testing-library/angular': 'Переезд с @testing-library/angular',
   'After the refactor-jasmine-vitest schematic': 'После схематика refactor-jasmine-vitest',
@@ -112,6 +115,8 @@ const SIDEBAR = [
     items: [
       { text: 'Patterns that hold up', link: '/recipes' },
       { text: 'Mocking classes', link: '/guides/mocking-classes' },
+      { text: 'Mock an Angular service', link: '/guides/angular-mock-service' },
+      { text: 'createSpyObj in Vitest', link: '/guides/createspyobj-vitest' },
       { text: 'Mocking localStorage', link: '/guides/mocking-local-storage' },
       { text: 'Mocking Prisma Client', link: '/guides/mocking-prisma' },
       { text: 'Storybook stories (Angular)', link: '/guides/storybook-angular' },
@@ -191,6 +196,7 @@ const SIDEBAR = [
   { text: 'Migrating from jasmine-auto-spies', link: '/migrating-jasmine' },
   { text: 'Migrating from @ngneat/spectator', link: '/migrating-spectator' },
   { text: 'Migrating from Suites', link: '/migrating-suites' },
+  { text: 'Migrating from vitest-mock-extended', link: '/migrating-mock-extended' },
   {
     text: 'Migrating from @testing-library/angular',
     link: '/migrating-testing-library-angular',
@@ -682,6 +688,18 @@ export default defineConfig({
     );
   },
 
+  // The default theme titles the appearance switch and has no main landmark on the home layout until
+  // hydration; the theme repeats the role on client-side navigation (theme/index.ts).
+  transformHtml(code, _id, { pageData, siteData }) {
+    const locale = pageData.relativePath.startsWith('ru/') ? siteData.locales['ru']?.themeConfig : undefined;
+    const title = locale?.darkModeSwitchTitle ?? siteData.themeConfig.darkModeSwitchTitle ?? 'Switch to dark theme';
+    const html = code.replace(
+      /(<button class="VPSwitch VPSwitchAppearance"[^>]*?) title(?:="")?(?=[\s>])/g,
+      (_, start: string) => `${start} title="${title}"`,
+    );
+    return pageData.frontmatter['layout'] === 'home' ? html.replace('<div class="VPHome"', '<div class="VPHome" role="main"') : html;
+  },
+
   themeConfig: {
     // https://vitepress.dev/reference/default-theme-config
     nav: [
@@ -697,6 +715,11 @@ export default defineConfig({
     sidebar: SIDEBAR,
 
     socialLinks: [{ icon: 'github', link: 'https://github.com/ASDAlexey/vitest-auto-spy' }],
+
+    // Spelled out, although they are the defaults, because transformHtml reads them for the static HTML.
+    darkModeSwitchLabel: 'Appearance',
+    lightModeSwitchTitle: 'Switch to light theme',
+    darkModeSwitchTitle: 'Switch to dark theme',
 
     editLink: {
       pattern: 'https://github.com/ASDAlexey/vitest-auto-spy/edit/master/docs-site/:path',
