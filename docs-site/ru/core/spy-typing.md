@@ -93,6 +93,30 @@ posters.getPosters.calledWith('shelf-1').mockReturnValue(42); // ❌
 типом `Observable`), про `outOfType` см.
 [Строгий режим → Что считается настройкой](./strict-mode#what-counts-as-configured).
 
+## Как проверить часть аргумента вызова под строгим линтом {#check-part-of-a-call-argument-under-strict-lint}
+
+Если `@typescript-eslint/no-unsafe-assignment` ругается на вложенный `expect.objectContaining`,
+возьмите фактический аргумент из `mock.calls` и проверьте его через `toMatchObject` в Vitest.
+
+```ts
+import { expect, it } from 'vitest';
+import { createAutoMock } from 'vitest-auto-spy';
+
+type DialogOptions = { data: { withIcon: boolean; title: string } };
+
+it('opens the dialog with an icon', () => {
+  const dialog = createAutoMock<{ open(id: string, options: DialogOptions): void }>();
+  dialog.open('help', { data: { withIcon: true, title: 'Help' } });
+
+  const expectedData = { withIcon: true } satisfies Partial<DialogOptions['data']>;
+  expect(dialog.open.mock.calls[0]?.[1]).toMatchObject({ data: expectedData });
+});
+```
+
+Пример проверяет второй аргумент первого вызова. Дополнительные поля вроде `title` не мешают.
+Если вызова не было, проверка упадёт. `mock.calls` сохраняет тип аргумента. `satisfies` проверяет
+ключи и значения в ожидаемом объекте `data`: сам `toMatchObject` не сверяет их с `DialogOptions`.
+
 ## Перегрузки: `Parameters` читает **последнюю** сигнатуру {#overloads-parameters-reads-the-last-signature}
 
 Для перегруженного метода `Parameters<F>` и `ReturnType<F>` в TypeScript читают **последнюю**

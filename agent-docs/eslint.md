@@ -32,24 +32,33 @@ blanket downgrade so those keep their severity; do not copy the two names into a
 `autoSpy.configs.strict` is `recommended` with every rule at `error`, instead of mapping
 `Object.keys(autoSpy.rules)` by hand.
 
-`@vitest/eslint-plugin`'s `vitest/require-hook` reports a bare `useConsoleSpies();` or
-`setupFakeTimers();` in a `describe` body, since it cannot know the call registers hooks.
-`autoSpy.hookRegisteringHelpers` is the library's list of such helpers — every public function that
-calls `beforeEach` / `afterEach` / `beforeAll` / `afterAll` when it runs, kept in step with the
-source by a spec — so spread it instead of maintaining the names by hand. Calls that register no
-hook (`registerSignalMatchers()`, `trackStrayTimers()`) are not in it; add them yourself where a
-linted file calls them at the top level.
+For `vitest/require-hook`, spread the hook registrars, matcher registrars, and install-once helpers
+into `allowedFunctionCalls`. Use the lists instead of maintaining helper names by hand.
 
 ```js
+import vitest from '@vitest/eslint-plugin';
+import autoSpy from 'vitest-auto-spy/eslint-plugin';
+
 export default [
   {
     files: ['**/*.spec.ts'],
+    plugins: { vitest },
     rules: {
-      'vitest/require-hook': ['error', { allowedFunctionCalls: [...autoSpy.hookRegisteringHelpers] }],
+      'vitest/require-hook': [
+        'error',
+        {
+          allowedFunctionCalls: [...autoSpy.hookRegisteringHelpers, ...autoSpy.matcherRegisteringHelpers, ...autoSpy.installOnceHelpers],
+        },
+      ],
     },
   },
 ];
 ```
+
+Keep `blockNetwork()`, `stubIntersectionObserver()`, `stubResizeObserver()`, and
+`stubMutationObserver()` inside `beforeEach` or the test. `restoreMockedProps()` undoes them after
+each test, so don't add them to `allowedFunctionCalls`. For `vitest/expect-expect`, use the
+`expect*` and `assert*` patterns in `assertFunctionNames` instead of listing helper names.
 
 | Rule | Level | Fix | Flags |
 | --- | --- | --- | --- |

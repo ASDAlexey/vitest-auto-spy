@@ -189,6 +189,14 @@ competitors in `bench/package.json` and its lockfile before a release; a pull re
 changes re-runs the head-to-head against the new versions. Automatic Dependabot version-update PRs
 are disabled in `.github/dependabot.yml`.
 
+### Measuring event-loop utilisation locally
+
+On this repository's Vitest config, set `VITEST_AUTO_SPY_PERF_ELU=1` and `VITEST_AUTO_SPY_PERF_OUT`
+to a JSON report path, then run a focused spec with `--reporter=./dist/perf-reporter.js` after a
+build. Do not use the reading to infer CPU time: synchronous waits also block the event loop.
+The probe records only successful callbacks of at least 100 ms and omits concurrent files and
+retried or repeated tests. This is an experiment, not a supported runner option for consumers.
+
 ### The docs-site loop
 
 The site is a separate VitePress install: its scripts live in `docs-site/package.json`, not the
@@ -343,33 +351,34 @@ Conventional Commits since the last tag and, if there is anything releasable:
 | only `chore` / `docs` / `refactor` / `test` / `ci` / … | no release   |
 
 The workflow then bumps `package.json`, creates the `vX.Y.Z` commit and tag,
-publishes to npm (with provenance), publishes the `vitest-auto-spies` alias
-(see [below](#the-vitest-auto-spies-alias)) and opens a GitHub Release with
+publishes the main package to npm (with provenance) and opens a GitHub Release with
 generated notes. **You never bump the version or tag by hand** — just land good
 commits.
 
-> Maintainers: no npm token is involved — both packages publish over npm Trusted
-> Publishing (OIDC), and both trusted publishers name `auto-release.yml`. Pushing a
+> Maintainers: the main package publishes over npm Trusted Publishing (OIDC) without an npm token.
+> The alias uses the same caller when enabled; see [its status below](#the-vitest-auto-spies-alias). Pushing a
 > `v*` tag manually still triggers the standalone
 > [`Release`](./.github/workflows/release.yml) workflow, but that one only creates the
 > GitHub Release; it does not publish.
 
 ### How the two packages authenticate to npm
 
-Neither workflow holds an npm token. Both publish over **Trusted Publishing (OIDC)**: GitHub Actions
+Neither workflow holds an npm token. Both are configured for **Trusted Publishing (OIDC)**: GitHub Actions
 mints a short-lived OIDC token from `id-token: write`, npm checks the claims in it against a
 publisher registered on the package, and hands back a credential that expires with the job. Nothing
 in the repository can publish on its own, and there is no secret to leak or rotate.
 
-Each package carries its own publisher, and both name the **same** workflow file:
+The main package has its own publisher. If the alias is restored, register a separate publisher for
+it with the **same** workflow file:
 
 | npm package         | Publisher      | Organization or user | Repository        | Workflow filename  | Environment | Allowed actions |
 | ------------------- | -------------- | -------------------- | ----------------- | ------------------ | ----------- | --------------- |
 | `vitest-auto-spy`   | GitHub Actions | `ASDAlexey`          | `vitest-auto-spy` | `auto-release.yml` | _(empty)_   | `npm publish`   |
 | `vitest-auto-spies` | GitHub Actions | `ASDAlexey`          | `vitest-auto-spy` | `auto-release.yml` | _(empty)_   | `npm publish`   |
 
-Registered at npmjs.com → the package → **Settings** → _Trusted Publisher_. Changing it is an
-account-level action, so it needs 2FA on the npm account; it cannot be scripted.
+Manage publishers at npmjs.com → the package → **Settings** → _Trusted Publisher_ or with
+[`npm trust`](https://docs.npmjs.com/cli/v11/commands/npm-trust/) for an existing package. This
+requires write access and any account verification npm requests.
 
 Four things this table is easy to get wrong:
 
@@ -405,8 +414,8 @@ npm is retiring granular access tokens that bypass 2FA, in two steps:
 - **~2027-01, announced** — it loses direct publish too: _"Their publishing surface will reduce to
   reading private packages and staging a publish, which a maintainer approves with 2FA."_
 
-**This repository is not affected, and there is nothing to do in January.** Trusted publishing is
-the recommended replacement, not a thing being retired, and both packages already use it. The
+**The main package is not affected.** Its Trusted Publishing path is already in use. The unpublished
+alias is a separate task; its workflow is ready but has no verified OIDC publish. The
 alternative npm offers — _staged publishing_, where CI prepares a release and a human approves it
 with 2FA — would turn an automatic release into a manual one, which is why the trusted publishers
 above allow `npm publish` and deliberately do **not** allow `npm stage publish`.
@@ -450,22 +459,20 @@ The generator reads the canonical `exports` map, so a new subpath reaches the al
 with the same conditions (only `/node` and `/eslint-plugin` ship CJS) and the same peer ranges. The
 `version` lifecycle script runs it and stages `alias/`, so an auto-release carries the bump.
 
-**Publishing is automatic too** — `.github/workflows/publish-alias.yml` runs after the canonical
-package reaches npm, over the same Trusted Publishing (OIDC) handshake and with the same provenance.
+The alias workflow `.github/workflows/publish-alias.yml` uses the same Trusted Publishing (OIDC)
+handshake and provenance as the canonical publish.
 It re-checks `alias:sync:check`, skips a version that is already published, and refuses to publish
 before the canonical package is on npm (the alias depends on it by an exact caret range, so an alias
 published first would be uninstallable).
 
-> **Switched off since 2026-09-03.** The npm name `vitest-auto-spies` is still held by a tombstone
-> from the earlier unpublish, so no trusted publisher can be registered for it and every run ends in
-> `ENEEDAUTH` — a red job on an otherwise green release, for a package that cannot go out anyway.
-> The automatic call is disabled in `auto-release.yml`; the alias now publishes only on a manual
-> _Run workflow_ with `alias_ref`, which is also how to check whether npm has freed the name. To
-> restore it, put the second clause of the `publish-alias` job's `if` back — the note above the job
-> spells it out.
+> **Automatic alias publishing is off.** On 2026-12-06 npm returned 404 for `vitest-auto-spies/latest`.
+> This confirms there is no public release, not whether the maintainer can publish to the name.
+> The maintainer must first publish an unused version and then register the alias's publisher.
+> Verify a subsequent, unpublished version through **Auto Release** with `alias_ref` before
+> re-enabling the automatic call. Running the already published bootstrap version is a no-op.
 
 It is `workflow_call`-only on purpose. npm validates the workflow that **entered** the run, and for
-a reusable workflow that is the caller — so the trusted publisher registered on `vitest-auto-spies`
+a reusable workflow that is the caller — so the trusted publisher for `vitest-auto-spies`
 names `auto-release.yml`, and a run started directly on _Publish alias_ would present a workflow ref
 npm does not trust.
 

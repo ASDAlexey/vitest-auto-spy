@@ -60,11 +60,11 @@ import { ApiService, UserService } from './user.service';
 
 it('loads a user through the API', async () => {
   TestBed.configureTestingModule({ providers: [provideAutoSpy(ApiService)] });
-  const api = injectSpy(ApiService);
-  api.get.resolveWith({ id: 1, name: 'Ada' });
+  const apiService = injectSpy(ApiService);
+  apiService.get.resolveWith({ id: 1, name: 'Ada' });
 
   await expect(TestBed.inject(UserService).load(1)).resolves.toEqual({ id: 1, name: 'Ada' });
-  expect(api.get).toHaveBeenCalledWith('/users/1');
+  expect(apiService.get).toHaveBeenCalledWith('/users/1');
 });
 ```
 
@@ -75,6 +75,10 @@ ng test
 ```
 
 Тест пройдёт, если `load(1)` вернёт заданного пользователя и вызовет спай с адресом `/users/1`.
+
+С `{ strict: true }` спай без настроенного ответа выдаёт ошибку при вызове вместо `undefined`.
+Попробуйте: передайте `{ strict: true }` вторым аргументом в `provideAutoSpy`, удалите строку
+`apiService.get.resolveWith(...)` и запустите тест. Верните строку, чтобы тест снова прошёл.
 
 ## Что дальше {#next-steps}
 

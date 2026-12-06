@@ -559,7 +559,8 @@ calls a custom parameter factory by index with its recorded data. Both come from
 
 ## 16. ESLint plugin (flat config only)
 
-In [`agent-docs/eslint.md`](./agent-docs/eslint.md). Read it when configuring `vitest-auto-spy/eslint-plugin` or fixing one of its reports. For `vitest/require-hook`, spread `autoSpy.hookRegisteringHelpers` into `allowedFunctionCalls` rather than keeping the names by hand.
+In [`agent-docs/eslint.md`](./agent-docs/eslint.md). Read it when configuring `vitest-auto-spy/eslint-plugin` or fixing one of its reports. For `vitest/require-hook`, spread `autoSpy.hookRegisteringHelpers`, `autoSpy.matcherRegisteringHelpers` and
+`autoSpy.installOnceHelpers` into `allowedFunctionCalls`.
 
 <!-- agents-outline: agent-docs/eslint.md -->
 <!-- /agents-outline -->

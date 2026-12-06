@@ -36,72 +36,74 @@ Each section below follows the same order:
 
 <!-- The id is frozen on purpose: configs already point at #the-twenty-five-rules. Keep it when the rule count changes. -->
 
-## The fifty-eight rules {#the-twenty-five-rules}
+## The sixty-one rules {#the-twenty-five-rules}
 
 The rules are grouped by subject, as on the [plugin page](/utilities/eslint-plugin#rules). Every
-rule is `error` except thirteen.
+rule is `error` except fourteen.
 
-| Rule                                                                    | Default | Reports                                                                                                                                                    |
-| ----------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`no-expect-in-subscribe`](#no-expect-in-subscribe)                     | `error` | `expect()` inside a `subscribe` callback — it runs only if the stream emits                                                                                |
-| [`no-vacuous-absence-assertion`](#no-vacuous-absence-assertion)         | `error` | a test whose every assertion a stream that never emits already satisfies                                                                                   |
-| [`no-floating-assertion`](#no-floating-assertion)                       | `error` | `expect()` in a `.then()` chain nothing awaits                                                                                                             |
-| [`no-done-callback`](#no-done-callback)                                 | `error` | a `done` parameter in a test or hook, and `done.fail(…)`                                                                                                   |
-| [`no-bare-called-with`](#no-bare-called-with)                           | `error` | `calledWith(…)` / `mustBeCalledWith(…)` as a statement of its own                                                                                          |
-| [`no-constant-expect`](#no-constant-expect)                             | `error` | `expect(true).toBe(true)` — a value spelled out in the spec, under a matcher it decides                                                                    |
-| [`no-redundant-as-instance`](#no-redundant-as-instance)                 | `warn`  | `toBe(asInstance(ref))` — the type bridge in the one slot that never asks for it                                                                           |
-| [`no-redundant-smoke-test`](#no-redundant-smoke-test)                   | `error` | a test whose whole body asserts the subject exists, beside tests that already run its setup                                                                |
-| [`no-self-called-spy`](#no-self-called-spy)                             | `error` | a test that calls the spied method itself and then asserts that it was called                                                                              |
-| [`prefer-to-have-signal-value`](#prefer-to-have-signal-value)           | `warn`  | `expect(signal()).toBe(…)` — the value read inline, the signal's name lost from the failure                                                                |
-| [`prefer-settle-dynamic-import`](#prefer-settle-dynamic-import)         | `error` | `await import('…')` in a test body — it waits for the module, not for the code under test                                                                  |
-| [`no-real-wait-in-test`](#no-real-wait-in-test)                         | `warn`  | `new Promise((r) => setTimeout(r, N))` — a sleep on the real clock                                                                                         |
-| [`no-inline-test-data`](#no-inline-test-data)                           | `warn`  | a data literal over 20 lines, or the same literal written three times in one file                                                                          |
-| [`no-unasserted-argument`](#no-unasserted-argument)                     | `warn`  | a bare `toHaveBeenCalled()` where the file itself shows the arguments are what the test is about                                                           |
-| [`prefer-create-mock`](#prefer-create-mock)                             | `warn`  | an object literal under `as SomeType` — a cast passes an excess key and a missing one                                                                      |
-| [`no-mock-cast`](#no-mock-cast)                                         | `error` | `TestBed.inject(S).m as Mock` — `Mock` is `Mock<any>`, so the arguments stop being compared                                                                |
-| [`prefer-create-spy-from-class`](#prefer-create-spy-from-class)         | `error` | an object literal of two or more `vi.fn()`s                                                                                                                |
-| [`no-stub-class-double`](#no-stub-class-double)                         | `warn`  | a class whose fields are `vi.fn()`s — the same double with a `new` in front of it                                                                          |
-| [`no-structural-double`](#no-structural-double)                         | `warn`  | an object of `vi.fn()`s bound to a name declared as an object of Vitest `Mock`s                                                                            |
-| [`prefer-spy-on-own-method`](#prefer-spy-on-own-method)                 | `warn`  | a `createSpyFromInstance` that spies one method and is read for it alone                                                                                   |
-| [`no-shared-module-level-mock`](#no-shared-module-level-mock)           | `error` | an **exported** value that builds `vi.fn()`s while the module loads                                                                                        |
-| [`no-outer-binding-in-mock-factory`](#no-outer-binding-in-mock-factory) | `error` | a `vi.mock` factory reading a top-level binding not declared through `vi.hoisted`                                                                          |
-| [`no-object-define-property`](#no-object-define-property)               | `error` | `Object.defineProperty` / `defineProperties` in a spec                                                                                                     |
-| [`no-import-time-spread`](#no-import-time-spread)                       | `error` | a spread of an imported binding evaluated at module scope                                                                                                  |
-| [`prefer-observer-stub`](#prefer-observer-stub)                         | `error` | an observer global replaced by hand or through the runner                                                                                                  |
-| [`no-hand-assigned-global`](#no-hand-assigned-global)                   | `error` | `global.fetch = vi.fn()`, `environment.x = …` — a value no teardown puts back                                                                              |
-| [`prefer-stub-response`](#prefer-stub-response)                         | `error` | an object literal cast to `Response`, or `createMock<Response>(…)` — half a response                                                                       |
-| [`no-redundant-mock-reset`](#no-redundant-mock-reset)                   | `error` | a mock reset in a hook the runner already performs between tests                                                                                           |
-| [`no-reset-all-mocks`](#no-reset-all-mocks)                             | `error` | `vi.resetAllMocks()` — resets mocks other spec files own when `isolate: false` shares the worker                                                           |
-| [`prefer-provide-activated-route`](#prefer-provide-activated-route)     | `error` | an `ActivatedRoute` provided as a hand-built object, class or factory — half a route                                                                       |
-| [`no-passthrough-console-spy`](#no-passthrough-console-spy)             | `error` | `vi.spyOn(console, m)` nothing gives an implementation — it calls through and prints                                                                       |
-| [`no-unasserted-console-spy`](#no-unasserted-console-spy)               | `warn`  | a console spy the file only resets or configures, never asserts — `useConsoleSpies()` already silences                                                     |
-| [`no-console-in-spec`](#no-console-in-spec)                             | `error` | a spec that calls a console method, or replaces one by assignment                                                                                          |
-| [`no-import-time-console-spies`](#no-import-time-console-spies)         | `error` | an import of `vitest-auto-spy/console` in a file that never calls `installConsoleSpies()` or `useConsoleSpies()`                                           |
-| [`prefer-provide-auto-spy`](#prefer-provide-auto-spy)                   | `error` | a provider that hand-rolls a service double, or spells `provideAutoSpy` out                                                                                |
-| [`prefer-inject-spy`](#prefer-inject-spy)                               | `error` | `vi.spyOn` over the instance `TestBed.inject` handed back                                                                                                  |
-| [`no-unregistered-inject-spy`](#no-unregistered-inject-spy)             | `error` | `injectSpy(X)` for a token this file never registered as an auto-spy                                                                                       |
-| [`no-real-component-provider`](#no-real-component-provider)             | `error` | a component's own provider read from the fixture while nothing in the file replaced it                                                                     |
-| [`prefer-render-shallow`](#prefer-render-shallow)                       | `warn`  | `TestBed.createComponent` in a file that never reads the rendered template; under `{ templates: 'never' }`, any DOM read or template in the spec           |
-| [`prefer-set-inputs`](#prefer-set-inputs)                               | `warn`  | a run of `fixture.componentRef.setInput(…)` — a name Angular checks against nothing                                                                        |
-| [`no-overridden-provider`](#no-overridden-provider)                     | `error` | a provider a later one, or a `TestBed.overrideProvider`, replaces                                                                                          |
-| [`no-inject-before-override`](#no-inject-before-override)               | `error` | an injection in a hook, in a suite that still calls `TestBed.override*` or `overrideComponentProvider`; an `injectSpy` above an override in `beforeCreate` |
-| [`no-dead-schemas`](#no-dead-schemas)                                   | `error` | `schemas` on a testing module that declares nothing                                                                                                        |
-| [`no-mistyped-use-value`](#no-mistyped-use-value)                       | `error` | a `useValue` that does not fit the primitive type its `InjectionToken` declares                                                                            |
-| [`no-unknown-use-value-key`](#no-unknown-use-value-key)                 | `error` | a key of an object `useValue` the provided type does not have — keys only                                                                                  |
-| [`no-instance-lifecycle-spy`](#no-instance-lifecycle-spy)               | `warn`  | `vi.spyOn(component, 'ngOnInit')` — a hook spy Angular never calls                                                                                         |
-| [`no-compile-components`](#no-compile-components)                       | `error` | `compileComponents()` under a builder that inlines resources — silent until told so                                                                        |
-| [`no-relative-mock-under-builder`](#no-relative-mock-under-builder)     | `error` | `vi.mock('./x')` in a spec `@angular/build:unit-test` runs — the builder throws on it; silent until one does                                               |
-| [`no-disabled-testbed-teardown`](#no-disabled-testbed-teardown)         | `error` | `destroyAfterEach: false` — every fixture outlives its test                                                                                                |
-| [`no-sync-testbed-await`](#no-sync-testbed-await)                       | `error` | `await` on a TestBed call that answers the TestBed or a fixture, never a promise                                                                           |
-| [`no-private-member-access`](#no-private-member-access)                 | `error` | a `private` / `protected` member reached through brackets, a cast, or the prototype                                                                        |
-| [`no-reflect-member-access`](#no-reflect-member-access)                 | `error` | `Reflect.get` / `Reflect.set` on a subject the test holds — a key no compiler checks                                                                       |
-| [`no-mocked-for-spy`](#no-mocked-for-spy)                               | `error` | `Mocked<T>` in a type position where the value is a spy                                                                                                    |
-| [`prefer-as-spy`](#prefer-as-spy)                                       | `error` | `TestBed.inject(X) as Spy<X>` — a cast that no longer compiles                                                                                             |
-| [`no-ts-expect-error-on-double`](#no-ts-expect-error-on-double)         | `error` | `@ts-expect-error` / `@ts-ignore` above a double's `nextWith`, `mockReturnValue`, …                                                                        |
-| [`no-jasmine-globals`](#no-jasmine-globals)                             | `error` | `jasmine.*`, bare `spyOn(` / `fail(` / `pending(`, and `.withContext(`                                                                                     |
-| [`jasmine-namespace-without-entry`](#jasmine-namespace-without-entry)   | `error` | `.and` / `.calls` / `.withArgs` in a file that installs the compatibility layer nowhere                                                                    |
-| [`no-save-arguments-by-value`](#no-save-arguments-by-value)             | `error` | `spy.calls.saveArgumentsByValue()` — a no-op here                                                                                                          |
-| [`prefer-native-spy-api`](#prefer-native-spy-api)                       | `error` | `.and` / `.calls` where the spy's own API says the same thing                                                                                              |
+| Rule                                                                              | Default | Reports                                                                                                                                                    |
+| --------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`no-expect-in-subscribe`](#no-expect-in-subscribe)                               | `error` | `expect()` inside a `subscribe` callback — it runs only if the stream emits                                                                                |
+| [`no-vacuous-absence-assertion`](#no-vacuous-absence-assertion)                   | `error` | a test whose every assertion a stream that never emits already satisfies                                                                                   |
+| [`no-floating-assertion`](#no-floating-assertion)                                 | `error` | `expect()` in a `.then()` chain nothing awaits                                                                                                             |
+| [`no-done-callback`](#no-done-callback)                                           | `error` | a `done` parameter in a test or hook, and `done.fail(…)`                                                                                                   |
+| [`no-bare-called-with`](#no-bare-called-with)                                     | `error` | `calledWith(…)` / `mustBeCalledWith(…)` as a statement of its own                                                                                          |
+| [`no-mock-return-value-over-called-with`](#no-mock-return-value-over-called-with) | `error` | `mockReturnValue()` bypassing an argument-specific stub on the same fresh spy                                                                              |
+| [`prefer-typed-overrides`](#prefer-typed-overrides)                               | `warn`  | an untyped, single-use object literal passed by name to `provideAutoSpy` as `overrides`                                                                    |
+| [`no-constant-expect`](#no-constant-expect)                                       | `error` | `expect(true).toBe(true)` — a value spelled out in the spec, under a matcher it decides                                                                    |
+| [`no-redundant-as-instance`](#no-redundant-as-instance)                           | `warn`  | `toBe(asInstance(ref))` — the type bridge in the one slot that never asks for it                                                                           |
+| [`no-redundant-smoke-test`](#no-redundant-smoke-test)                             | `error` | a test whose whole body asserts the subject exists, beside tests that already run its setup                                                                |
+| [`no-self-called-spy`](#no-self-called-spy)                                       | `error` | a test that calls the spied method itself and then asserts that it was called                                                                              |
+| [`prefer-to-have-signal-value`](#prefer-to-have-signal-value)                     | `warn`  | `expect(signal()).toBe(…)` — the value read inline, the signal's name lost from the failure                                                                |
+| [`prefer-settle-dynamic-import`](#prefer-settle-dynamic-import)                   | `error` | `await import('…')` in a test body — it waits for the module, not for the code under test                                                                  |
+| [`no-real-wait-in-test`](#no-real-wait-in-test)                                   | `warn`  | `new Promise((r) => setTimeout(r, N))` — a sleep on the real clock                                                                                         |
+| [`no-inline-test-data`](#no-inline-test-data)                                     | `warn`  | a data literal over 20 lines, or the same literal written three times in one file                                                                          |
+| [`no-unasserted-argument`](#no-unasserted-argument)                               | `warn`  | a bare `toHaveBeenCalled()` where the file itself shows the arguments are what the test is about                                                           |
+| [`prefer-create-mock`](#prefer-create-mock)                                       | `warn`  | an object literal under `as SomeType` — a cast passes an excess key and a missing one                                                                      |
+| [`no-mock-cast`](#no-mock-cast)                                                   | `error` | `TestBed.inject(S).m as Mock` — `Mock` is `Mock<any>`, so the arguments stop being compared                                                                |
+| [`prefer-create-spy-from-class`](#prefer-create-spy-from-class)                   | `error` | an object literal of two or more `vi.fn()`s                                                                                                                |
+| [`no-stub-class-double`](#no-stub-class-double)                                   | `warn`  | a class whose fields are `vi.fn()`s — the same double with a `new` in front of it                                                                          |
+| [`no-structural-double`](#no-structural-double)                                   | `warn`  | an object of `vi.fn()`s bound to a name declared as an object of Vitest `Mock`s                                                                            |
+| [`prefer-spy-on-own-method`](#prefer-spy-on-own-method)                           | `warn`  | a `createSpyFromInstance` that spies one method and is read for it alone                                                                                   |
+| [`no-shared-module-level-mock`](#no-shared-module-level-mock)                     | `error` | an **exported** value that builds `vi.fn()`s while the module loads                                                                                        |
+| [`no-outer-binding-in-mock-factory`](#no-outer-binding-in-mock-factory)           | `error` | a `vi.mock` factory reading a top-level binding not declared through `vi.hoisted`                                                                          |
+| [`no-object-define-property`](#no-object-define-property)                         | `error` | `Object.defineProperty` / `defineProperties` in a spec                                                                                                     |
+| [`no-import-time-spread`](#no-import-time-spread)                                 | `error` | a spread of an imported binding evaluated at module scope                                                                                                  |
+| [`prefer-observer-stub`](#prefer-observer-stub)                                   | `error` | an observer global replaced by hand or through the runner                                                                                                  |
+| [`no-hand-assigned-global`](#no-hand-assigned-global)                             | `error` | `global.fetch = vi.fn()`, `environment.x = …` — a value no teardown puts back                                                                              |
+| [`prefer-stub-response`](#prefer-stub-response)                                   | `error` | an object literal cast to `Response`, or `createMock<Response>(…)` — half a response                                                                       |
+| [`no-redundant-mock-reset`](#no-redundant-mock-reset)                             | `error` | a mock reset in a hook the runner already performs between tests                                                                                           |
+| [`no-reset-all-mocks`](#no-reset-all-mocks)                                       | `error` | `vi.resetAllMocks()` — resets mocks other spec files own when `isolate: false` shares the worker                                                           |
+| [`prefer-provide-activated-route`](#prefer-provide-activated-route)               | `error` | an `ActivatedRoute` provided as a hand-built object, class or factory — half a route                                                                       |
+| [`no-passthrough-console-spy`](#no-passthrough-console-spy)                       | `error` | `vi.spyOn(console, m)` nothing gives an implementation — it calls through and prints                                                                       |
+| [`no-unasserted-console-spy`](#no-unasserted-console-spy)                         | `warn`  | a console spy the file only resets or configures, never asserts — `useConsoleSpies()` already silences                                                     |
+| [`no-console-in-spec`](#no-console-in-spec)                                       | `error` | a spec that calls a console method, or replaces one by assignment                                                                                          |
+| [`no-import-time-console-spies`](#no-import-time-console-spies)                   | `error` | an import of `vitest-auto-spy/console` in a file that never calls `installConsoleSpies()` or `useConsoleSpies()`                                           |
+| [`prefer-provide-auto-spy`](#prefer-provide-auto-spy)                             | `error` | a provider that hand-rolls a service double, or spells `provideAutoSpy` out                                                                                |
+| [`prefer-inject-spy`](#prefer-inject-spy)                                         | `error` | `vi.spyOn` over the instance `TestBed.inject` handed back                                                                                                  |
+| [`no-unregistered-inject-spy`](#no-unregistered-inject-spy)                       | `error` | `injectSpy(X)` for a token this file never registered as an auto-spy                                                                                       |
+| [`no-real-component-provider`](#no-real-component-provider)                       | `error` | a component's own provider read from the fixture while nothing in the file replaced it                                                                     |
+| [`prefer-render-shallow`](#prefer-render-shallow)                                 | `warn`  | `TestBed.createComponent` in a file that never reads the rendered template; under `{ templates: 'never' }`, any DOM read or template in the spec           |
+| [`prefer-set-inputs`](#prefer-set-inputs)                                         | `warn`  | a run of `fixture.componentRef.setInput(…)` — a name Angular checks against nothing                                                                        |
+| [`no-overridden-provider`](#no-overridden-provider)                               | `error` | a provider a later one, or a `TestBed.overrideProvider`, replaces                                                                                          |
+| [`no-inject-before-override`](#no-inject-before-override)                         | `error` | an injection in a hook, in a suite that still calls `TestBed.override*` or `overrideComponentProvider`; an `injectSpy` above an override in `beforeCreate` |
+| [`no-dead-schemas`](#no-dead-schemas)                                             | `error` | `schemas` on a testing module that declares nothing                                                                                                        |
+| [`no-mistyped-use-value`](#no-mistyped-use-value)                                 | `error` | a `useValue` that does not fit the primitive type its `InjectionToken` declares                                                                            |
+| [`no-unknown-use-value-key`](#no-unknown-use-value-key)                           | `error` | a key of an object `useValue` the provided type does not have — keys only                                                                                  |
+| [`no-instance-lifecycle-spy`](#no-instance-lifecycle-spy)                         | `warn`  | `vi.spyOn(component, 'ngOnInit')` — a hook spy Angular never calls                                                                                         |
+| [`no-compile-components`](#no-compile-components)                                 | `error` | `compileComponents()` under a builder that inlines resources — silent until told so                                                                        |
+| [`no-relative-mock-under-builder`](#no-relative-mock-under-builder)               | `error` | `vi.mock('./x')` in a spec `@angular/build:unit-test` runs — the builder throws on it; silent until one does                                               |
+| [`no-disabled-testbed-teardown`](#no-disabled-testbed-teardown)                   | `error` | `destroyAfterEach: false` — every fixture outlives its test                                                                                                |
+| [`no-sync-testbed-await`](#no-sync-testbed-await)                                 | `error` | `await` on a TestBed call that answers the TestBed or a fixture, never a promise                                                                           |
+| [`no-private-member-access`](#no-private-member-access)                           | `error` | a `private` / `protected` member reached through brackets, a cast, or the prototype                                                                        |
+| [`no-reflect-member-access`](#no-reflect-member-access)                           | `error` | `Reflect.get` / `Reflect.set` on a subject the test holds — a key no compiler checks                                                                       |
+| [`no-mocked-for-spy`](#no-mocked-for-spy)                                         | `error` | `Mocked<T>` in a type position where the value is a spy                                                                                                    |
+| [`prefer-as-spy`](#prefer-as-spy)                                                 | `error` | `TestBed.inject(X) as Spy<X>` — a cast that no longer compiles                                                                                             |
+| [`no-ts-expect-error-on-double`](#no-ts-expect-error-on-double)                   | `error` | `@ts-expect-error` / `@ts-ignore` above a double's `nextWith`, `mockReturnValue`, …                                                                        |
+| [`no-jasmine-globals`](#no-jasmine-globals)                                       | `error` | `jasmine.*`, bare `spyOn(` / `fail(` / `pending(`, and `.withContext(`                                                                                     |
+| [`jasmine-namespace-without-entry`](#jasmine-namespace-without-entry)             | `error` | `.and` / `.calls` / `.withArgs` in a file that installs the compatibility layer nowhere                                                                    |
+| [`no-save-arguments-by-value`](#no-save-arguments-by-value)                       | `error` | `spy.calls.saveArgumentsByValue()` — a no-op here                                                                                                          |
+| [`prefer-native-spy-api`](#prefer-native-spy-api)                                 | `error` | `.and` / `.calls` where the spy's own API says the same thing                                                                                              |
 
 - **Ten rules take options:** [`prefer-create-spy-from-class`](#prefer-create-spy-from-class),
   [`no-stub-class-double`](#no-stub-class-double) and [`no-structural-double`](#no-structural-double)
@@ -541,6 +543,53 @@ vocabulary, so the message names both fixes.
 
 **Severity.** `error`. Green and wrong, and a one-word fix.
 :::
+
+## no-mock-return-value-over-called-with
+
+`mockReturnValue()` on the spy bypasses a stub for specific arguments, in either order.
+
+```ts
+import { createFunctionSpy } from 'vitest-auto-spy';
+
+const load = createFunctionSpy<(id: number) => string>('load');
+load.calledWith(1).mockReturnValue('first');
+load.mockReturnValue('all'); // Reported: load(1) answers 'all'.
+```
+
+Remove the host `mockReturnValue()` to keep the branch. If every call should return the same value,
+remove the branch instead. The rule has no automatic fix.
+
+The rule checks two adjacent statements right after a `const` initialized with a named library
+import: `createFunctionSpy('name')` or `createAutoMock<T>()` without overrides or options.
+It requires literal arguments and the same spy or dot-accessed member in both statements.
+The `node:test` entry is excluded because it has no native `mockReturnValue()`.
+It also checks `mustBeCalledWith`. It skips `mockReturnValueOnce`, class spies, aliases of the spy,
+and setups split across hooks or separated by other statements.
+
+## prefer-typed-overrides
+
+Check a `provideAutoSpy` overrides bag at its declaration, where TypeScript can point to the offending key.
+
+```ts
+import type { DeepPartial } from 'vitest-auto-spy';
+import { provideAutoSpy } from 'vitest-auto-spy/angular';
+
+class FlagsService {
+  enabled = false;
+}
+
+const overrides = { enabled: true } satisfies DeepPartial<FlagsService>;
+const provider = provideAutoSpy(FlagsService, { overrides });
+```
+
+Use `satisfies` to keep the literal's narrower type. If another lint rule needs to see the declared
+type rather than the inferred keys, use `const overrides: DeepPartial<FlagsService> = { enabled: true }`.
+An inline `overrides: { enabled: true }` also gets checked at the literal.
+
+This rule checks Angular and Bun Angular `provideAutoSpy` imports in TypeScript. It reports only an
+unannotated `const` with a nonempty object literal and a single use in the same scope. It skips
+exported or reused bags, spreads, computed keys, and bags that already use `satisfies`. It does not
+guess the service type or auto-fix the declaration.
 
 ## no-constant-expect
 

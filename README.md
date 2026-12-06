@@ -1681,8 +1681,9 @@ touching project files:
 /plugin install vitest-auto-spy@vitest-auto-spy
 ```
 
-The skill loads only when a spec mentions the library, so it costs no context otherwise. It works in
-any client that is Claude Code, including the z.ai and Kimi setups above.
+The skill provides guidance for writing and fixing tests. It does not install dependencies, start
+a server, register MCP tools, or send project files to this package. It points the client to the
+reference bundled with your installed version; public documentation is available if you need it.
 
 ## Why
 
@@ -2452,6 +2453,9 @@ subject.next([{ name: 'manual' }]);
 // argument matching chains into the observable helpers
 myService.getProducts$.calledWith(1).nextWith([{ name: 'Product 1' }]);
 ```
+
+For an Observable property with a subscriber already attached, pass `{ mode: 'push' }` as the second
+argument to `nextWithValues`. This keeps the property’s current stream instead of replacing it.
 
 `returnSubject()` and `nextWithPerCall()` are typed as rxjs's own `Subject<T>` when
 `import 'vitest-auto-spy/rxjs'` is part of your TypeScript program, and as a structural
@@ -3666,8 +3670,13 @@ Full page: [Observer stubs](https://asdalexey.github.io/vitest-auto-spy/utilitie
 
 ## ESLint plugin
 
-`vitest-auto-spy/eslint-plugin` has 59 lint rules that catch test code which passes but checks
+`vitest-auto-spy/eslint-plugin` has 61 lint rules that catch test code which passes but checks
 nothing, or drifts from the real class. Each message links to the fix.
+
+`no-mock-return-value-over-called-with` reports a plain return stub that bypasses a branch on the same spy.
+`prefer-typed-overrides` points to the declaration of an untyped overrides object. To configure
+`vitest/require-hook`, combine `hookRegisteringHelpers`, `matcherRegisteringHelpers`, and
+`installOnceHelpers` from the plugin object.
 
 ```js
 // eslint.config.js

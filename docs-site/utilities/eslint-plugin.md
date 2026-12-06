@@ -53,8 +53,8 @@ preset, replace it with one below:
 
 | Config                | What it turns on                                   | Use it when                                                                                                     |
 | --------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `configs.recommended` | all 59 rules: 46 at `error`, 13 at `warn`          | you start with the plugin; this is the default                                                                  |
-| `configs.strict`      | all 59 rules at `error`                            | your specs are clean, and every finding should stop the build                                                   |
+| `configs.recommended` | all 61 rules: 47 at `error`, 14 at `warn`          | you start with the plugin; this is the default                                                                  |
+| `configs.strict`      | all 61 rules at `error`                            | your specs are clean, and every finding should stop the build                                                   |
 | `configs.typeErrors`  | `prefer-as-spy` and `no-mocked-for-spy` at `error` | together with `recommended`, in the [large-project recipe](#land-it-on-a-large-existing-suite-without-a-red-ci) |
 
 Both `typeErrors` rules are already `error` in `recommended`. You need `typeErrors` only in the
@@ -162,7 +162,7 @@ leave them on.
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------- |
 | writing Vitest, never used Jasmine or Jest | the 52 core rules work; the four Jasmine rules never fire                                          |
 | moving off `jest-auto-spies` / Jest        | the core rules do the work; `no-done-callback` and `prefer-as-spy` catch the most                  |
-| moving off `jasmine-auto-spies`            | all 59 rules; set `prefer-native-spy-api` to `'off'` until the Jasmine compatibility layer is gone |
+| moving off `jasmine-auto-spies`            | all 61 rules; set `prefer-native-spy-api` to `'off'` until the Jasmine compatibility layer is gone |
 
 ### If you never used Jasmine
 
@@ -222,7 +222,7 @@ For the bulk edit, run the codemod instead of a lint pass: `npx vitest-auto-spy 
 
 ### If you are coming from Jasmine
 
-All 59 rules apply, and the four Jasmine rules are written for you:
+All 61 rules apply, and the four Jasmine rules are written for you:
 
 - `no-jasmine-globals` and `no-save-arguments-by-value` report behaviour that silently changes after
   a rename.
@@ -408,20 +408,37 @@ assertion. The patterns above produced **zero** false positives over 1759 spec f
 
 ### Alongside `vitest/require-hook`
 
-`require-hook` reports any call in a `describe` body or at the top of a spec that is not a hook. It
-cannot know that `useConsoleSpies()` or `setupFakeTimers()` register hooks themselves. The plugin
-exports the list of such helpers: every public function of this package that calls `beforeEach`,
-`afterEach`, `beforeAll` or `afterAll`. A test in this package checks the list, so a new helper cannot
-be missing from it.
+Spread the three helper lists into `allowedFunctionCalls` so `vitest/require-hook` accepts setup
+calls at file or `describe` scope and still reports per-test patches there.
 
 ```js
+import vitest from '@vitest/eslint-plugin';
 import autoSpy from 'vitest-auto-spy/eslint-plugin';
 
-'vitest/require-hook': ['error', { allowedFunctionCalls: [...autoSpy.hookRegisteringHelpers] }],
+export default [
+  {
+    files: ['**/*.spec.ts'],
+    plugins: { vitest },
+    rules: {
+      'vitest/require-hook': [
+        'error',
+        {
+          allowedFunctionCalls: [...autoSpy.hookRegisteringHelpers, ...autoSpy.matcherRegisteringHelpers, ...autoSpy.installOnceHelpers],
+        },
+      ],
+    },
+  },
+];
 ```
 
-Calls that register no hook, such as `registerSignalMatchers()` and `trackStrayTimers()`, are not in
-the list. If you call them at the top of a linted file, add them after the spread.
+| List                        | What it allows                                                                          |
+| --------------------------- | --------------------------------------------------------------------------------------- |
+| `hookRegisteringHelpers`    | Helpers that register runner hooks, such as `useConsoleSpies()` and `setupFakeTimers()` |
+| `matcherRegisteringHelpers` | Helpers that call `expect.extend`, such as `registerSignalMatchers()`                   |
+| `installOnceHelpers`        | Persistent setup, such as `trackStrayTimers()` and `registerAutoSpyDefaults()`          |
+
+Keep `blockNetwork()`, observer stubs, and other per-test patches inside `beforeEach` or a test.
+`restoreMockedProps()` undoes those patches after each test, so a file-scope call won't apply to later tests.
 
 ### Rule options
 
@@ -617,7 +634,7 @@ still contains Jasmine code. **They never fire in a suite that never used Jasmin
 
 ## Which rules fix, and why so few
 
-Eight of the 59 rules rewrite code under `--fix`. Twenty-one offer the rewrite as an editor suggestion
+Eight of the 61 rules rewrite code under `--fix`. Twenty-one offer the rewrite as an editor suggestion
 that you accept by hand: four of them also have `--fix` for some shapes (in the table below), and
 seventeen offer only a suggestion. The split depends on what a wrong guess costs, not on how hard the rewrite
 is.

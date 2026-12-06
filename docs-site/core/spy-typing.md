@@ -92,6 +92,31 @@ When the code under test really handles a value outside the type (for example `u
 typed as `Observable`), see [Strict mode → What counts as configured](./strict-mode#what-counts-as-configured)
 for `outOfType`.
 
+## Check part of a call argument under strict lint
+
+If `@typescript-eslint/no-unsafe-assignment` flags a nested `expect.objectContaining`, read the
+actual argument from `mock.calls` and use Vitest’s `toMatchObject` on it.
+
+```ts
+import { expect, it } from 'vitest';
+import { createAutoMock } from 'vitest-auto-spy';
+
+type DialogOptions = { data: { withIcon: boolean; title: string } };
+
+it('opens the dialog with an icon', () => {
+  const dialog = createAutoMock<{ open(id: string, options: DialogOptions): void }>();
+  dialog.open('help', { data: { withIcon: true, title: 'Help' } });
+
+  const expectedData = { withIcon: true } satisfies Partial<DialogOptions['data']>;
+  expect(dialog.open.mock.calls[0]?.[1]).toMatchObject({ data: expectedData });
+});
+```
+
+This checks the second argument of the first call. Extra fields such as `title` are fine; a
+missing call fails the assertion. `mock.calls` preserves the argument type. `satisfies` checks
+keys and values in the expected `data` literal, which `toMatchObject` does not type-check against
+`DialogOptions`.
+
 ## Overloads: `Parameters` reads the **last** signature
 
 For an overloaded method, TypeScript's `Parameters<F>` and `ReturnType<F>` read the **last** overload,

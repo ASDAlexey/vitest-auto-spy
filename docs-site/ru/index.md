@@ -255,7 +255,7 @@ request в GitLab.
   <div class="vas-fact"><dt>Зависимости времени выполнения</dt><dd>0</dd></div>
   <div class="vas-fact"><dt>Среды запуска с общим ядром</dt><dd>4</dd></div>
   <div class="vas-fact"><dt>Адаптеры фреймворков</dt><dd>5</dd></div>
-  <div class="vas-fact"><dt>Правила линтера</dt><dd>59</dd></div>
+  <div class="vas-fact"><dt>Правила линтера</dt><dd>61</dd></div>
   <div class="vas-fact"><dt>Покрытие ядра тестами</dt><dd>100%</dd></div>
 </dl>
 

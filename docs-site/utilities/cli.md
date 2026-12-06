@@ -1397,16 +1397,14 @@ The check stays quiet when either package is not installed.
 
 #### `analog-fast-compile-ctor-injection`
 
-**Reports** Analog's `fastCompile` turned on in JIT mode (`jit` not set to `false`, the default under
-Vitest), together with an `@Injectable` class whose constructor parameter gets no token. Below
-`@analogjs/vite-plugin-angular` 2.9.0 that is a parameter known only by its type; from 2.9.0 it is a
-parameter with a default value, `constructor(readonly tax = inject(TaxService))` included.
+**Reports** constructor parameters without an explicit token that may fail under Analog's JIT
+`fastCompile`. Before 2.9.0 it checks type-only `@Injectable` parameters and defaulted `@Optional()`
+parameters. From 2.9.0 it checks defaulted `@Injectable` parameters. It checks defaulted `@Component`
+parameters on both sides of that boundary.
 
-**Why it matters:** below 2.9.0 Analog emits no parameter metadata for `@Injectable` classes. From
-2.9.0 it does, but gives a parameter with a default value no type
-([analogjs/analog#2821](https://github.com/analogjs/analog/issues/2821)). Either way Angular has no token
-for the parameter, and `TestBed.inject`, `Injector.create` and `createWithAutoSpies` throw NG0202
-("dependency at index N of the parameter list is invalid").
+**Why it matters:** without a token Angular can throw `NG0202` when it creates the service or
+component. Upgrading to 2.9.0 fixes only the service parameters known by type. See
+[Analog #2821](https://github.com/analogjs/analog/issues/2821) for defaults.
 
 **Fix:** use one of these:
 

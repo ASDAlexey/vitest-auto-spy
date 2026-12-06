@@ -14,11 +14,20 @@ The latest released version here must always match the one published on
 
 - NestJS `injectSpy(moduleRef, token, { requireMethods: [...] })` checks that the listed methods are auto-spy mocks and fails at lookup if a real method was injected. Calls without the option remain unchecked.
 
+- `nextWithValues(values, { mode: 'push' })` on an Observable property sends values to current subscribers. Without the option, it keeps replacing the stream for future subscriptions.
+- The ESLint plugin exposes `matcherRegisteringHelpers` and `installOnceHelpers` alongside `hookRegisteringHelpers` for `vitest/require-hook`.
+- `no-mock-return-value-over-called-with` reports a direct return stub that bypasses a configured argument branch. `prefer-typed-overrides` asks you to check a single-use overrides object where it is declared.
+- `doctor` reports a legacy ESLint config that names this plugin as if it were a standalone `eslint-plugin-*` package. Its Analog check also covers defaulted component constructors and legacy defaulted optional parameters.
+
 ### Changed
 
+- The documentation index links to individual Markdown copies of installation, factory selection and strict-mode troubleshooting in English and Russian. The full download remains available.
+- The Angular getting-started exercise shows how to reproduce and fix a strict-mode failure. The spy typing guide shows how to check nested arguments without an untyped asymmetric matcher.
 - The English and Russian getting-started pages take you through one Angular test and link to the factory chooser and signal recipe. Unrelated sidebar groups start collapsed.
 - `vitest-auto-spy --help` lists the commands. Run a command with `--help` to see its options and examples without the other commands' options.
 - The two new diagnostics links add 322 bytes to the bundled import graph of `/signal-forms` and `/zone`. `/nestjs` grows by 114 bytes min+gzip for the opt-in provider check. No entry imports an additional module.
+
+- Against 5.73.0, `/rxjs` adds 210 B min+gzip and 1,759 B to its import graph for pushing sequences into subscribed properties. `/eslint-plugin` adds 1,597 B min+gzip for the two rules and helper lists. `/perf-reporter` adds 76 B min+gzip for the optional `eventLoopUtilization` report field used by the local probe. None of these entries imports an extra module.
 
 ### Fixed
 

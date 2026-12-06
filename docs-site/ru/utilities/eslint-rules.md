@@ -36,72 +36,74 @@ description: По разделу на каждое правило ESLint-пла�
 
 <!-- The id is frozen on purpose: configs already point at #the-twenty-five-rules. Keep it when the rule count changes. -->
 
-## Пятьдесят восемь правил {#the-twenty-five-rules}
+## Шестьдесят одно правило {#the-twenty-five-rules}
 
 Правила сгруппированы по темам — так же, как на [странице плагина](/ru/utilities/eslint-plugin#rules).
-Все правила — `error`, кроме тринадцати.
+Все правила — `error`, кроме четырнадцати.
 
-| Правило                                                                 | По умолчанию | Что сообщает                                                                                                                                                               |
-| ----------------------------------------------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`no-expect-in-subscribe`](#no-expect-in-subscribe)                     | `error`      | `expect()` внутри колбэка `subscribe` — он выполнится только если поток эмитит                                                                                             |
-| [`no-vacuous-absence-assertion`](#no-vacuous-absence-assertion)         | `error`      | тест, каждое утверждение которого выполнено уже тем, что поток ничего не прислал                                                                                           |
-| [`no-floating-assertion`](#no-floating-assertion)                       | `error`      | `expect()` в цепочке `.then()`, которую никто не ждёт                                                                                                                      |
-| [`no-done-callback`](#no-done-callback)                                 | `error`      | параметр `done` в тесте или хуке и `done.fail(…)`                                                                                                                          |
-| [`no-bare-called-with`](#no-bare-called-with)                           | `error`      | `calledWith(…)` / `mustBeCalledWith(…)` отдельным выражением-инструкцией                                                                                                   |
-| [`no-constant-expect`](#no-constant-expect)                             | `error`      | `expect(true).toBe(true)` — значение из спеки под матчером, чей ответ оно предрешает                                                                                       |
-| [`no-redundant-as-instance`](#no-redundant-as-instance)                 | `warn`       | `toBe(asInstance(ref))` — типовой мост в единственном слоте, который о нём не просил                                                                                       |
-| [`no-redundant-smoke-test`](#no-redundant-smoke-test)                   | `error`      | тест, всё тело которого — проверка, что субъект существует, рядом с тестами на том же setup                                                                                |
-| [`no-self-called-spy`](#no-self-called-spy)                             | `error`      | тест сам вызывает заспаенный метод, а потом утверждает, что его вызвали                                                                                                    |
-| [`prefer-to-have-signal-value`](#prefer-to-have-signal-value)           | `warn`       | `expect(signal()).toBe(…)` — значение прочитано инлайн, имя сигнала потеряно из падения                                                                                    |
-| [`prefer-settle-dynamic-import`](#prefer-settle-dynamic-import)         | `error`      | `await import('…')` в теле теста — ждёт модуль, а не код под тестом                                                                                                        |
-| [`no-real-wait-in-test`](#no-real-wait-in-test)                         | `warn`       | `new Promise((r) => setTimeout(r, N))` — сон на реальных часах                                                                                                             |
-| [`no-inline-test-data`](#no-inline-test-data)                           | `warn`       | литерал данных длиннее 20 строк или один и тот же литерал три раза в файле                                                                                                 |
-| [`no-unasserted-argument`](#no-unasserted-argument)                     | `warn`       | голый `toHaveBeenCalled()` там, где сам файл показывает, что тест про аргументы                                                                                            |
-| [`prefer-create-mock`](#prefer-create-mock)                             | `warn`       | объектный литерал под `as SomeType` — каст пропускает и лишний ключ, и недостающий                                                                                         |
-| [`no-mock-cast`](#no-mock-cast)                                         | `error`      | `TestBed.inject(S).m as Mock` — `Mock` это `Mock<any>`, аргументы перестают сравниваться                                                                                   |
-| [`prefer-create-spy-from-class`](#prefer-create-spy-from-class)         | `error`      | объектный литерал из двух и более `vi.fn()`                                                                                                                                |
-| [`no-stub-class-double`](#no-stub-class-double)                         | `warn`       | класс, чьи поля — `vi.fn()`: тот же дубль, только с `new` впереди                                                                                                          |
-| [`no-structural-double`](#no-structural-double)                         | `warn`       | объект из `vi.fn()` у имени, объявленного как объект из `Mock` Vitest                                                                                                      |
-| [`prefer-spy-on-own-method`](#prefer-spy-on-own-method)                 | `warn`       | `createSpyFromInstance`, который шпионит за одним методом и читается только ради него                                                                                      |
-| [`no-shared-module-level-mock`](#no-shared-module-level-mock)           | `error`      | **экспортируемое** значение, которое строит `vi.fn()` при загрузке модуля                                                                                                  |
-| [`no-outer-binding-in-mock-factory`](#no-outer-binding-in-mock-factory) | `error`      | фабрика `vi.mock`, читающая биндинг верхнего уровня, объявленный не через `vi.hoisted`                                                                                     |
-| [`no-object-define-property`](#no-object-define-property)               | `error`      | `Object.defineProperty` / `defineProperties` в спеке                                                                                                                       |
-| [`no-import-time-spread`](#no-import-time-spread)                       | `error`      | спред импортированного биндинга, вычисляемый на уровне модуля                                                                                                              |
-| [`prefer-observer-stub`](#prefer-observer-stub)                         | `error`      | глобальный observer, подменённый руками или через раннер                                                                                                                   |
-| [`no-hand-assigned-global`](#no-hand-assigned-global)                   | `error`      | `global.fetch = vi.fn()`, `environment.x = …` — значение, которое никакой teardown не возвращает                                                                           |
-| [`prefer-stub-response`](#prefer-stub-response)                         | `error`      | объектный литерал, приведённый к `Response`, или `createMock<Response>(…)` — половина ответа                                                                               |
-| [`no-redundant-mock-reset`](#no-redundant-mock-reset)                   | `error`      | сброс моков в хуке, который раннер и так делает между тестами                                                                                                              |
-| [`no-reset-all-mocks`](#no-reset-all-mocks)                             | `error`      | `vi.resetAllMocks()` — сбрасывает и чужие моки воркера при `isolate: false`                                                                                                |
-| [`prefer-provide-activated-route`](#prefer-provide-activated-route)     | `error`      | `ActivatedRoute`, предоставленный как собранный руками объект, класс или фабрика, — полмаршрута                                                                            |
-| [`no-passthrough-console-spy`](#no-passthrough-console-spy)             | `error`      | `vi.spyOn(console, m)`, которому ничто не дало реализации, — вызывает оригинал и печатает                                                                                  |
-| [`no-unasserted-console-spy`](#no-unasserted-console-spy)               | `warn`       | консольный спай, которого файл только сбрасывает или настраивает и никогда не проверяет, — `useConsoleSpies()` и так глушит вывод                                          |
-| [`no-console-in-spec`](#no-console-in-spec)                             | `error`      | спека, которая вызывает метод консоли или подменяет его присваиванием                                                                                                      |
-| [`no-import-time-console-spies`](#no-import-time-console-spies)         | `error`      | импорт `vitest-auto-spy/console` в файле, который не зовёт `installConsoleSpies()` или `useConsoleSpies()`                                                                 |
-| [`prefer-provide-auto-spy`](#prefer-provide-auto-spy)                   | `error`      | провайдер, который собирает дубль сервиса руками или расписывает `provideAutoSpy`                                                                                          |
-| [`prefer-inject-spy`](#prefer-inject-spy)                               | `error`      | `vi.spyOn` поверх инстанса, который выдал `TestBed.inject`                                                                                                                 |
-| [`no-unregistered-inject-spy`](#no-unregistered-inject-spy)             | `error`      | `injectSpy(X)` для токена, который этот файл не регистрировал как автоспай                                                                                                 |
-| [`no-real-component-provider`](#no-real-component-provider)             | `error`      | собственный провайдер компонента, прочитанный из фикстуры, когда файл его ничем не подменил                                                                                |
-| [`prefer-render-shallow`](#prefer-render-shallow)                       | `warn`       | `TestBed.createComponent` в файле, который ни разу не читает отрендеренный шаблон; под `{ templates: 'never' }` — любое чтение DOM или шаблон в спеке                      |
-| [`prefer-set-inputs`](#prefer-set-inputs)                               | `warn`       | серию `fixture.componentRef.setInput(…)` — имя, которое Angular ничем не проверяет                                                                                         |
-| [`no-overridden-provider`](#no-overridden-provider)                     | `error`      | провайдер, которого заменяет более поздний или `TestBed.overrideProvider`                                                                                                  |
-| [`no-inject-before-override`](#no-inject-before-override)               | `error`      | вызов, создающий модуль, в хуке набора тестов, который ещё вызывает `TestBed.override*` или `overrideComponentProvider`; `injectSpy` выше переопределения в `beforeCreate` |
-| [`no-dead-schemas`](#no-dead-schemas)                                   | `error`      | `schemas` в тестовом модуле, который ничего не объявляет                                                                                                                   |
-| [`no-mistyped-use-value`](#no-mistyped-use-value)                       | `error`      | `useValue`, который не подходит под примитивный тип, объявленный его `InjectionToken`                                                                                      |
-| [`no-unknown-use-value-key`](#no-unknown-use-value-key)                 | `error`      | ключ объектного `useValue`, которого нет у предоставляемого типа, — только ключи                                                                                           |
-| [`no-instance-lifecycle-spy`](#no-instance-lifecycle-spy)               | `warn`       | `vi.spyOn(component, 'ngOnInit')` — спай на хуке, который Angular не вызывает                                                                                              |
-| [`no-compile-components`](#no-compile-components)                       | `error`      | `compileComponents()` под билдером, встраивающим ресурсы, — молчит, пока ему не скажут                                                                                     |
-| [`no-relative-mock-under-builder`](#no-relative-mock-under-builder)     | `error`      | `vi.mock('./x')` в спеке, которую запускает `@angular/build:unit-test`, — билдер на этом падает; молчит, пока такой билдер не найден                                       |
-| [`no-disabled-testbed-teardown`](#no-disabled-testbed-teardown)         | `error`      | `destroyAfterEach: false` — каждая фикстура переживает свой тест                                                                                                           |
-| [`no-sync-testbed-await`](#no-sync-testbed-await)                       | `error`      | `await` на вызове TestBed, который отвечает самим TestBed или фикстурой, а не промисом                                                                                     |
-| [`no-private-member-access`](#no-private-member-access)                 | `error`      | `private` / `protected`-член, добытый через скобки, каст или прототип                                                                                                      |
-| [`no-reflect-member-access`](#no-reflect-member-access)                 | `error`      | `Reflect.get` / `Reflect.set` по субъекту теста — ключ, который не проверяет никто                                                                                         |
-| [`no-mocked-for-spy`](#no-mocked-for-spy)                               | `error`      | `Mocked<T>` в типовой позиции, где значение — спай                                                                                                                         |
-| [`prefer-as-spy`](#prefer-as-spy)                                       | `error`      | `TestBed.inject(X) as Spy<X>` — каст, который больше не компилируется                                                                                                      |
-| [`no-ts-expect-error-on-double`](#no-ts-expect-error-on-double)         | `error`      | `@ts-expect-error` / `@ts-ignore` над `nextWith`, `mockReturnValue`, … дубля                                                                                               |
-| [`no-jasmine-globals`](#no-jasmine-globals)                             | `error`      | `jasmine.*`, голые `spyOn(` / `fail(` / `pending(` и `.withContext(`                                                                                                       |
-| [`jasmine-namespace-without-entry`](#jasmine-namespace-without-entry)   | `error`      | `.and` / `.calls` / `.withArgs` в файле, который нигде не ставит слой совместимости                                                                                        |
-| [`no-save-arguments-by-value`](#no-save-arguments-by-value)             | `error`      | `spy.calls.saveArgumentsByValue()` — здесь это no-op                                                                                                                       |
-| [`prefer-native-spy-api`](#prefer-native-spy-api)                       | `error`      | `.and` / `.calls` там, где то же самое умеет собственный API спая                                                                                                          |
+| Правило                                                                           | По умолчанию | Что сообщает                                                                                                                                                               |
+| --------------------------------------------------------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`no-expect-in-subscribe`](#no-expect-in-subscribe)                               | `error`      | `expect()` внутри колбэка `subscribe` — он выполнится только если поток эмитит                                                                                             |
+| [`no-vacuous-absence-assertion`](#no-vacuous-absence-assertion)                   | `error`      | тест, каждое утверждение которого выполнено уже тем, что поток ничего не прислал                                                                                           |
+| [`no-floating-assertion`](#no-floating-assertion)                                 | `error`      | `expect()` в цепочке `.then()`, которую никто не ждёт                                                                                                                      |
+| [`no-done-callback`](#no-done-callback)                                           | `error`      | параметр `done` в тесте или хуке и `done.fail(…)`                                                                                                                          |
+| [`no-bare-called-with`](#no-bare-called-with)                                     | `error`      | `calledWith(…)` / `mustBeCalledWith(…)` отдельным выражением-инструкцией                                                                                                   |
+| [`no-mock-return-value-over-called-with`](#no-mock-return-value-over-called-with) | `error`      | `mockReturnValue()` обходит настройку для конкретных аргументов на том же новом спае                                                                                       |
+| [`prefer-typed-overrides`](#prefer-typed-overrides)                               | `warn`       | нетипизированный объект-литерал, который по имени передаётся как `overrides` в `provideAutoSpy` и больше нигде не используется                                             |
+| [`no-constant-expect`](#no-constant-expect)                                       | `error`      | `expect(true).toBe(true)` — значение из спеки под матчером, чей ответ оно предрешает                                                                                       |
+| [`no-redundant-as-instance`](#no-redundant-as-instance)                           | `warn`       | `toBe(asInstance(ref))` — типовой мост в единственном слоте, который о нём не просил                                                                                       |
+| [`no-redundant-smoke-test`](#no-redundant-smoke-test)                             | `error`      | тест, всё тело которого — проверка, что субъект существует, рядом с тестами на том же setup                                                                                |
+| [`no-self-called-spy`](#no-self-called-spy)                                       | `error`      | тест сам вызывает заспаенный метод, а потом утверждает, что его вызвали                                                                                                    |
+| [`prefer-to-have-signal-value`](#prefer-to-have-signal-value)                     | `warn`       | `expect(signal()).toBe(…)` — значение прочитано инлайн, имя сигнала потеряно из падения                                                                                    |
+| [`prefer-settle-dynamic-import`](#prefer-settle-dynamic-import)                   | `error`      | `await import('…')` в теле теста — ждёт модуль, а не код под тестом                                                                                                        |
+| [`no-real-wait-in-test`](#no-real-wait-in-test)                                   | `warn`       | `new Promise((r) => setTimeout(r, N))` — сон на реальных часах                                                                                                             |
+| [`no-inline-test-data`](#no-inline-test-data)                                     | `warn`       | литерал данных длиннее 20 строк или один и тот же литерал три раза в файле                                                                                                 |
+| [`no-unasserted-argument`](#no-unasserted-argument)                               | `warn`       | голый `toHaveBeenCalled()` там, где сам файл показывает, что тест про аргументы                                                                                            |
+| [`prefer-create-mock`](#prefer-create-mock)                                       | `warn`       | объектный литерал под `as SomeType` — каст пропускает и лишний ключ, и недостающий                                                                                         |
+| [`no-mock-cast`](#no-mock-cast)                                                   | `error`      | `TestBed.inject(S).m as Mock` — `Mock` это `Mock<any>`, аргументы перестают сравниваться                                                                                   |
+| [`prefer-create-spy-from-class`](#prefer-create-spy-from-class)                   | `error`      | объектный литерал из двух и более `vi.fn()`                                                                                                                                |
+| [`no-stub-class-double`](#no-stub-class-double)                                   | `warn`       | класс, чьи поля — `vi.fn()`: тот же дубль, только с `new` впереди                                                                                                          |
+| [`no-structural-double`](#no-structural-double)                                   | `warn`       | объект из `vi.fn()` у имени, объявленного как объект из `Mock` Vitest                                                                                                      |
+| [`prefer-spy-on-own-method`](#prefer-spy-on-own-method)                           | `warn`       | `createSpyFromInstance`, который шпионит за одним методом и читается только ради него                                                                                      |
+| [`no-shared-module-level-mock`](#no-shared-module-level-mock)                     | `error`      | **экспортируемое** значение, которое строит `vi.fn()` при загрузке модуля                                                                                                  |
+| [`no-outer-binding-in-mock-factory`](#no-outer-binding-in-mock-factory)           | `error`      | фабрика `vi.mock`, читающая биндинг верхнего уровня, объявленный не через `vi.hoisted`                                                                                     |
+| [`no-object-define-property`](#no-object-define-property)                         | `error`      | `Object.defineProperty` / `defineProperties` в спеке                                                                                                                       |
+| [`no-import-time-spread`](#no-import-time-spread)                                 | `error`      | спред импортированного биндинга, вычисляемый на уровне модуля                                                                                                              |
+| [`prefer-observer-stub`](#prefer-observer-stub)                                   | `error`      | глобальный observer, подменённый руками или через раннер                                                                                                                   |
+| [`no-hand-assigned-global`](#no-hand-assigned-global)                             | `error`      | `global.fetch = vi.fn()`, `environment.x = …` — значение, которое никакой teardown не возвращает                                                                           |
+| [`prefer-stub-response`](#prefer-stub-response)                                   | `error`      | объектный литерал, приведённый к `Response`, или `createMock<Response>(…)` — половина ответа                                                                               |
+| [`no-redundant-mock-reset`](#no-redundant-mock-reset)                             | `error`      | сброс моков в хуке, который раннер и так делает между тестами                                                                                                              |
+| [`no-reset-all-mocks`](#no-reset-all-mocks)                                       | `error`      | `vi.resetAllMocks()` — сбрасывает и чужие моки воркера при `isolate: false`                                                                                                |
+| [`prefer-provide-activated-route`](#prefer-provide-activated-route)               | `error`      | `ActivatedRoute`, предоставленный как собранный руками объект, класс или фабрика, — полмаршрута                                                                            |
+| [`no-passthrough-console-spy`](#no-passthrough-console-spy)                       | `error`      | `vi.spyOn(console, m)`, которому ничто не дало реализации, — вызывает оригинал и печатает                                                                                  |
+| [`no-unasserted-console-spy`](#no-unasserted-console-spy)                         | `warn`       | консольный спай, которого файл только сбрасывает или настраивает и никогда не проверяет, — `useConsoleSpies()` и так глушит вывод                                          |
+| [`no-console-in-spec`](#no-console-in-spec)                                       | `error`      | спека, которая вызывает метод консоли или подменяет его присваиванием                                                                                                      |
+| [`no-import-time-console-spies`](#no-import-time-console-spies)                   | `error`      | импорт `vitest-auto-spy/console` в файле, который не зовёт `installConsoleSpies()` или `useConsoleSpies()`                                                                 |
+| [`prefer-provide-auto-spy`](#prefer-provide-auto-spy)                             | `error`      | провайдер, который собирает дубль сервиса руками или расписывает `provideAutoSpy`                                                                                          |
+| [`prefer-inject-spy`](#prefer-inject-spy)                                         | `error`      | `vi.spyOn` поверх инстанса, который выдал `TestBed.inject`                                                                                                                 |
+| [`no-unregistered-inject-spy`](#no-unregistered-inject-spy)                       | `error`      | `injectSpy(X)` для токена, который этот файл не регистрировал как автоспай                                                                                                 |
+| [`no-real-component-provider`](#no-real-component-provider)                       | `error`      | собственный провайдер компонента, прочитанный из фикстуры, когда файл его ничем не подменил                                                                                |
+| [`prefer-render-shallow`](#prefer-render-shallow)                                 | `warn`       | `TestBed.createComponent` в файле, который ни разу не читает отрендеренный шаблон; под `{ templates: 'never' }` — любое чтение DOM или шаблон в спеке                      |
+| [`prefer-set-inputs`](#prefer-set-inputs)                                         | `warn`       | серию `fixture.componentRef.setInput(…)` — имя, которое Angular ничем не проверяет                                                                                         |
+| [`no-overridden-provider`](#no-overridden-provider)                               | `error`      | провайдер, которого заменяет более поздний или `TestBed.overrideProvider`                                                                                                  |
+| [`no-inject-before-override`](#no-inject-before-override)                         | `error`      | вызов, создающий модуль, в хуке набора тестов, который ещё вызывает `TestBed.override*` или `overrideComponentProvider`; `injectSpy` выше переопределения в `beforeCreate` |
+| [`no-dead-schemas`](#no-dead-schemas)                                             | `error`      | `schemas` в тестовом модуле, который ничего не объявляет                                                                                                                   |
+| [`no-mistyped-use-value`](#no-mistyped-use-value)                                 | `error`      | `useValue`, который не подходит под примитивный тип, объявленный его `InjectionToken`                                                                                      |
+| [`no-unknown-use-value-key`](#no-unknown-use-value-key)                           | `error`      | ключ объектного `useValue`, которого нет у предоставляемого типа, — только ключи                                                                                           |
+| [`no-instance-lifecycle-spy`](#no-instance-lifecycle-spy)                         | `warn`       | `vi.spyOn(component, 'ngOnInit')` — спай на хуке, который Angular не вызывает                                                                                              |
+| [`no-compile-components`](#no-compile-components)                                 | `error`      | `compileComponents()` под билдером, встраивающим ресурсы, — молчит, пока ему не скажут                                                                                     |
+| [`no-relative-mock-under-builder`](#no-relative-mock-under-builder)               | `error`      | `vi.mock('./x')` в спеке, которую запускает `@angular/build:unit-test`, — билдер на этом падает; молчит, пока такой билдер не найден                                       |
+| [`no-disabled-testbed-teardown`](#no-disabled-testbed-teardown)                   | `error`      | `destroyAfterEach: false` — каждая фикстура переживает свой тест                                                                                                           |
+| [`no-sync-testbed-await`](#no-sync-testbed-await)                                 | `error`      | `await` на вызове TestBed, который отвечает самим TestBed или фикстурой, а не промисом                                                                                     |
+| [`no-private-member-access`](#no-private-member-access)                           | `error`      | `private` / `protected`-член, добытый через скобки, каст или прототип                                                                                                      |
+| [`no-reflect-member-access`](#no-reflect-member-access)                           | `error`      | `Reflect.get` / `Reflect.set` по субъекту теста — ключ, который не проверяет никто                                                                                         |
+| [`no-mocked-for-spy`](#no-mocked-for-spy)                                         | `error`      | `Mocked<T>` в типовой позиции, где значение — спай                                                                                                                         |
+| [`prefer-as-spy`](#prefer-as-spy)                                                 | `error`      | `TestBed.inject(X) as Spy<X>` — каст, который больше не компилируется                                                                                                      |
+| [`no-ts-expect-error-on-double`](#no-ts-expect-error-on-double)                   | `error`      | `@ts-expect-error` / `@ts-ignore` над `nextWith`, `mockReturnValue`, … дубля                                                                                               |
+| [`no-jasmine-globals`](#no-jasmine-globals)                                       | `error`      | `jasmine.*`, голые `spyOn(` / `fail(` / `pending(` и `.withContext(`                                                                                                       |
+| [`jasmine-namespace-without-entry`](#jasmine-namespace-without-entry)             | `error`      | `.and` / `.calls` / `.withArgs` в файле, который нигде не ставит слой совместимости                                                                                        |
+| [`no-save-arguments-by-value`](#no-save-arguments-by-value)                       | `error`      | `spy.calls.saveArgumentsByValue()` — здесь это no-op                                                                                                                       |
+| [`prefer-native-spy-api`](#prefer-native-spy-api)                                 | `error`      | `.and` / `.calls` там, где то же самое умеет собственный API спая                                                                                                          |
 
 - **Опции есть у десяти правил:** [`prefer-create-spy-from-class`](#prefer-create-spy-from-class),
   [`no-stub-class-double`](#no-stub-class-double) и [`no-structural-double`](#no-structural-double)
@@ -543,6 +545,53 @@ cart.checkout.calledWith(1); // эта библиотека: настраива�
 
 **Серьёзность.** `error`. Зелёный и неверный, а починка — в одно слово.
 :::
+
+## no-mock-return-value-over-called-with {#no-mock-return-value-over-called-with}
+
+`mockReturnValue()` на самом спае обходит настройку для конкретных аргументов. Порядок вызовов не важен.
+
+```ts
+import { createFunctionSpy } from 'vitest-auto-spy';
+
+const load = createFunctionSpy<(id: number) => string>('load');
+load.calledWith(1).mockReturnValue('first');
+load.mockReturnValue('all'); // Правило сработает: load(1) возвращает 'all'.
+```
+
+Чтобы сохранить ветку, уберите `mockReturnValue()` на самом спае. Если все вызовы должны возвращать
+одно и то же значение, уберите ветку. Автофикса нет.
+
+Правило проверяет две соседние инструкции сразу после `const`, объявленной через именованный импорт
+из библиотеки: `createFunctionSpy('name')` или `createAutoMock<T>()` без настроек и подмен.
+Оба вызова должны использовать литералы и один и тот же спай или его метод через точку.
+В `node:test` нет `mockReturnValue()` на самом спае, поэтому правило пропускает эту точку входа.
+Правило также проверяет `mustBeCalledWith`. Оно пропускает `mockReturnValueOnce`, спаи на основе
+классов, обращения через псевдонимы и настройки, разделённые хуками или другими инструкциями.
+
+## prefer-typed-overrides {#prefer-typed-overrides}
+
+Проверяйте объект `overrides` для `provideAutoSpy` на месте объявления. Тогда TypeScript укажет на проблемное поле.
+
+```ts
+import type { DeepPartial } from 'vitest-auto-spy';
+import { provideAutoSpy } from 'vitest-auto-spy/angular';
+
+class FlagsService {
+  enabled = false;
+}
+
+const overrides = { enabled: true } satisfies DeepPartial<FlagsService>;
+const provider = provideAutoSpy(FlagsService, { overrides });
+```
+
+Используйте `satisfies`, если нужен более узкий тип литерала. Если другое правило линтера должно
+видеть объявленный тип, а не выведенные ключи, укажите `const overrides: DeepPartial<FlagsService> = { enabled: true }`.
+Если передать `overrides: { enabled: true }` прямо в вызов, TypeScript тоже проверит литерал на месте.
+
+Правило проверяет импорты `provideAutoSpy` из Angular и Bun Angular в файлах TypeScript. Оно срабатывает
+только на `const` без аннотации с непустым объектом-литералом, который используется один раз в той же
+области видимости. Правило пропускает экспортируемые объекты, повторное использование, spread,
+вычисляемые ключи и объявления с `satisfies`. Оно не угадывает тип сервиса и не правит объявление автоматически.
 
 ## no-constant-expect {#no-constant-expect}
 

@@ -1427,16 +1427,15 @@ TypeError: cache.has is not a function
 
 #### `analog-fast-compile-ctor-injection` {#analog-fast-compile-ctor-injection}
 
-**Находит** включённый `fastCompile` Analog в JIT-режиме (`jit` не равен `false` — это умолчание под
-Vitest) вместе с классом `@Injectable`, у параметра конструктора которого нет токена. Ниже
-`@analogjs/vite-plugin-angular` 2.9.0 это параметр, известный только по типу; с 2.9.0 — параметр со
-значением по умолчанию, включая `constructor(readonly tax = inject(TaxService))`.
+**Находит** параметры конструктора без явного токена, которые могут не работать с Analog
+`fastCompile` в JIT. До 2.9.0 проверка отмечает параметры `@Injectable`, известные только по типу,
+и параметры `@Optional()` со значением по умолчанию. Начиная с 2.9.0 она отмечает параметры
+`@Injectable` со значением по умолчанию. Для `@Component` она отмечает такие параметры и до, и
+после 2.9.0.
 
-**Почему важно:** ниже 2.9.0 Analog не выдаёт метаданных параметров для классов `@Injectable`. С 2.9.0
-выдаёт, но параметру со значением по умолчанию не даёт типа
-([analogjs/analog#2821](https://github.com/analogjs/analog/issues/2821)). В обоих случаях у Angular нет
-токена для параметра, и `TestBed.inject`, `Injector.create` и `createWithAutoSpies` бросают NG0202
-(«dependency at index N of the parameter list is invalid»).
+**Почему важно:** без токена Angular может бросить `NG0202`, когда создаёт сервис или компонент.
+Обновление до 2.9.0 исправляет только параметры сервиса, известные по типу. См.
+[Analog #2821](https://github.com/analogjs/analog/issues/2821) для значений по умолчанию.
 
 **Как исправить:** один из вариантов:
 

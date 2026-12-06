@@ -110,6 +110,20 @@ expect(next).toHaveBeenCalledWith(1000);
 reach for when a preset bans `vi.spyOn` outright (`no-restricted-properties`): the emission still
 reaches subscribers, because the real `next` runs.
 
+**Is the component already subscribed?** To send it a sequence, pass `{ mode: 'push' }` to
+`nextWithValues` on a property listed in `observablePropsToSpyOn`. Import `vitest-auto-spy/rxjs` in the test or setup file.
+
+```ts
+store.items$.nextWithValues([{ value: [{ id: 1 }] }, { value: [{ id: 2 }], delay: 10 }, { complete: true }], { mode: 'push' });
+```
+
+The sequence runs once from the time of the call. Delays are relative to the preceding entry.
+Late subscribers get only the latest buffered value, if any, then future emissions or the terminal
+notification. Completion and errors close the subject. They and `resetAutoSpy()` cancel pending
+pushes. Without the option, the property republishes a stream that runs the full sequence for each
+new subscriber. The option is not available on method spies or `calledWith` chains. See the
+[RxJS property guide](https://asdalexey.github.io/vitest-auto-spy/runtimes/rxjs#nextwith-pushes-nextwithvalues-republishes) for interactions with an existing sequence.
+
 **Did the component unsubscribe?** `x$.subscriberCount()` on an `observablePropsToSpyOn` spy is the
 number of subscriptions open now (type `ObservablePropSpyMethods` from `/rxjs`); one stops counting
 when it unsubscribes, or when the stream completes or errors.

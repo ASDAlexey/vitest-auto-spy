@@ -6,89 +6,27 @@ which is where this file's `[~]` entries went on 2026-09-10 — a decision is no
 
 ## Documentation and adoption
 
-- [ ] **Try the Angular 22 example with first-time readers.** Give them one runnable test with a deliberate failure, then measure whether they can fix it from the message and find the right factory without help. Try both languages before redesigning the rest of the site.
-- [ ] **Verify accessibility in the rendered site.** Check keyboard navigation, screen-reader announcements, zoom and the narrow layout in both languages. Confirm whether the theme's sidebar and appearance controls still produce the issues detected in the static HTML.
-- [ ] **Pilot Markdown copies of the most useful pages.** Start with installation, choosing a factory and fixing common errors. Compare how much an assistant reads before finding a correct answer; keep the existing full download.
-
-## Types
-
-- [ ] **A typed partial matcher, so a nested `expect.objectContaining` stops leaking `any`.** Vitest
-      types `expect.objectContaining()` / `expect.stringContaining()` as returning `any`. As a direct
-      argument of `toHaveBeenCalledWith` that passes a strict lint, but nested in an object literal
-      it is a `@typescript-eslint/no-unsafe-assignment` report:
-      `toHaveBeenCalledWith(Cmp, expect.objectContaining({ data: expect.objectContaining({ withIcon: true }) }))`.
-      A consumer on `strict-type-checked` then asserts the exact object instead, listing every field
-      including the `undefined` ones, and loses the partial intent. The ask is
-      `partial<T>(shape: DeepPartial<T>): T` returning an asymmetric matcher. Four questions decide
-      it. **The type is a lie by design:** a matcher typed as `T` is a value that is not a `T`, so
-      `partial<User>({ id: 1 }).name.length` compiles and throws; a branded return
-      (`Matching<T>`) is honest but is exactly as un-nestable as `any` is unsafe, unless the argument
-      types of `toHaveBeenCalledWith` / `calledWith` learn to accept it. **Deep or shallow:**
-      `objectContaining` compares each named key with full equality, so a nested plain object is
-      matched exactly, not partially — `DeepPartial<T>` in the signature would promise more than the
-      matcher does unless it recurses into records itself. **Which runner:** Vitest, Bun and Jest
-      recognise any object with an `asymmetricMatch` method, and `calledWith` here already compares
-      a hand-rolled `{ asymmetricMatch }` by identity (AGENTS.md section 4), so the object's shape
-      and where it lives (core or `/matchers`) need settling for all four adapters. **Whether a doc answer is enough:** `expect(spy.mock.calls[0]?.[1]).toMatchObject({ … })`
-      is already partial and recursive, and `captureArg<T>()` hands the argument back typed, so a
-      recipe in the strict-lint guide may cover most of the demand without a new export. Reported
-      by a consumer's strict-lint pass over five library slices.
-
-## Async and timers
-
-- [ ] **`nextWithValues` on an observable property, for subscribers that are already on.** The
-      warning shipped; the semantics did not. Reaching a current subscriber means the property target
-      has to replay its configured values into the subject it published instead of swapping in a new
-      stream — and that changes what a _late_ subscriber sees: today it gets the whole sequence,
-      afterwards only what the `ReplaySubject(1)` holds. It is not obviously an improvement in every
-      shape, so the likely answer is a second, opt-in path rather than a replacement; whichever way
-      it goes, it is a documented behaviour change that needs the observable pages on both language
-      sides.
+- [ ] **Try the Angular 22 exercise with human readers.** The failure and one-line fix run on Angular 22. Two first-time agent readers solved the EN and RU tasks in two pages each. Repeat with developers before treating this as a usability result.
+- [ ] **Verify accessibility in the rendered site.** Check keyboard navigation, screen-reader announcements, zoom and the narrow layout in both languages. Confirm whether the theme's sidebar and appearance controls still produce the issues detected in the static HTML. The 2026-12-06 HTML check still reports 24 unnamed switches and 60 nested interactive elements on 12 pages.
+- [ ] **Measure Markdown discovery after deployment.** Local copies for installation, factory choice and strict-mode errors use 78–83% fewer uncompressed bytes than the corresponding HTML files. Check whether assistants actually follow the links and answer correctly on the deployed site.
 
 ## Lint rules
 
-- [ ] **A rule for `mockReturnValue` written over a `calledWith`.** The runtime now reports both
-      orders, and the report is engine-bound: Bun, `node:test` and `setSpyEngine('runner')` install
-      their implementation inside the runtime and never reach it. A rule would cover all of them and
-      cost nothing at run time — it has to follow one member of one double across statements, which
-      is the reaching `no-structural-double` already declines to do through a factory, so the shape
-      to settle first is how far it tracks before it goes quiet. `DECISIONS.md` carries why the
-      runtime half shipped alone.
 - [ ] **Two forms `no-private-member-access` cannot see.** A member reached through a variable
       holding a **union** of classes, and a `#private` field — the second is unreachable by bracket
       access, by a cast and by `Object.getPrototypeOf` alike, so there is nothing to report for it.
       The union case is the one worth building, and it is worth building when a suite produces it.
-- [ ] **A rule for an overrides bag hoisted without its type.** `provideAutoSpy(X, { overrides })`
-      checks the bag at the call, so hoisting it into an un-annotated `const` loses nothing at
-      compile time and the shape looks harmless — until the bag drifts from `X` and the error lands
-      on the call site rather than on the literal, or until a type-aware rule reads the _inferred_
-      type of the const and reports its keys (`rxjs-x/finnish` does exactly that, per §18). The
-      repair is one annotation, `const overrides: DeepPartial<X> = { … }`, which also moves the check
-      to where the bag is written. It is the same reach `no-structural-double` declines through a
-      factory — the bag travels to the call as a variable — so the shape to settle first is whether
-      the rule follows only a `const` used once in the same scope, which is the case worth having and
-      the one that cannot go wrong. Measured demand: 4 of 7 findings on the 1771-file suite.
-
-- [ ] **Finish the helper lists `@vitest/eslint-plugin` needs.** `hookRegisteringHelpers` shipped in
-      5.48.0 on the plugin object (`src/lib/eslint/hook-registering-helpers.ts`, 15 names, drift spec
-      beside it), so a consumer spreads it into `vitest/require-hook`'s `allowedFunctionCalls`. Three
-      parts are still missing. **The `expect.extend` half:** the six `register*Matchers` are called at
-      file scope too and are not on the list. **The install-once helpers** (`trackStrayTimers`,
-      `trackStrayListeners`, `trackStrayRejections`, `enableJasmineCompat`,
-      `registerAutoSpyDefaults`) reach no hook the checker can see; they want a spelled-out list with
-      a test that none of them is installed through `mockValueProp`, and per-test patches
-      (`blockNetwork`, `stub*Observer`) must stay off it, since `restoreMockedProps()` undoes them.
-      **Derivation:** the list is hand-kept against a spec; generating it in
-      `scripts/generate-export-map.mjs` beside `AWAITABLE_HELPERS` would make `export-map:check` fail
-      on drift. Whether an `assertionHelpers` list earns its place is still open: `expect-expect`
-      matches globs, so `'expect*'` already covers every `expect*` helper.
+- [ ] **Derive `vitest/require-hook` helper lists at generation time.** The plugin now ships
+      `hookRegisteringHelpers`, `matcherRegisteringHelpers` and `installOnceHelpers`, with source
+      drift tests. Only move derivation into `export-map:check` if it replaces, rather than doubles,
+      those checks.
 
 ## Mocking follow-ups, 2026-09-19
 
 - [ ] **Passthrough, on demand only:** a named getter passed through to the real read (needs the
       accessor spy to take the original getter as its scaffold, so a reset returns to it), and
-      lifecycle hooks recorded while still running for real (let a guard opt into `FRAMEWORK_HOOKS`,
-      which would also dedupe the third copy of that list in `create-spy-from-instance.ts`).
+      lifecycle hooks recorded while still running for real. The shared `ANGULAR_LIFECYCLE_HOOKS` list
+      already exists; wait for a consumer example that needs to capture the framework’s call.
 
 ## `doctor` — the catalogue is partly built
 
@@ -96,32 +34,26 @@ which is where this file's `[~]` entries went on 2026-09-10 — a decision is no
 result**: the run is green, and the only reader of a `tsconfig.spec.json` after Jest is gone is
 somebody's editor. A full pass produced **52 checks** in five groups — 15 replaceable patterns, 10
 silent-pass bugs, 10 repository-level ones, 18 configuration/perf hints and 5 deprecation checks
-against this package's own history. `doctor` now reports 59 finding ids from the modules in `src/cli/checks/` (plus the
-`scan-cap-reached` notice; the `perf-*` ids belong to `perf`) — counted 2026-12-03 with
-`grep -ohE "check: '[a-z0-9-]+'"` over the non-spec files of `src/cli`. Not all of them map one-to-one
-onto the catalogue: the Vitest 5, coverage and Angular-builder checks came later.
+against this package's own history. The catalogue is a design record, not a count of current finding
+IDs: the Vitest 5, coverage and Angular-builder checks came later.
 
 - [ ] **The rest of the sharpened catalogue.** The two that are worth naming, because they
       are the ones a per-file linter can never do, are already shipped: `helper-from-wrong-entry` and
       `no-unawaited-helper`, both driven by `scripts/generate-export-map.mjs`. The rest is a long tail
       to take a few at a time, read-only like the rest of `doctor` — trust before edit rights.
 
-- [ ] **Analog #2821: defaulted constructor parameters under `fastCompile`.** From 2.9.0
-      `analog-fast-compile-ctor-injection` reports them on `@Injectable`; a `@Component` with a defaulted
-      parameter fails on every version measured (2.8.1–3.0.1) and is not reported, nor is
-      `@Optional() x: T = null` on 2.8.1. Move the bound once
-      [analogjs/analog#2821](https://github.com/analogjs/analog/issues/2821) ships, and extend the check
-      to components if it stays open.
+- [ ] **Recheck Analog #2821 when a fix ships.** `analog-fast-compile-ctor-injection` now reports
+      defaulted `@Component` parameters and legacy defaulted `@Optional()` service parameters.
+      Move the relevant bound only after the [upstream fix](https://github.com/analogjs/analog/issues/2821)
+      passes a real TestBed case.
 
 ## `perf` — the gate can tell whose a finding is, not yet what kind
 
-- [ ] **Per-test event-loop utilisation in the perf reporter.** A test body over budget is either
-      working (CPU in the spec, the framework, jsdom) or waiting (a real timer, a socket, an
-      `await` on something that settles on a schedule), and the gate's card can only guess which
-      from the CPU profile of the confirmation pass. `performance.eventLoopUtilization()` sampled
-      around each body would say it on the first reading: a slow body at low utilisation is waiting.
-      That turns the likely-cause line into a measured one. Needs a check that the sampling adds
-      nothing measurable to a body under the 100 ms floor, which is most of them.
+- [ ] **Decide whether to ship the event-loop utilisation probe.** The local opt-in runner records
+      `eventLoopUtilization` for successful callbacks of at least 100 ms, excluding concurrent
+      files, retries and repeats. A synchronous wait also reads high, so this is not a CPU-versus-I/O
+      classifier. Validate with real consumer suites before offering it as a public runner or gate
+      finding.
 - [ ] **A per-file noise model as a possible successor of `--gate-margin`.** `--gate-margin` is one
       factor for every file, so it is either too loose for a steady file or too tight for a noisy
       one. A `.jsonl` history already holds each file's share over up to 30 runs; the median and the
@@ -130,103 +62,37 @@ onto the catalogue: the Vitest 5, coverage and Angular-builder checks came later
       how many recorded runs a file needs before its band is trusted (the regression check asks for
       three), and what a file new to the history gets meanwhile.
 
-## Release infrastructure — move npm publishing to OIDC (deadline ~Jan 2027)
+## Release infrastructure — restore the npm alias and check account settings
 
-npm is retiring granular access tokens with **Bypass 2FA**. The scriptable half of
-the move is done for _both_ packages — `auto-release.yml` and `publish-alias.yml`
-publish over OIDC with no `NODE_AUTH_TOKEN`, `release.yml` no longer publishes at
-all, the npm floor is pinned exactly in both and `--provenance` is gone (the
-registry attaches it). No workflow reads `secrets.NPM_TOKEN` any more. What is left
-is the part that needs a browser and a person.
+The main package already publishes through Trusted Publishing. The npm provenance for `5.73.0`
+links to the successful [Auto Release run](https://github.com/ASDAlexey/vitest-auto-spy/actions/runs/47050199159).
+The planned January 2027 change to bypass-2FA tokens does not block that workflow. The alias workflow
+also uses OIDC, but automatic alias publishing is disabled and an OIDC publish has not been verified.
 
-- **2026-07-31, already in force** — such a token can no longer perform
-  account/governance actions: creating or deleting tokens, changing package
-  access or maintainers, editing the trusted-publishing config, managing
-  org/team membership. Publishing itself still works.
-- **~January 2027, announced** — direct publishing is removed. The token drops
-  to reading private packages and _staging_ a publish; the release then waits
-  for a human to approve it with 2FA. At that point auto-release stops being
-  automatic.
+- [ ] **Decide whether to restore `vitest-auto-spies`.** The name was unpublished on 2026-08-29.
+      On 2026-12-06, npm returned 404 for `vitest-auto-spies/latest`. That confirms no public release,
+      not whether this account can publish to the name. To restore it, the maintainer publishes an
+      unused version and registers the alias's Trusted Publisher using the values in
+      [CONTRIBUTING.md](./CONTRIBUTING.md#how-the-two-packages-authenticate-to-npm). If npm rejects the
+      first publish, use the actual error to determine whether npm Support is needed.
+- [ ] **Verify the alias publishes through OIDC before turning automation back on.** Use an `alias_ref`
+      whose version exists for the canonical package but has never been published under the alias.
+      Re-running the bootstrap version skips publication and does not test the handshake.
+- [ ] **Check and remove stale credentials.** No workflow reads `secrets.NPM_TOKEN`. Before deleting
+      the repository secret or revoking the npm token, confirm it is not in use elsewhere. The manual
+      npm login is the fallback; the old secret is not.
+- [ ] **Verify publishing access in npm.** For the main package, confirm that bypass-2FA tokens are
+      disallowed and enable the restriction if needed. Do the same for the alias if it is restored.
+      Trusted Publishing still works with this restriction. These settings require maintainer access.
 
-Not affected: `GITHUB_TOKEN`, GitHub PATs, GitHub App tokens.
+## Official plugin directory — maintainer submission
 
-The fix is **Trusted Publishing (OIDC)** — GitHub Actions exchanges its own
-OIDC token for a short-lived publish credential, so no npm token lives in the
-repo at all.
-
-The field values, the failure codes and what the January 2027 deadline does (and does
-not) mean for this repository are written down for good in
-[CONTRIBUTING.md → How the two packages authenticate to npm](./CONTRIBUTING.md#how-the-two-packages-authenticate-to-npm).
-The trusted publisher for `vitest-auto-spy` is registered (2026-08-30: `ASDAlexey/vitest-auto-spy`,
-`auto-release.yml`, environment empty, permissions `npm publish`; npm did not demand 2FA to save
-it). What is left here is the part that is still undone.
-
-- [ ] **Publish `vitest-auto-spies` again, then register its publisher.** The
-      package was unpublished in full on **2026-08-29T20:35:25Z**; npm's 24-hour hold
-      on a fully unpublished name (_"you may not publish any new versions of that
-      package until 24 hours have passed"_) expired on **2026-08-30T20:35:25Z** and
-      nothing blocks the publish any more. Re-checked 2026-09-10: `npm view
-vitest-auto-spies` is still a 404, so this is waiting on a person, not on npm.
-      A trusted publisher is
-      configured on a package's settings page, which a non-existent package does not
-      have, so the order is: one manual `cd alias && npm publish --access public` (a
-      person with `npm login`, not a bypass token), then the publisher row from the
-      table in CONTRIBUTING.md. That bootstrap publish is also why the OIDC path
-      cannot be proven the same evening: an `Actions → Auto Release → Run workflow`
-      with `alias_ref` set to the current tag would find that version already on npm,
-      report "nothing to do" and go green without touching the handshake. The first
-      real OIDC publish of the alias is the next release. Its old versions 1.6.0 /
-      1.9.2 / 1.9.3 can never be reused — _"Once `package@version` has been used, you
-      can never use it again."_
-- [ ] **Delete the `NPM_TOKEN` repository secret and revoke the token on npm.**
-      Nothing reads it any more, but do it only once both packages have gone out
-      over OIDC — the "skip if version already exists" guards make a retry safe, a
-      missing fallback during a half-finished migration is not.
-- [ ] **Tighten _Publishing access_ on both packages** — npmjs.com → package →
-      Settings → _Publishing access_ → _"Require two-factor authentication and
-      disallow bypass 2fa tokens"_, then **Update Package Settings**. Both packages
-      currently sit on the permissive option. Trusted publishers keep working under
-      either, so this changes nothing operationally; it removes the bypass-token
-      escape hatch, which is only worth removing once it is no longer the fallback.
-      Needs 2FA on the account.
-
-## Claude Code plugin directory — submission — DECIDED 2026-09-02: submit
-
-Re-checked against the live catalogues on 2026-09-02. Every assumption the previous note weighed
-was out of date, and the cost that made it "future" is gone.
-
-The repo is already its own marketplace: `.claude-plugin/marketplace.json` +
-`.claude-plugin/plugin.json` + `skills/vitest-auto-spy/SKILL.md`, all on `master`,
-public, installable by anyone with
-
-```
-/plugin marketplace add ASDAlexey/vitest-auto-spy
-/plugin install vitest-auto-spy@vitest-auto-spy
-```
-
-Getting into the **official directory** (`anthropics/claude-plugins-official`, installed as
-`claude-plugin-directory`) is the step that is still open — it buys discoverability via
-`/plugin > Discover`, and nothing else.
-
-- [ ] **Submit the plugin through the form.** <https://clau.de/plugin-directory-submission> is the
-      only channel: `.github/workflows/close-external-prs.yml` auto-closes any pull request from an
-      author without write access and replies with that link. The maintainer's to send; everything a
-      reviewer looks at is already in place — `plugin.json` / `marketplace.json` versions in lockstep
-      with `package.json` (`scripts/sync-plugin-version.mjs` on `npm version`), `SKILL.md`
-      frontmatter that passes their `validate-frontmatter.ts` (`name` + `description`, quoted where a
-      value carries YAML special characters), LICENSE (MIT) and `SECURITY.md`. The one thing missing
-      is a `README.md` in the plugin root — their documented layout expects one and ours lives only
-      at repo root.
-
-Two things to know before spending time on it. **The entry is a copy, not a reference:** the
-directory stores third-party plugins under `external_plugins/<name>/` with just
-`.claude-plugin/plugin.json` (plus `.mcp.json` where relevant) and lists them in the root
-`marketplace.json` with `source: "./external_plugins/<name>"`, a `category` and sometimes
-`tags: ["community-managed"]`. Content is copied in by Anthropic — our repo is not referenced as a
-git source, so a directory entry has to be re-synced on every release. **And the shape may not
-fit:** when this was last checked (2026-08-28) all 13 external entries were MCP-server wrappers and
-none was a skill-only plugin, so a skills-only submission may not be what they curate. Re-check the
-directory before spending time on the form.
+- [ ] **Submit the plugin bundle via the [Developer Portal](https://claude.ai/directory/manage).**
+      Not listed in the public catalogue when checked on 2026-12-06. Skill-only bundles are eligible;
+      no MCP server is required. The plugin root is the repository root, with a README and MIT
+      licence. See the [submission checklist](https://claude.com/docs/plugins/pre-submission-checklist)
+      and [submission guide](https://claude.com/docs/plugins/submit). The full repository and lockfile
+      can trigger manual review. This requires the maintainer's account and has not been submitted.
 
 ## Funding — a way to support the project, and the two traps in it
 

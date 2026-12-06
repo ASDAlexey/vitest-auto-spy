@@ -554,6 +554,9 @@ Angular `TestBed` под `bun test`. Реэкспортирует `/bun` (всё
 | `onUnstubbedCall?` | `(call: { className: string \| undefined; method: string; args: unknown[] }) => unknown`                            | Выполняется вместо этого, и его результат становится результатом вызова. Сильнее `strict`          |
 | `onUnstubbedRead?` | `(read: { className: string \| undefined; member: string; kind: 'getter' \| 'observable'; count: number }) => void` | После теста получает геттеры и потоки, которые прочитали без настройки. Нужен `setupAutoSpy`       |
 
+У свойства со спаем Observable вызов `nextWithValues(values, { mode: 'push' })` отправляет значения
+текущим подписчикам. Без этой опции вызов публикует новый поток для будущих подписчиков.
+
 **`ValueConfig`** (для `nextWithValues`, `createObservableWithValues`): `{ value, delay? }`,
 `{ errorValue, delay? }` или `{ complete?, delay? }`.
 

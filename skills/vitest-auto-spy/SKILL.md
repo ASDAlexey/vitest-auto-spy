@@ -22,7 +22,7 @@ cat "$D/agent-docs/factories.md"             # one topic file, named in the map
 grep -n -F '<text of the error>' "$D/agent-docs/errors.md"   # a failing spec: the fix for that message
 ```
 
-If neither exists, fetch <https://asdalexey.github.io/vitest-auto-spy/llms-full.txt>.
+If neither exists, check the package installation or use the [public documentation](https://asdalexey.github.io/vitest-auto-spy/) as a reference.
 
 The **types are the authority** when any doc and the code disagree — check
 `node_modules/vitest-auto-spy/dist/index.d.ts` (one `.d.ts` per subpath).
@@ -679,3 +679,9 @@ decides on a heuristic too: a spec that calls the hook itself does reach the ins
 another spec, a foreign runner's `@jest-environment` pragma, config left behind for a runner that
 is gone, and a `vitest run` that tests another world than `ng test` / `nx test` (a jsdom runner config
 beside a happy-dom builder target, Analog's `setupTestBed()` without the builder's strict flags).
+
+### Observable properties and lint findings
+
+For a subscribed Observable property, `nextWithValues(values, { mode: 'push' })` reaches the current subscribers.
+If `no-mock-return-value-over-called-with` reports a stub, remove the plain `mockReturnValue` that bypasses
+its branch. If `prefer-typed-overrides` reports a bag, check its declaration with `satisfies DeepPartial<T>`.

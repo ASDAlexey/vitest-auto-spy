@@ -253,7 +253,7 @@ detection and compilation. `--code-quality` writes the findings for the GitLab m
   <div class="vas-fact"><dt>Runtime dependencies</dt><dd>0</dd></div>
   <div class="vas-fact"><dt>Runtimes sharing one core</dt><dd>4</dd></div>
   <div class="vas-fact"><dt>Framework adapters</dt><dd>5</dd></div>
-  <div class="vas-fact"><dt>Lint rules</dt><dd>59</dd></div>
+  <div class="vas-fact"><dt>Lint rules</dt><dd>61</dd></div>
   <div class="vas-fact"><dt>Core test coverage</dt><dd>100%</dd></div>
 </dl>
 
