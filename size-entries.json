@@ -5,7 +5,7 @@
     "./bun-angular": 42784,
     "./node": 32050,
     "./rstest": 32875,
-    "./rxjs": 2903,
+    "./rxjs": 3113,
     "./console": 13024,
     "./dom-stubs": 13648,
     "./diagnostics": 4516,
@@ -25,8 +25,8 @@
     "./svelte": 32753,
     "./setup": 32615,
     "./zone": 1235,
-    "./eslint-plugin": 65004,
-    "./perf-reporter": 3012
+    "./eslint-plugin": 66600,
+    "./perf-reporter": 3088
   },
   "note": "Baseline for scripts/size-entries.mjs: min+gzip bytes per entry point, peers external. Regenerate with `npm run size:entries:update` and explain the diff in the commit. `released` moves only in the `version` script; growth over it past 3 % needs a CHANGELOG note.",
   "released": {
