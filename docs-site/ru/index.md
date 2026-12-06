@@ -36,7 +36,7 @@ features:
     details: 'provideAutoSpy и injectSpy для TestBed, поверхностный рендер, сигналы, ресурсы, роутер, HTTP и сигнальные формы. mockElementRefProp заменяет настройку запроса элемента одним вызовом, createWindowSpies проверяет вызовы браузера. Работает с zoneless и zone.js.'
     link: /ru/adapters/angular
   - title: NestJS, React, Vue и Svelte
-    details: 'У каждого фреймворка своя точка входа - provideAutoSpy для тестовых модулей NestJS и для global.provide во Vue, привычные импорты для React и Svelte.'
+    details: 'В NestJS опция requireMethods сразу покажет, если вместо спая вы получили настоящий сервис. У Vue, React и Svelte свои точки входа.'
     link: /ru/adapters/nestjs
   - title: HTTP-тесты Nest без приложения
     details: 'createHttpExecutionContext создаёт HTTP-контекст; invokeNestParamDecorator проверяет фабрику пользовательского параметра с сохранёнными данными, без запуска Nest.'
@@ -251,15 +251,13 @@ request в GitLab.
 
 </div>
 
-<div class="vas-facts">
-
-<div class="vas-fact"><b>0</b><span>runtime-зависимостей</span></div>
-<div class="vas-fact"><b>4</b><span>среды, одно ядро</span></div>
-<div class="vas-fact"><b>5</b><span>адаптеров фреймворков</span></div>
-<div class="vas-fact"><b>59</b><span>правил линтера</span></div>
-<div class="vas-fact"><b>100%</b><span>покрытие ядра</span></div>
-
-</div>
+<dl class="vas-facts">
+  <div class="vas-fact"><dt>Зависимости времени выполнения</dt><dd>0</dd></div>
+  <div class="vas-fact"><dt>Среды запуска с общим ядром</dt><dd>4</dd></div>
+  <div class="vas-fact"><dt>Адаптеры фреймворков</dt><dd>5</dd></div>
+  <div class="vas-fact"><dt>Правила линтера</dt><dd>59</dd></div>
+  <div class="vas-fact"><dt>Покрытие ядра тестами</dt><dd>100%</dd></div>
+</dl>
 
 </div>
 

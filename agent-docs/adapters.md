@@ -28,6 +28,10 @@ mount(Greeting, { global: { provide } });
 import { createSpyFromClass } from 'vitest-auto-spy/react';
 ```
 
+**Nest provider checks.** `injectSpy(moduleRef, UserService, { requireMethods: ['findByEmail'] })`
+throws at lookup if `findByEmail` is not a mock built by this library. Without `requireMethods`,
+`injectSpy` does not check the provider.
+
 **Nest HTTP tests.** `createHttpExecutionContext({ request, response, handler, class: Controller })`
 from `/nestjs` supplies an HTTP `ExecutionContext` / `ArgumentsHost` without starting Nest. Omit
 the options you do not need; `getClass()` / `getHandler()` throw if their option is missing.

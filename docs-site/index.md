@@ -36,7 +36,7 @@ features:
     details: 'provideAutoSpy and injectSpy for TestBed, shallow rendering, signals, resources, router, HTTP and signal forms. mockElementRefProp replaces element-query setup with one call; createWindowSpies checks browser calls. Works with zoneless and zone.js projects.'
     link: /adapters/angular
   - title: NestJS, React, Vue and Svelte
-    details: 'Each framework has its own entry point - provideAutoSpy for NestJS testing modules and Vue global.provide, familiar imports for React and Svelte.'
+    details: 'Use NestJS requireMethods to catch a real provider before configuring a spy. Vue, React and Svelte have their own entry points.'
     link: /adapters/nestjs
   - title: Nest HTTP tests without an app
     details: 'createHttpExecutionContext builds an HTTP context; invokeNestParamDecorator checks a custom parameter factory with its recorded data, without starting Nest.'
@@ -249,15 +249,13 @@ detection and compilation. `--code-quality` writes the findings for the GitLab m
 
 </div>
 
-<div class="vas-facts">
-
-<div class="vas-fact"><b>0</b><span>runtime dependencies</span></div>
-<div class="vas-fact"><b>4</b><span>runtimes, one core</span></div>
-<div class="vas-fact"><b>5</b><span>framework adapters</span></div>
-<div class="vas-fact"><b>59</b><span>lint rules</span></div>
-<div class="vas-fact"><b>100%</b><span>covered core</span></div>
-
-</div>
+<dl class="vas-facts">
+  <div class="vas-fact"><dt>Runtime dependencies</dt><dd>0</dd></div>
+  <div class="vas-fact"><dt>Runtimes sharing one core</dt><dd>4</dd></div>
+  <div class="vas-fact"><dt>Framework adapters</dt><dd>5</dd></div>
+  <div class="vas-fact"><dt>Lint rules</dt><dd>59</dd></div>
+  <div class="vas-fact"><dt>Core test coverage</dt><dd>100%</dd></div>
+</dl>
 
 </div>
 

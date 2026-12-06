@@ -4,8 +4,11 @@
  * exercised against a fake module ref typed only by the structural
  * {@link NestModuleRef} contract.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
+import { createAutoMock } from './auto-mock';
+import { createSpyFromClass } from './create-spy-from-class';
+import { createFunctionSpy } from './function-spy';
 import { registerMockAdapter } from './mock-adapter';
 import { type NestModuleRef, injectSpy, provideAutoSpy } from './nestjs';
 import type { ClassType, Spy } from './types';
@@ -50,5 +53,73 @@ describe('nestjs helpers', () => {
 
     expect(injected).toBe(spy);
     expect(vi.isMockFunction(injected.add)).toBe(true);
+  });
+
+  it('leaves a real provider unchanged unless methods are required', () => {
+    const real = new FooService();
+    const moduleRef: NestModuleRef = { get: () => real };
+
+    expect(injectSpy(moduleRef, FooService)).toBe(real);
+    expect(() => injectSpy(moduleRef, FooService, { requireMethods: ['greet'] })).toThrow(
+      'injectSpy(FooService): greet is not an auto-spy method. Register provideAutoSpy(FooService)',
+    );
+  });
+
+  it('checks every requested method without requiring the full class surface', () => {
+    const spy = provideAutoSpy(FooService, { onlyMethodsToSpyOn: ['greet'], lazySpies: 'proxy' }).useValue;
+    const moduleRef: NestModuleRef = { get: () => spy };
+
+    const injected = injectSpy(moduleRef, FooService, { requireMethods: ['greet'] });
+
+    expectTypeOf(injected).toEqualTypeOf<Spy<FooService>>();
+    expect(injected).toBe(spy);
+    expect(() => injectSpy(moduleRef, FooService, { requireMethods: ['greet', 'add'] })).toThrow('add is not an auto-spy method');
+  });
+
+  it('accepts auto-spy methods supplied outside provideAutoSpy', () => {
+    const manual = { greet: createFunctionSpy<FooService['greet']>('greet') };
+    const byClass = createSpyFromClass(FooService);
+    const byType = createAutoMock<FooService>();
+
+    expect(injectSpy({ get: () => manual }, FooService, { requireMethods: ['greet'] })).toBe(manual);
+    expect(injectSpy({ get: () => byClass }, FooService, { requireMethods: ['greet'] })).toBe(byClass);
+    expect(injectSpy({ get: () => byType }, FooService, { requireMethods: ['add'] })).toBe(byType);
+  });
+
+  it('does not read provider properties unless requested', () => {
+    const spy = provideAutoSpy(FooService).useValue;
+    const reads: PropertyKey[] = [];
+    const provider = new Proxy(spy, {
+      get(target, property, receiver) {
+        reads.push(property);
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    const moduleRef: NestModuleRef = { get: () => provider };
+
+    expect(injectSpy(moduleRef, FooService)).toBe(provider);
+    expect(reads).toStrictEqual([]);
+    expect(injectSpy(moduleRef, FooService, { requireMethods: ['greet'] })).toBe(provider);
+    expect(reads).toStrictEqual(['greet']);
+  });
+
+  it('keeps native mocks usable through the unchecked lookup', () => {
+    const manual = { greet: vi.fn<FooService['greet']>() };
+    const moduleRef: NestModuleRef = { get: () => manual };
+
+    expect(injectSpy(moduleRef, FooService, { requireMethods: [] })).toBe(manual);
+    expect(() => injectSpy(moduleRef, FooService, { requireMethods: ['greet'] })).toThrow('greet is not an auto-spy method');
+  });
+
+  it('reports a missing value without masking a lookup error', () => {
+    const error = new Error('Nest lookup failed');
+    const failingModuleRef: NestModuleRef = {
+      get: () => {
+        throw error;
+      },
+    };
+
+    expect(() => injectSpy({ get: () => undefined }, FooService, { requireMethods: ['greet'] })).toThrow('greet is not an auto-spy method');
+    expect(() => injectSpy(failingModuleRef, FooService, { requireMethods: ['greet'] })).toThrow(error);
   });
 });
