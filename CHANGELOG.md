@@ -34,14 +34,17 @@ The latest released version here must always match the one published on
 - `vitest-auto-spy --help` lists the commands. Run a command with `--help` to see its options and examples without the other commands' options.
 - The two new diagnostics links add 322 bytes to the bundled import graph of `/signal-forms` and `/zone`. `/nestjs` grows by 114 bytes min+gzip for the opt-in provider check. No entry imports an additional module.
 
-- Compared with the published 5.73.0 package, `/rxjs` adds 210 B min+gzip for sending sequences to current subscribers. `/eslint-plugin` adds 1,597 B for the two rules and helper lists. `/perf-reporter` adds 76 B to preserve optional `eventLoopUtilization` readings from the local probe in the raw JSON report. None of these entries imports an extra module.
+- Compared with the published 5.73.0 package, `/rxjs` adds 278 B min+gzip to send sequences to current subscribers and preserve reentrant stream setup. `/eslint-plugin` adds 1,596 B for the two rules and helper lists. `/perf-reporter` adds 75 B to preserve optional `eventLoopUtilization` readings from the local probe in the raw JSON report. None of these entries imports an extra module.
 
 ### Fixed
 
-- `calledWith` compares regular expressions by pattern and flags even if a subclass overrides `toString()`.
+- `calledWith` compares regular expressions by pattern and flags, even with a custom `toString()` or `Symbol.toStringTag`. A second configuration for the same pattern and flags replaces the first.
 - `codemod --verify` uses the singular when it reports one file or one transform pattern.
+- Observable properties keep the stream configured inside a subscriber callback. A cold sequence keeps receiving pushes until its scheduled completion, and `throwWith()` can deliver a configured error from the first synchronous callback without a spurious warning.
+- Observable property types no longer advertise `nextWithPerCall`. On methods and their `calledWith` chains, calling it without arguments now returns an empty list instead of throwing.
 - An Observable property continues to receive new values when a subject retained from before `resetAutoSpy` closes.
-- The Analog check in `doctor` ignores decorator names in comments and strings and accepts `@Attribute` as an explicit constructor token. It also ignores decorators nested inside another expression and reads parameters after a continued string.
+- After a successful canonical release, the docs rebuild from the exact version-stamped commit.
+- The Analog check in `doctor` finds constructors past comments and stacked class decorators. It ignores decorator names in comments and strings, accepts `@Attribute` as an explicit constructor token, and reads parameters after a continued string.
 - CLI file updates can replace files at the filesystem name limit and preserve the original error if temporary-file cleanup also fails.
 - Markdown downloads are no longer rendered as duplicate pages or listed in the sitemap.
 - The npm registry readme is the English `README.md` again. The Russian translation moved to `README-ru.md`, so npm no longer picks it at publish time.

@@ -51,7 +51,8 @@ you what to import. Projects without RxJS can use the rest of the library withou
 
 ## Observable properties
 
-List a property like `items$` in `observablePropsToSpyOn` to give it the same helpers as a method.
+List a property like `items$` in `observablePropsToSpyOn` to control its emissions. Use
+`nextWithPerCall` only on methods and their `calledWith` chains.
 
 ```ts
 const store = createSpyFromClass(CartStore, { observablePropsToSpyOn: ['items$'] });
@@ -64,16 +65,16 @@ store.items$.nextWith([{ id: 1 }]);
 Use these helpers on a spied method that returns an `Observable` or a property listed in
 `observablePropsToSpyOn`.
 
-| Helper                    | What it does                                                    |
-| ------------------------- | --------------------------------------------------------------- |
-| `nextWith(value)`         | emits `value`; the stream stays open                            |
-| `nextOneTimeWith(value)`  | emits `value`, then completes                                   |
-| `throwWith(error)`        | errors the stream                                               |
-| `complete()`              | completes the stream                                            |
-| `nextWithValues(configs)` | emits a sequence: values, an error, completion, optional delays |
-| `nextWithPerCall(list)`   | gives each call its own stream; returns their subjects          |
-| `returnSubject()`         | returns the `Subject` behind the spy, for full manual control   |
-| `subscriberCount()`       | number of open subscriptions (properties only)                  |
+| Helper                    | What it does                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------------- |
+| `nextWith(value)`         | emits `value`; the stream stays open                                                   |
+| `nextOneTimeWith(value)`  | emits `value`, then completes                                                          |
+| `throwWith(error)`        | errors the stream                                                                      |
+| `complete()`              | completes the stream                                                                   |
+| `nextWithValues(configs)` | emits a sequence: values, an error, completion, optional delays                        |
+| `nextWithPerCall(list)`   | gives each call its own stream; returns their subjects (methods and `calledWith` only) |
+| `returnSubject()`         | returns the `Subject` behind the spy, for full manual control                          |
+| `subscriberCount()`       | number of open subscriptions (properties only)                                         |
 
 ```ts
 products.getProducts.nextWith([{ name: 'Tea' }]); // emit, stream stays open

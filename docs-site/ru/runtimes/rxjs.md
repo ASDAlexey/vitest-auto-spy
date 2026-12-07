@@ -54,8 +54,8 @@ export default defineConfig({
 
 ## Observable-свойства {#observable-properties}
 
-Укажите свойство вроде `items$` в `observablePropsToSpyOn`, чтобы получить те же хелперы, что и
-для методов.
+Укажите свойство вроде `items$` в `observablePropsToSpyOn`, чтобы управлять его значениями.
+`nextWithPerCall` доступен только у методов и их цепочек `calledWith`.
 
 ```ts
 const store = createSpyFromClass(CartStore, { observablePropsToSpyOn: ['items$'] });
@@ -68,16 +68,16 @@ store.items$.nextWith([{ id: 1 }]);
 Эти хелперы работают на спае метода, который возвращает `Observable`, и на свойствах из
 `observablePropsToSpyOn`.
 
-| Хелпер                    | Что делает                                                                        |
-| ------------------------- | --------------------------------------------------------------------------------- |
-| `nextWith(value)`         | выдаёт `value`; поток остаётся открытым                                           |
-| `nextOneTimeWith(value)`  | выдаёт `value` и завершает поток                                                  |
-| `throwWith(error)`        | завершает поток ошибкой                                                           |
-| `complete()`              | завершает поток                                                                   |
-| `nextWithValues(configs)` | задаёт последовательность значений, ошибку или завершение; можно указать задержки |
-| `nextWithPerCall(list)`   | даёт каждому вызову свой поток; возвращает `Subject` каждого                      |
-| `returnSubject()`         | возвращает `Subject` для ручного управления потоком                               |
-| `subscriberCount()`       | число открытых подписок (только у свойств)                                        |
+| Хелпер                    | Что делает                                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------------- |
+| `nextWith(value)`         | выдаёт `value`; поток остаётся открытым                                                     |
+| `nextOneTimeWith(value)`  | выдаёт `value` и завершает поток                                                            |
+| `throwWith(error)`        | завершает поток ошибкой                                                                     |
+| `complete()`              | завершает поток                                                                             |
+| `nextWithValues(configs)` | задаёт последовательность значений, ошибку или завершение; можно указать задержки           |
+| `nextWithPerCall(list)`   | даёт каждому вызову свой поток; возвращает `Subject` каждого (только методы и `calledWith`) |
+| `returnSubject()`         | возвращает `Subject` для ручного управления потоком                                         |
+| `subscriberCount()`       | число открытых подписок (только у свойств)                                                  |
 
 ```ts
 products.getProducts.nextWith([{ name: 'Tea' }]); // значение, поток открыт

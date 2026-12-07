@@ -12,7 +12,8 @@ npm ci
 
 ## Development workflow
 
-Install a stable Rust toolchain with Cargo for `npm run rule-counts:check` in the gate and for `npm run docs:a11y` after building the site. These checks do not run when consumers install the npm package.
+Install a stable Rust toolchain with Cargo for `npm run rule-counts:check` in the gate and for the
+docs site's accessibility check. These checks do not run when consumers install the npm package.
 
 | Command                           | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -201,16 +202,16 @@ retried or repeated tests. This is an experiment, not a supported runner option 
 
 ### The docs-site loop
 
-The site is a separate VitePress install: its scripts live in `docs-site/package.json`, not the
-root, and its dependencies install on their own (`npm ci --prefix docs-site`, the same pattern as
-`bench/`).
+The site is a separate VitePress project. Run `npm ci` at the repository root for the accessibility
+check's dependencies, then `npm ci --prefix docs-site` to install the site dependencies.
 
-- `npm run dev` and `npm run preview`, run from `docs-site/`, serve the site; `predev` runs the
-  Russian page sync first, and `prebuild` also regenerates the LLM files.
-- CI and Pages run the same site build and static accessibility check. Run `npm run docs:a11y` from the repository root to check the built HTML locally; jsdom does not measure color contrast.
-- Link checking runs as the `postbuild` hook (`check-docs-links.mjs`) over the built HTML, so a
-  broken link — cross-page or a dead `#fragment` — fails only at `bun run build`; `dev` and
-  `preview` never check links.
+- Run `npm run build --prefix docs-site` from the root or `bun run build` from `docs-site/`. Local
+  builds, CI, and Pages all use the same hooks: `prebuild` syncs the Russian pages and regenerates
+  the LLM files; `postbuild` checks links, then checks accessibility in the built HTML.
+- To rerun just the accessibility check on an existing build, run `npm run docs:a11y` from the root.
+  The check runs in jsdom, which does not measure color contrast.
+- `npm run dev` and `npm run preview`, run from `docs-site/`, serve the site without checking links
+  or accessibility. `predev` syncs the Russian pages first.
 - Heading anchors keep their em dashes: `## doctor — defects that never fail` gets the id
   `doctor-—-defects-that-never-fail`, so a fragment copied by hand without the dash looks correct
   in the source and lands the reader at the top of the page.
@@ -357,6 +358,12 @@ The workflow then bumps `package.json`, creates the `vX.Y.Z` commit and tag,
 publishes the main package to npm (with provenance) and opens a GitHub Release with
 generated notes. **You never bump the version or tag by hand** — just land good
 commits.
+
+Pages deploys on docs-related pushes to `master` and can also be run manually. Neither path waits
+for an npm release. The release's `GITHUB_TOKEN` push does not start a separate workflow, so Auto
+Release calls the same Pages workflow after the canonical publish job succeeds. Pages builds the
+exact stamped commit that job pushed, not the current tip of `master`. A failed release, a run with
+no version bump, or an alias-only dispatch does not start this release-driven deploy.
 
 > Maintainers: the main package publishes over npm Trusted Publishing (OIDC) without an npm token.
 > The alias uses the same caller when enabled; see [its status below](#the-vitest-auto-spies-alias). Pushing a
