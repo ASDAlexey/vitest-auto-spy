@@ -9,7 +9,7 @@
     "dev": "vitepress dev",
     "prebuild": "node ../scripts/sync-ru-pages.mjs && node ../scripts/generate-llms-txt.mjs",
     "build": "vitepress build",
-    "postbuild": "node ../scripts/check-docs-links.mjs",
+    "postbuild": "node ../scripts/check-docs-links.mjs && npm --prefix .. run docs:a11y",
     "preview": "vitepress preview"
   },
   "devDependencies": {
