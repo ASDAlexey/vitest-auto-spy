@@ -46,6 +46,10 @@ docs site's accessibility check. These checks do not run when consumers install 
 | `npm run bench:vs`                | Head-to-head micro-benchmark against `@bugsplat/vitest-auto-spies`, `vitest-mock-extended`, `@golevelup/ts-vitest` and a hand-written `vi.fn()` control (`bench/vs-libraries.bench.ts`) — needs `npm ci --prefix bench` first                                                                                                                                                                                                                                               |
 | `npm run bench:suite`             | Suite-scale harness: generates synthetic suites (1 000 / 3 000 / 10 000 tests) and measures wall-clock and peak RSS per arm. `npm run bench:suite --help` prints every option; a full run at 10 000 tests takes tens of minutes, so start with `--sizes 100 --repeats 1` to smoke-test                                                                                                                                                                                      |
 
+For linting a few files, run `rtk proxy npx eslint <files>` from the repository root (or
+`npm exec -- eslint <files>` without RTK). `npm run lint -- <files>` still passes `.` to ESLint
+and scans the whole project. Leave the full lint run to `npm run check`.
+
 ### What `npm run build` checks
 
 After tsup, the build runs `scripts/portable-dts.mjs` and `scripts/check-dist.mjs` over `dist/`. The
@@ -371,6 +375,27 @@ no version bump, or an alias-only dispatch does not start this release-driven de
 > [`Release`](./.github/workflows/release.yml) workflow, but that one only creates the
 > GitHub Release; it does not publish.
 
+### Recovering a partially completed release
+
+1. In the original **Auto Release** run, choose **Re-run failed jobs**. Do not rebuild the release:
+   the artifact contains the original tarball, stamped Git objects and release notes.
+2. If the original job cannot be retried, run **Auto Release** on `master` with the original
+   numeric `release_artifact_id` from the upload step. Leave `alias_ref` empty. The artifact is
+   retained for seven days.
+3. If the artifact expired, npm integrity differs, or the remote refs do not match either the
+   original base or the same release, stop. Compare the exact version's `dist.integrity` on npm and
+   the branch and tag refs reported by Git. Do not rebuild, republish or move the tag to make them
+   match. If npm has the original bytes but `master` advanced before the push, review a merge that
+   preserves the original stamped commit as an ancestor. Before restoring its exact tag, check that
+   no newer release exists: the standalone tag workflow can mark a manually pushed tag Latest.
+   Use the original artifact to finish the release only after the Git refs are reconciled.
+
+A retry skips npm publication when the exact tarball is already published. It skips the Git push
+when the same release tag and commit are already on `master`. A historical retry can finish the
+GitHub Release without replacing Latest or deploying an older Pages build. If `master` moves before
+Pages deploys, start a new Docs workflow on the current `master`. Do not retry an old standalone
+Docs run to refresh the site: it rebuilds the original commit.
+
 ### How the two packages authenticate to npm
 
 Neither workflow holds an npm token. Both are configured for **Trusted Publishing (OIDC)**: GitHub Actions
@@ -530,10 +555,9 @@ optional local staging mirror and is not required by the release flow.
    parallel waves, and it builds at the end. Locally it caches prettier, `tsc` and ESLint results
    in `.cache/check/`; ESLint's cache cannot see a type change in a file another file depends on, so
    CI lints without it — run `npm run check -- --no-cache` when a change moves a shared type.
-   CI also repeats the `test` job on Node 22, 24 and 26 and runs three jobs
-   `check` does not: `angular-range` (link and types on Angular 20–22), `peer-floor` (the packed tarball
-   against the lowest Vitest and rxjs peers) and `cross-os` (the path and line-ending specs on
-   Windows and macOS).
+   CI also repeats the test job on Node 22, 24 and 26. It installs the packed tarball against
+   Angular 20–22 and the supported Vitest, RxJS and Rstest peer floors, and runs path and
+   line-ending specs on Windows and macOS.
 4. Open a pull request describing the change and the motivation.
 
 By contributing you agree that your contributions are licensed under the project's
