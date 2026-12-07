@@ -1,14 +1,15 @@
 /**
- * The stock `vitest` test runner of StrykerJS, with its per-test filter fixed for Vitest 5.
+ * The stock Stryker Vitest runner with fixes for per-test filtering and scoped static imports.
  *
  * `@stryker-mutator/vitest-runner` 10.0.0 narrows a mutant run to the tests that cover it through
  * `testNamePattern`, built from the suite and test names joined with a space. Vitest 5 matches that
  * pattern against `fullTestName`, which joins them with ` > `. Nothing matches, every covering test
  * is skipped, and every mutant with per-test coverage is reported as survived — a score near 0 %
- * that looks like weak tests. Remove this file once the upstream runner matches `fullTestName`.
+ * that looks like weak tests.
  */
 import { PluginKind, commonTokens, declareFactoryPlugin, tokens } from '@stryker-mutator/api/plugin';
 import { strykerPlugins as upstreamPlugins } from '@stryker-mutator/vitest-runner';
+import { isAbsolute } from 'node:path';
 
 const upstream = upstreamPlugins.find((plugin) => plugin.name === 'vitest');
 
@@ -48,6 +49,11 @@ class Vitest5TestRunner {
   }
 
   mutantRun(options) {
+    // Stryker 10 uses runtime activation for --testFiles, but static imports run before beforeAll.
+    // File filters are absolute paths; coverage-derived test IDs are sandbox-relative.
+    if (options.mutantActivation === 'runtime' && options.testFilter?.length && options.testFilter.every((file) => isAbsolute(file))) {
+      return this.#inner.mutantRun({ ...options, mutantActivation: 'static' });
+    }
     return this.#inner.mutantRun(options);
   }
 
