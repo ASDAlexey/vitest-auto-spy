@@ -251,7 +251,7 @@ export default defineConfig({
 
   lang: 'en-US',
   cleanUrls: true,
-  srcExclude: ['public/markdown/**'],
+  srcExclude: ['README.md', 'public/markdown/**'],
   lastUpdated: true,
 
   // Both locales are fully translated: `docs-site/ru/` holds a hand-written Russian page for every
@@ -314,9 +314,6 @@ export default defineConfig({
       },
     },
   },
-
-  // README.md is the internal "how to run these docs" note, not a published page.
-  srcExclude: ['README.md'],
 
   // Generates /sitemap.xml — submit it to Google Search Console so every page gets crawled.
   sitemap: {
@@ -514,7 +511,11 @@ export default defineConfig({
           'vi.clearAllMocks in beforeEach redundant, clearMocks true already resets, restoreMocks vs clearMocks, ' +
           'no-redundant-mock-reset, mockClear in a hook, remove vi.restoreAllMocks afterEach, ' +
           'expect toHaveBeenCalled without arguments, assert call arguments in a test, prefer-called-with too noisy, ' +
-          'no-unasserted-argument, toHaveBeenCalledWith missing, test title says with but asserts nothing, ',
+          'no-unasserted-argument, toHaveBeenCalledWith missing, test title says with but asserts nothing, ' +
+          'rxjs observable property spy, nextWithValues push mode, emit values to existing subscribers, ' +
+          'vitest require-hook matcherRegisteringHelpers installOnceHelpers, ' +
+          'no-mock-return-value-over-called-with, mockReturnValue overrides calledWith, ' +
+          'prefer-typed-overrides, type-check a single-use overrides object, ',
       },
     ],
     // max-image-preview:large is what lets Google and Yandex use the OG image in a result card.
