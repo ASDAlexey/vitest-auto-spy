@@ -53,6 +53,7 @@ export default {
     '/.cache',
     '/.vitest',
     '/reports',
+    '/tools/release-checks/target',
   ],
   disableTypeChecks: 'src/**/*.ts',
   coverageAnalysis: 'perTest',
