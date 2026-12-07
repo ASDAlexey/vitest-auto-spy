@@ -63,7 +63,7 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
-    branches: [master, main]
+    branches: [master]
   workflow_dispatch:
     inputs:
       alias_ref:
@@ -84,13 +84,15 @@ jobs:
   # Everything that runs third-party code. No `id-token`, no write access: the worst a compromised
   # dependency can do here is fail the job.
   build:
-    # An `alias_ref` dispatch is the alias-only path — skip the whole canonical release. A
-    # `workflow_run` start also has to carry a green verdict from a push; a CI run for a pull
-    # request never releases anything.
+    # An `alias_ref` dispatch is alias-only. The canonical path releases only from `master`.
     if: >-
       inputs.alias_ref == ''
+      && github.ref == 'refs/heads/master'
       && (github.event_name == 'workflow_dispatch'
-      || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+      || (github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_branch == 'master'
+      && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -270,6 +272,7 @@ jobs:
       id-token: write # the OIDC token npm exchanges for a publish credential
     outputs:
       version: ${{ needs.build.outputs.version }}
+      release_sha: ${{ steps.push-release.outputs.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -297,16 +300,15 @@ jobs:
       - name: The release branch has not moved since the build
         env:
           BASE_SHA: ${{ needs.build.outputs.sha }}
-          BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
         run: |
-          REMOTE="$(git ls-remote origin "refs/heads/${BRANCH}" | cut -f1)"
+          REMOTE="$(git ls-remote origin refs/heads/master | cut -f1)"
 
           if [ "$REMOTE" != "$BASE_SHA" ]; then
-            echo "::error::${BRANCH} is at ${REMOTE}, the release was built from ${BASE_SHA}. Refusing to publish a tarball the tag could not describe."
+            echo "::error::master is at ${REMOTE}, the release was built from ${BASE_SHA}. Refusing to publish a tarball the tag could not describe."
             exit 1
           fi
 
-          echo "${BRANCH} is still at ${BASE_SHA}."
+          echo "master is still at ${BASE_SHA}."
 
       # Authenticated over OIDC — no NODE_AUTH_TOKEN, and no `--provenance`: npm
       # attaches provenance by itself when it publishes a public package from a
@@ -349,15 +351,17 @@ jobs:
       # re-running the failed job publishes nothing. The inverse order can only fail the other way —
       # npm ahead of the tag — which the "already published" guard above makes safe to retry.
       - name: Push the release commit and its tag
+        id: push-release
         env:
           TAG: ${{ needs.build.outputs.version }}
-          BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
         run: |
           git config user.name "Alexey Popov"
           git config user.email "asdalexey@yandex.ru"
           git am --3way "${RUNNER_TEMP}"/release/patches/*.patch
           git tag -a "$TAG" -m "chore(release): ${TAG#v} [skip ci]"
-          git push --follow-tags origin "HEAD:${BRANCH}"
+          git push --follow-tags origin HEAD:refs/heads/master
+          SHA="$(git rev-parse HEAD)"
+          printf 'sha=%s\n' "$SHA" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
         env:
@@ -374,6 +378,17 @@ jobs:
             node scripts/release-notes.mjs "$TAG" --out "${RUNNER_TEMP}/release-notes.md"
             gh release create "$TAG" --title "$TAG" --notes-file "${RUNNER_TEMP}/release-notes.md" --latest
           fi
+
+  deploy-docs:
+    needs: publish
+    if: needs.publish.result == 'success' && needs.publish.outputs.release_sha != ''
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml
+    with:
+      checkout_ref: ${{ needs.publish.outputs.release_sha }}
 
   # The `vitest-auto-spies` alias is a second npm package, generated from this one — see
   # .github/workflows/publish-alias.yml. It goes out after the canonical package is on npm, because
