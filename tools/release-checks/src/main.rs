@@ -1,4 +1,5 @@
 mod a11y;
+mod release;
 mod rule_counts;
 
 use std::{env, path::Path, process::ExitCode};
@@ -10,8 +11,17 @@ fn main() -> ExitCode {
         [command] if command == "rule-counts" => rule_counts::check(&root),
         [command] if command == "docs-a11y" => a11y::check(&root, None),
         [command, dist] if command == "docs-a11y" => a11y::check(&root, Some(Path::new(dist))),
+        [command, artifact, base] if command == "release-plan" => {
+            release::plan(Path::new(artifact), base)
+        }
+        [command, artifact] if command == "release-finalize" => {
+            release::finalize(Path::new(artifact))
+        }
         _ => {
-            eprintln!("Usage: release-checks rule-counts | docs-a11y [dist-dir]");
+            eprintln!(
+                "Usage: release-checks rule-counts | docs-a11y [dist-dir] | \
+                 release-plan <artifact-dir> <expected-base-or-empty> | release-finalize <artifact-dir>"
+            );
             return ExitCode::from(2);
         }
     };
