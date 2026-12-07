@@ -195,7 +195,7 @@ describe('every workflow', () => {
       const source = readFileSync(join(WORKFLOWS, name), 'utf8');
 
       // A reusable workflow of this repository is named by path, and a path has no sha to pin.
-      const lines = source.split('\n').filter((candidate) => candidate.includes('uses:') && !candidate.includes('uses: ./'));
+      const lines = source.split('\n').filter((candidate) => /^\s*(?:-\s+)?uses:/.test(candidate) && !candidate.includes('uses: ./'));
 
       for (const line of lines) {
         // A sha alone says nothing about what it is; the comment is what a reader and Dependabot
