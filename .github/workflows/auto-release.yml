@@ -476,7 +476,7 @@ jobs:
           TITLE='Auto Release failed'
           if [ "$FAILED" = true ]; then
             STATE=failure
-            DESCRIPTION="Release ${VERSION:-run} failed; nothing may be published"
+            DESCRIPTION="Release ${VERSION:-run} failed; check npm and Git refs before retrying"
           else
             STATE=success
             DESCRIPTION="${VERSION:-No release needed}"
@@ -487,7 +487,7 @@ jobs:
           OPEN="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"${TITLE}\" in:title" \
             --json number,title --jq "map(select(.title == \"${TITLE}\"))[0].number // empty")"
           if [ "$STATE" = failure ]; then
-            BODY="Commit ${SHA}: ${DESCRIPTION}. Run: ${RUN_URL}"
+            BODY="Commit ${SHA}: ${DESCRIPTION}. If npm lists the version, resume with the original artifact only if dist.integrity matches release.json. Run: ${RUN_URL}"
             if [ -n "$OPEN" ]; then
               gh issue comment "$OPEN" --repo "$GITHUB_REPOSITORY" --body "$BODY"
             else
