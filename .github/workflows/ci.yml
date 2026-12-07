@@ -13,6 +13,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  docs-build:
+    name: Build and check both docs locales
+    permissions:
+      contents: read
+      pages: read
+    uses: ./.github/workflows/docs-build.yml
+    with:
+      upload_pages_artifact: false
+
   # Three full passes of the suite ran back to back in one job per Node, and they were the whole
   # critical path of the workflow. Each lane now runs one of them, on every Node of the matrix, so
   # nothing is dropped — only the wait. Lanes are balanced by measured time, not by theme.
@@ -240,10 +249,7 @@ jobs:
         if: matrix.half == 'files'
         run: npm run jscpd
 
-      # `docs.yml` deploys on a push to `master`, so without these two a broken page is caught after
-      # the merge, with the deploy already red. `docs:check` parses the frontmatter every landing
-      # card hides in; `ru:check` fails on a Russian page that is missing, half-done, or has drifted
-      # off the English heading anchors.
+      # These checks pinpoint malformed frontmatter and translation drift without building the site.
       - name: Docs frontmatter
         if: matrix.half == 'files'
         run: npm run docs:check
@@ -251,6 +257,18 @@ jobs:
       - name: Russian docs are complete
         if: matrix.half == 'files'
         run: npm run ru:check
+
+      - name: Test the Rust repository checks
+        if: matrix.half == 'files'
+        run: cargo test --locked --manifest-path tools/release-checks/Cargo.toml
+
+      - name: ESLint rule counts match the docs
+        if: matrix.half == 'files'
+        run: npm run rule-counts:check
+
+      - name: npm README cutoff
+        if: matrix.half == 'files'
+        run: npm run readme:npm-cut:check
 
       # The bundled Claude Code skill advertises this package's API to an agent; a stale one hands
       # out advice for a release that no longer exists.
@@ -285,8 +303,7 @@ jobs:
 
   # Every other job runs on Linux, and the CLI's path and line-ending handling has already broken on
   # Windows once. Only the specs that exercise that handling run here; the full gate stays on Linux.
-  # Specs asserting POSIX permission bits (fs-scan, init, atomic-write) or joining a POSIX fixture
-  # root with the host's `path` (perf-gate, perf-reporter) are left out until they guard for it.
+  # perf-reporter still mixes POSIX fixture roots with the host's path API.
   cross-os:
     name: Paths and line endings (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -332,12 +349,17 @@ jobs:
           src/cli/report-relative-path.spec.ts
           src/cli/report-markdown.spec.ts
           src/cli/gitignore.spec.ts
+          src/cli/fs-scan.spec.ts
+          src/cli/atomic-write.spec.ts
+          src/cli/perf-gate.spec.ts
           src/cli/perf-merge.spec.ts
           src/cli/doctor.spec.ts
           src/cli/docs.spec.ts
           src/cli/ng-test.spec.ts
           src/cli/ng-test-select.spec.ts
           src/cli/init-block.spec.ts
+          src/cli/init.spec.ts
+          src/cli/init-rollback.spec.ts
           src/cli/codemod/imports.spec.ts
           src/lib/stack-frames.spec.ts
           src/lib/setup-per-file.spec.ts
@@ -490,6 +512,9 @@ jobs:
           test('every Angular entry links', async () => {
             await import('vitest-auto-spy');
             await import('vitest-auto-spy/angular');
+            await import('vitest-auto-spy/angular/diagnostics');
+            await import('vitest-auto-spy/angular/doubles');
+            await import('vitest-auto-spy/angular/matchers');
             await import('vitest-auto-spy/angular-http');
             await import('vitest-auto-spy/angular-router');
           });
@@ -653,6 +678,18 @@ jobs:
             typescript @types/node \
             ../vitest-auto-spy-*.tgz
           node -p "'vitest ' + require('vitest/package.json').version + ', rxjs ' + require('rxjs/package.json').version"
+
+      - name: Require the CommonJS entries from the installed package
+        working-directory: ${{ runner.temp }}/peers
+        run: |
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          for (const [subpath, exportName] of [['node', 'createSpyFromClass'], ['eslint-plugin', 'rules']]) {
+            const id = `vitest-auto-spy/${subpath}`;
+            assert.match(require.resolve(id), /\.cjs$/);
+            assert.ok(require(id)[exportName], `${id} exports ${exportName}`);
+          }
+          JS
 
       - name: Run the compatibility spec against the installed peers
         working-directory: ${{ runner.temp }}/peers
