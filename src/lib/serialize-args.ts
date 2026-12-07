@@ -189,7 +189,7 @@ function serializeShape(value: object, context: SerializeContext): string {
   // one of them as `{}` — `calledWith(/a/)` and `calledWith(/b/)` would share a key and the second
   // config would silently answer the first one's calls. Its source and flags are the whole value.
   if (value instanceof RegExp) {
-    return String(value);
+    return `/${value.source}/${value.flags}`;
   }
 
   // Internal slots again, so every URL fell back to `URL{}`; the runner's `equals` compares `href`.
