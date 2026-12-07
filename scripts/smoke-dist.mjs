@@ -157,6 +157,41 @@ const CROSS_ENTRY = [
     `,
   },
   {
+    name: '/rxjs pushes into a /node observable property until completion or reset',
+    entries: ['./node', './rxjs'],
+    body: `
+      const { setTimeout } = await import('node:timers/promises');
+      const { createSpyFromClass, resetAutoSpy } = await import(NODE);
+      await import(RXJS);
+
+      class Feed {}
+      const feed = createSpyFromClass(Feed, { observablePropsToSpyOn: ['items$'] });
+      const items$ = feed.items$;
+      const stale = items$.returnSubject();
+      resetAutoSpy(feed);
+
+      const seen = [];
+      const completed = new Promise((resolve) => items$.subscribe({
+        next: (value) => seen.push(value),
+        complete: resolve,
+      }));
+      items$.nextWithValues([{ value: 1 }, { value: 3, delay: 10 }, { complete: true }], { mode: 'push' });
+      stale.complete();
+      items$.nextWith(2);
+      assert(seen.join(',') === '1,2', 'a closed stale subject detached the current subscriber');
+      await completed;
+      assert(seen.join(',') === '1,2,3', 'the delayed push did not reach the current subscriber');
+
+      resetAutoSpy(feed);
+      const subscription = items$.subscribe((value) => seen.push(value));
+      items$.nextWithValues([{ value: 4, delay: 10 }], { mode: 'push' });
+      resetAutoSpy(feed);
+      await setTimeout(20);
+      subscription.unsubscribe();
+      assert(seen.join(',') === '1,2,3', 'a scheduled push survived reset');
+    `,
+  },
+  {
     name: '/rxjs createSubscriptionLog tracks an Observable returned by a /node spy',
     entries: ['./node', './rxjs'],
     body: `
