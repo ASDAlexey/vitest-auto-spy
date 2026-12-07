@@ -129,8 +129,9 @@ Sixty-one rules, **every one an `error` except `prefer-render-shallow`,
 `prefer-set-inputs`, `no-unasserted-argument`, `prefer-spy-on-own-method`, `prefer-to-have-signal-value`,
 `no-unasserted-console-spy`, `no-real-wait-in-test`, `no-inline-test-data`, `prefer-typed-overrides` and
 `no-redundant-as-instance`**; eight fix on their own, twenty-one offer suggestions. Fifty-seven are syntactic; `no-private-member-access`, `no-mistyped-use-value`,
-`no-unknown-use-value-key` and `prefer-to-have-signal-value` read types, and all four report nothing at all without `parserOptions.project` / `projectService`
-rather than guessing. `no-compile-components` waits the same way for a fact no file holds — which
+`no-unknown-use-value-key` and `prefer-to-have-signal-value` read types. Without
+`parserOptions.project` or `projectService`, only `no-private-member-access` can still report spies
+set through a prototype. `no-compile-components` waits the same way for a fact no file holds — which
 builder the project has — and reports nothing until `{ builder: 'inline-resources' }` states it;
 `no-relative-mock-under-builder` waits for a builder target serving the file, or `{ builder: 'unit-test' }`.
 

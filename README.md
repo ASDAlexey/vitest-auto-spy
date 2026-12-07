@@ -1327,52 +1327,53 @@ error  tsconfig-glob-matches-nothing libs/users/tsconfig.spec.json
 3 errors, 4 warnings, 1 note
 ```
 
-| Check                                  | What it finds                                                                                                                                         |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tsconfig-glob-matches-nothing`        | An `include` pattern that matches no file, so it type-checks nothing                                                                                  |
-| `tsconfig-file-missing`                | A `files` entry naming a file that is gone                                                                                                            |
-| `tsconfig-ships-mock-file`             | A build tsconfig that excludes the specs but compiles the `*.mock.ts` next to them into the package                                                   |
-| `spec-imported-by-non-spec`            | A production module importing a `*.spec.ts`                                                                                                           |
-| `spec-exports-fixture`                 | A spec importing another spec, whose hooks then run in the wrong file                                                                                 |
-| `foreign-runner-pragma`                | `@jest-config` or a bare `@jest-environment` that no runner here reads                                                                                |
-| `dead-runner-config`                   | `jest.config.*` / `karma.conf.*` for a runner that is not installed                                                                                   |
-| `orphan-runner-file`                   | A setup file that only the dead config referenced                                                                                                     |
-| `angular-build-splitting-off`          | `@angular/build` in `[22.1.5, 22.1.7)`, which runs out of memory under `--coverage`                                                                   |
-| `angular-build-splitting-deprecated`   | `"splitting"` on a unit-test target under `@angular/build` 22.2+, which deprecates it                                                                 |
-| `analog-behind-angular-build`          | `@analogjs/vite-plugin-angular` below 2.7.5 next to `@angular/build` 22.2+                                                                            |
-| `analog-fast-compile-ctor-injection`   | Analog `fastCompile` in JIT mode with an `@Injectable` constructor parameter that gets no token (type-only below 2.9.0, defaulted from 2.9.0; NG0202) |
-| `analog-module-cache-inline-styles`    | `fsModuleCache` under Analog below 2.9.0 with a component that has inline `styles`                                                                    |
-| `angular-build-istanbul-module-cache`  | istanbul coverage under the unit-test builder without `fsModuleCache`. Info                                                                           |
-| `angular-build-happy-dom`              | jsdom only because `happy-dom` is not installed. Info                                                                                                 |
-| `runner-dom-differs-from-builder`      | A runner config on `jsdom` beside a builder target that runs happy-dom                                                                                |
-| `analog-testbed-laxer-than-builder`    | Analog `setupTestBed()` without the unknown-element and unknown-property errors the builder turns on                                                  |
-| `coverage-all-removed`                 | `coverage.all`, which current Vitest no longer reads                                                                                                  |
-| `coverage-include-misses-bundle`       | A `coverage.include` of sources only, in a runner config over a bundle                                                                                |
-| `coverage-include-recompiles-globs`    | A coverage scope so large that matching it per file costs more than the coverage. Info                                                                |
-| `vitest-5-removed`                     | APIs and flags Vitest 5 removed; error on 5, note on 4                                                                                                |
-| `vitest-5-deprecated`                  | `experimental_clearCache` / `experimental_parseSpecifications` on Vitest 5. Info                                                                      |
-| `vitest-5-clear-mocks`                 | `clearMocks: true` restating the Vitest 5 default, or a Vitest 4 suite that never set it. Info                                                        |
-| `mock-reset-config-unread`             | `no-redundant-mock-reset` given a `configFile` it cannot read flags from. Info                                                                        |
-| `vitest-5-available`                   | Vitest 4 with nothing holding back 5, or what holds it back. Info                                                                                     |
-| `fs-module-cache-not-persisted`        | `fsModuleCache` on, but no CI config caches its directory                                                                                             |
-| `vitest-5-bundled-package`             | An import of `@vitest/expect` / `@vitest/runner`, which Vitest 5 bundles; import from `vitest`                                                        |
-| `vitest-5-matchers-augmentation`       | A one-parameter `Matchers<T = any>` or `jest.Matchers` augmentation; Vitest 5 declares `Matchers<R, T>`                                               |
-| `vitest-5-nested-hoist`                | `vi.mock` / `vi.unmock` / `vi.hoisted` inside a block: a warning on 4, a throw on 5                                                                   |
-| `vitest-5-empty-throw-message`         | `.toThrow('')`, which matches every message on Vitest 5                                                                                               |
-| `vitest-5-prune-mock-registry`         | `pruneMockRegistry` / `trackMockRegistry()`, a no-op on Vitest 5. Info                                                                                |
-| `vitest-5-project-own-server`          | An inline project that loses the shared Vite server because it sets its own Vite option. Info                                                         |
-| `vitest-5-extends-restated`            | An inline project's `extends: true`, which restates the Vitest 5 default. Info                                                                        |
-| `vitest-5-report-path`                 | json / junit output paths that moved under `.vitest/` on Vitest 5                                                                                     |
-| `vitest-5-vite-peer`                   | A Yarn repository with no direct `vite`, which Vitest 5 takes as a peer                                                                               |
-| `vitest-entry-without-vitest`          | A Vitest-only entry imported where `vitest` is not installed                                                                                          |
-| `angular-testbed-split`                | An Analog config without `server.deps.inline: ['vitest-auto-spy']`, so `/angular` gets a second `TestBed`                                             |
-| `angular-cache-off-in-ci`              | The unit-test builder's cache never reaching CI. Info                                                                                                 |
-| `shared-env-without-restore`           | An Angular suite sharing one environment without the `setupAutoSpy` restore options it needs. Info                                                    |
-| `mock-registry-capture-drops-sentinel` | A hand-written mock-registry pruner that can drop the `clearAllMocks` sweep of every auto-spy                                                         |
-| `jasmine-era-project`                  | `jasmine-core`, `@types/jasmine`, `karma.conf.*` or `@hirez_io/observer-spy` still installed. Info                                                    |
-| `no-agent-instructions`                | No instruction file names the package. Note                                                                                                           |
-| `helper-from-wrong-entry`              | A named import taken from an entry that does not export it, such as `provideAutoSpy` from the root                                                    |
-| `no-unawaited-helper`                  | An `expectEmission` / `stable` / `flushEventLoop` call that nothing awaits                                                                            |
+| Check                                  | What it finds                                                                                                                                           |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tsconfig-glob-matches-nothing`        | An `include` pattern that matches no file, so it type-checks nothing                                                                                    |
+| `tsconfig-file-missing`                | A `files` entry naming a file that is gone                                                                                                              |
+| `tsconfig-ships-mock-file`             | A build tsconfig that excludes the specs but compiles the `*.mock.ts` next to them into the package                                                     |
+| `spec-imported-by-non-spec`            | A production module importing a `*.spec.ts`                                                                                                             |
+| `spec-exports-fixture`                 | A spec importing another spec, whose hooks then run in the wrong file                                                                                   |
+| `foreign-runner-pragma`                | `@jest-config` or a bare `@jest-environment` that no runner here reads                                                                                  |
+| `dead-runner-config`                   | `jest.config.*` / `karma.conf.*` for a runner that is not installed                                                                                     |
+| `orphan-runner-file`                   | A setup file that only the dead config referenced                                                                                                       |
+| `angular-build-splitting-off`          | `@angular/build` in `[22.1.5, 22.1.7)`, which runs out of memory under `--coverage`                                                                     |
+| `angular-build-splitting-deprecated`   | `"splitting"` on a unit-test target under `@angular/build` 22.2+, which deprecates it                                                                   |
+| `analog-behind-angular-build`          | `@analogjs/vite-plugin-angular` below 2.7.5 next to `@angular/build` 22.2+                                                                              |
+| `analog-fast-compile-ctor-injection`   | Analog JIT `fastCompile` can miss DI tokens (NG0202) on defaulted `@Component` parameters and on `@Injectable`, including defaulted `@Optional()` cases |
+| `analog-module-cache-inline-styles`    | `fsModuleCache` under Analog below 2.9.0 with a component that has inline `styles`                                                                      |
+| `angular-build-istanbul-module-cache`  | istanbul coverage under the unit-test builder without `fsModuleCache`. Info                                                                             |
+| `angular-build-happy-dom`              | jsdom only because `happy-dom` is not installed. Info                                                                                                   |
+| `runner-dom-differs-from-builder`      | A runner config on `jsdom` beside a builder target that runs happy-dom                                                                                  |
+| `analog-testbed-laxer-than-builder`    | Analog `setupTestBed()` without the unknown-element and unknown-property errors the builder turns on                                                    |
+| `coverage-all-removed`                 | `coverage.all`, which current Vitest no longer reads                                                                                                    |
+| `coverage-include-misses-bundle`       | A `coverage.include` of sources only, in a runner config over a bundle                                                                                  |
+| `coverage-include-recompiles-globs`    | A coverage scope so large that matching it per file costs more than the coverage. Info                                                                  |
+| `vitest-5-removed`                     | APIs and flags Vitest 5 removed; error on 5, note on 4                                                                                                  |
+| `vitest-5-deprecated`                  | `experimental_clearCache` / `experimental_parseSpecifications` on Vitest 5. Info                                                                        |
+| `vitest-5-clear-mocks`                 | `clearMocks: true` restating the Vitest 5 default, or a Vitest 4 suite that never set it. Info                                                          |
+| `mock-reset-config-unread`             | `no-redundant-mock-reset` given a `configFile` it cannot read flags from. Info                                                                          |
+| `vitest-5-available`                   | Vitest 4 with nothing holding back 5, or what holds it back. Info                                                                                       |
+| `fs-module-cache-not-persisted`        | `fsModuleCache` on, but no CI config caches its directory                                                                                               |
+| `vitest-5-bundled-package`             | An import of `@vitest/expect` / `@vitest/runner`, which Vitest 5 bundles; import from `vitest`                                                          |
+| `vitest-5-matchers-augmentation`       | A one-parameter `Matchers<T = any>` or `jest.Matchers` augmentation; Vitest 5 declares `Matchers<R, T>`                                                 |
+| `vitest-5-nested-hoist`                | `vi.mock` / `vi.unmock` / `vi.hoisted` inside a block: a warning on 4, a throw on 5                                                                     |
+| `vitest-5-empty-throw-message`         | `.toThrow('')`, which matches every message on Vitest 5                                                                                                 |
+| `vitest-5-prune-mock-registry`         | `pruneMockRegistry` / `trackMockRegistry()`, a no-op on Vitest 5. Info                                                                                  |
+| `vitest-5-project-own-server`          | An inline project that loses the shared Vite server because it sets its own Vite option. Info                                                           |
+| `vitest-5-extends-restated`            | An inline project's `extends: true`, which restates the Vitest 5 default. Info                                                                          |
+| `vitest-5-report-path`                 | json / junit output paths that moved under `.vitest/` on Vitest 5                                                                                       |
+| `vitest-5-vite-peer`                   | A Yarn repository with no direct `vite`, which Vitest 5 takes as a peer                                                                                 |
+| `vitest-entry-without-vitest`          | A Vitest-only entry imported where `vitest` is not installed                                                                                            |
+| `angular-testbed-split`                | An Analog config without `server.deps.inline: ['vitest-auto-spy']`, so `/angular` gets a second `TestBed`                                               |
+| `angular-cache-off-in-ci`              | The unit-test builder's cache never reaching CI. Info                                                                                                   |
+| `shared-env-without-restore`           | An Angular suite sharing one environment without the `setupAutoSpy` restore options it needs. Info                                                      |
+| `mock-registry-capture-drops-sentinel` | A hand-written mock-registry pruner that can drop the `clearAllMocks` sweep of every auto-spy                                                           |
+| `jasmine-era-project`                  | `jasmine-core`, `@types/jasmine`, `karma.conf.*` or `@hirez_io/observer-spy` still installed. Info                                                      |
+| `eslint-plugin-legacy-config`          | A root JSON ESLint config that names `vitest-auto-spy` in `plugins`, but legacy ESLint cannot resolve `eslint-plugin-vitest-auto-spy`. Info             |
+| `no-agent-instructions`                | No instruction file names the package. Note                                                                                                             |
+| `helper-from-wrong-entry`              | A named import taken from an entry that does not export it, such as `provideAutoSpy` from the root                                                      |
+| `no-unawaited-helper`                  | An `expectEmission` / `stable` / `flushEventLoop` call that nothing awaits                                                                              |
 
 `doctor` has no `--fix`. `--fail-on <error|warning|info>` (also on `perf`) sets the lowest severity
 that exits 1; the default for `doctor` is `warning`.

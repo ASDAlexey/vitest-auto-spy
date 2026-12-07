@@ -1345,7 +1345,7 @@ README бенчмарка Angular-рендера описывает методи
 | Импортировано                                    |    min+gzip |
 | ------------------------------------------------ | ----------: |
 | `.` — корневая точка входа, то, что меряет бейдж | **32,8 кБ** |
-| `vitest-auto-spy/angular` сам по себе            |     42,1 кБ |
+| `vitest-auto-spy/angular` сам по себе            |     42,2 кБ |
 | `vitest-auto-spy/angular/doubles`                |     27,0 кБ |
 | `vitest-auto-spy/angular/diagnostics`            |      8,2 кБ |
 | `vitest-auto-spy/angular/matchers`               |      3,2 кБ |
@@ -1353,7 +1353,7 @@ README бенчмарка Angular-рендера описывает методи
 | `vitest-auto-spy/setup`                          |     32,6 кБ |
 | `vitest-auto-spy/node`                           |     32,1 кБ |
 | `vitest-auto-spy/dom-stubs`                      |     13,6 кБ |
-| `vitest-auto-spy/rxjs`                           |      3,1 кБ |
+| `vitest-auto-spy/rxjs`                           |      3,2 кБ |
 | `vitest-auto-spy/angular-router`                 |     12,7 кБ |
 | `vitest-auto-spy/angular-http`                   |      4,4 кБ |
 | `vitest-auto-spy/signal-forms`                   |      1,3 кБ |

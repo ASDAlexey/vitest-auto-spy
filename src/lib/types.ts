@@ -6,6 +6,7 @@
  * what the configuration object accepts.
  */
 import type { Mock, MockInstance } from './mock-types';
+import type { ObservablePropertySpyMethods, ObservableStreamMethods } from './observable-method-types';
 
 // ---------------------------------------------------------------------------
 // The rxjs seam
@@ -185,9 +186,7 @@ export type ValueConfig<T> = CompleteValueConfig | ErrorValueConfig | NextValueC
 /**
  * The one helper every method spy carries regardless of what it returns.
  *
- * Kept apart from the three return-type bundles because it is attached at a different place — once,
- * to the spy itself — and because putting it inside any of them would claim it for the observable
- * *properties* that reuse {@link AddObservableSpyMethods}, where nothing attaches it.
+ * Kept apart from the return-type bundles because only callable spies carry it.
  */
 export interface AddThrowHelper {
   /**
@@ -214,34 +213,13 @@ export interface AddThrowHelper {
   failWith(error?: unknown): void;
 }
 
-/** Helpers attached to an `Observable`-returning spy. */
-export interface AddObservableSpyMethods<T, Property extends boolean = false> {
-  /**
-   * Emit `value` — buffered, so a subscription taken afterwards still receives it.
-   *
-   * @remarks
-   * Every helper here exists only once the observable layer is registered: `import
-   * 'vitest-auto-spy/rxjs'` once, in the setup file. Without it they are absent from a method spy
-   * (`… .nextWith is not a function`) and `observablePropsToSpyOn` throws
-   * `Observable spies require rxjs`. The buffer is a `ReplaySubject(1)` and it is *configuration*,
-   * in the sense a `calledWith` chain is — `vi.clearAllMocks()` cannot reach it, so a spy that
-   * outlives its test (a `TestBed` built in `beforeAll`) replays the previous test's value ahead of
-   * whatever this one configured; call `resetAutoSpy(spy)` in `beforeEach` there. Prefer
-   * {@link returnSubject} when the spec drives the stream itself, {@link nextWithPerCall} when each
-   * call needs its own.
-   */
-  nextWith(value?: T): void;
-  /** Emit one value then complete. */
-  nextOneTimeWith(value?: T): void;
-  /** Use `{ mode: 'push' }` on a property spy to run the sequence on its backing subject. */
-  nextWithValues(valuesConfigs: ValueConfig<T>[], ...options: Property extends true ? [options?: { mode: 'push' }] : []): void;
+/** Helpers attached to an Observable-returning method spy. */
+export interface AddObservableSpyMethods<T> extends ObservableStreamMethods<T> {
+  nextWithValues(valuesConfigs: ValueConfig<T>[]): void;
   nextWithPerCall(valuesPerCall?: ValueConfigPerCall<T>[]): SubjectOf<T>[];
-  throwWith(value: unknown): void;
-  complete(): void;
-  returnSubject(): SubjectOf<T>;
 }
 
-/** What an observable *property* spy adds on top of {@link AddObservableSpyMethods}. */
+/** Extra helpers attached to an observable property spy. */
 export interface ObservablePropSpyMethods {
   /**
    * How many subscriptions to this property are open right now — taken, and neither unsubscribed
@@ -750,7 +728,7 @@ export type Spy<T, Options extends SpyOptions = SpyOptions> = AddAccessorsSpies<
       : NonNullable<T[K]> extends Func
         ? AddSpyMethodsByReturnTypes<SelectOverload<NonNullable<T[K]>, Options, K>> | Extract<T[K], null | undefined>
         : NonNullable<T[K]> extends ObservableLike<infer O>
-          ? Extract<T[K], null | undefined> | (AddObservableSpyMethods<O, true> & NonNullable<T[K]> & ObservablePropSpyMethods)
+          ? Extract<T[K], null | undefined> | (NonNullable<T[K]> & ObservablePropertySpyMethods<O>)
           : T[K];
   };
 

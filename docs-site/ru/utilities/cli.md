@@ -1239,7 +1239,7 @@ allow_failure:
 | [Моки и общее окружение](#mocks-and-shared-environments)  | [`module-mock-leak`](#module-mock-leak), [`shared-env-without-restore`](#shared-env-without-restore), [`mock-reset-config-unread`](#mock-reset-config-unread), [`mock-registry-capture-drops-sentinel`](#mock-registry-capture-drops-sentinel)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | [Покрытие](#coverage)                                     | [`coverage-all-removed`](#coverage-all-removed), [`coverage-include-recompiles-globs`](#coverage-include-recompiles-globs), [`coverage-include-misses-bundle`](#coverage-include-misses-bundle)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | [Переход на Vitest 5](#vitest-5-upgrade)                  | [`vitest-5-removed`](#vitest-5-removed), [`vitest-5-deprecated`](#vitest-5-deprecated), [`vitest-5-clear-mocks`](#vitest-5-clear-mocks), [`vitest-5-available`](#vitest-5-available), [`fs-module-cache-not-persisted`](#fs-module-cache-not-persisted), [`vitest-5-bundled-package`](#vitest-5-bundled-package), [`vitest-5-matchers-augmentation`](#vitest-5-matchers-augmentation), [`vitest-5-nested-hoist`](#vitest-5-nested-hoist), [`vitest-5-empty-throw-message`](#vitest-5-empty-throw-message), [`vitest-5-prune-mock-registry`](#vitest-5-prune-mock-registry), [`vitest-5-project-own-server`](#vitest-5-project-own-server), [`vitest-5-extends-restated`](#vitest-5-extends-restated), [`vitest-5-report-path`](#vitest-5-report-path), [`vitest-5-vite-peer`](#vitest-5-vite-peer) |
-| [Эта библиотека](#this-library)                           | [`vitest-entry-without-vitest`](#vitest-entry-without-vitest), [`helper-from-wrong-entry`](#helper-from-wrong-entry), [`no-unawaited-helper`](#no-unawaited-helper), [`no-agent-instructions`](#no-agent-instructions), [`scan-cap-reached`](#scan-cap-reached)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| [Эта библиотека](#this-library)                           | [`vitest-entry-without-vitest`](#vitest-entry-without-vitest), [`helper-from-wrong-entry`](#helper-from-wrong-entry), [`no-unawaited-helper`](#no-unawaited-helper), [`eslint-plugin-legacy-config`](#eslint-plugin-legacy-config), [`no-agent-instructions`](#no-agent-instructions), [`scan-cap-reached`](#scan-cap-reached)                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ### Конфиги TypeScript {#typescript-configs}
 
@@ -2079,6 +2079,35 @@ import { provideAutoSpy } from 'vitest-auto-spy/angular';
 
 Сообщается только вызов, который и начинает, и заканчивает инструкцию. Что именно считается — в разделе
 [Две проверки, которые разрешают имя](#the-two-checks-that-resolve-a-name).
+
+#### `eslint-plugin-legacy-config` {#eslint-plugin-legacy-config}
+
+**Находит** конфиг старого формата ESLint, в котором `vitest-auto-spy` указан как плагин. Заметка.
+
+```json
+{
+  "plugins": ["vitest-auto-spy"]
+}
+```
+
+**Почему важно:** ESLint со старым конфигом ищет пакет `eslint-plugin-vitest-auto-spy`, а не экспорт
+`vitest-auto-spy/eslint-plugin`.
+
+**Как исправить:** перейдите на плоский конфиг. В `eslint.config.mjs` импортируйте плагин и
+зарегистрируйте его под тем же именем:
+
+```js
+import autoSpy from 'vitest-auto-spy/eslint-plugin';
+
+export default [{ plugins: { 'vitest-auto-spy': autoSpy } }];
+```
+
+Проверка читает только корневые `.eslintrc.json`, `.eslintrc` в формате JSON и `eslintConfig` из
+`package.json`. Она смотрит только на массив `plugins` верхнего уровня и не читает `overrides`, YAML
+или JavaScript. Проверка запускается, если `vitest-auto-spy` указан в корневом `package.json`. Она
+пропускает проекты с корневым `eslint.config.*` (`.js`, `.mjs`, `.cjs`, `.ts`, `.mts` или `.cts`), а
+также проекты, в которых пакет `eslint-plugin-vitest-auto-spy` указан как зависимость или доступен
+для загрузки.
 
 #### `no-agent-instructions` {#no-agent-instructions}
 
