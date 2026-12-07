@@ -4,6 +4,7 @@
  * dependencies, so `src/lib/dom-globals.spec.ts` drives the same code with a stand-in.
  */
 import { describe, expect, it } from 'bun:test';
+import * as jsdom from 'jsdom';
 
 import { createJsdomRegistrar, registerDomGlobals } from '../bun-angular';
 
@@ -11,7 +12,7 @@ describe('DOM registrars on bun', () => {
   it('builds a usable jsdom document into a throwaway target', async () => {
     const target: Record<string, unknown> = {};
 
-    await createJsdomRegistrar({ load: () => import('jsdom'), target, url: 'https://example.test/' }).install();
+    await createJsdomRegistrar({ load: () => Promise.resolve(jsdom), target, url: 'https://example.test/' }).install();
 
     const document = target['document'];
 

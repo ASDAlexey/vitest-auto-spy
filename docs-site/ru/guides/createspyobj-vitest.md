@@ -1,6 +1,6 @@
 ---
 title: Аналог jasmine.createSpyObj в Vitest
-description: В Vitest нет createSpyObj. Тот же объект спаев строят createSpyFromClass или createAutoMock - имена берутся из типа, каждый спай типизирован - а существующие вызовы сохраняет createSpyObj из vitest-auto-spy/jasmine.
+description: В Vitest нет createSpyObj. Создайте типизированный спай через createSpyFromClass или createAutoMock либо перенесите вызовы Jasmine на совместимую фабрику из vitest-auto-spy/jasmine.
 ---
 
 # Аналог `jasmine.createSpyObj` в Vitest
@@ -8,21 +8,24 @@ description: В Vitest нет createSpyObj. Тот же объект спаев 
 В Vitest нет `createSpyObj`: `vi.fn()` создаёт по одной функции. Ближайший аналог —
 `createSpyFromClass(CartApi)` из `vitest-auto-spy`. Один вызов строит весь объект спаев, берёт
 имена методов из класса вместо списка строк и типизирует каждый спай по нему. Если есть только
-интерфейс, используйте `createAutoMock<CartApi>()`. Чтобы на время миграции оставить вызовы
-`jasmine.createSpyObj` как есть, импортируйте `createSpyObj` из
-[`vitest-auto-spy/jasmine`](#keep-the-calls-as-they-are).
+интерфейс, используйте `createAutoMock<CartApi>()`.
 
 ```ts
 // Jasmine
-const api = jasmine.createSpyObj<CartApi>('CartApi', ['load', 'save']);
+const api = jasmine.createSpyObj<CartApi>('CartApi', ['load', 'save'], { ready: true });
 api.load.and.returnValue(Promise.resolve([{ sku: 'a', price: 2 }]));
 
 // Vitest
-const api = createSpyFromClass(CartApi);
+const api = createSpyFromClass(CartApi, { overrides: { ready: true } });
 api.load.resolveWith([{ sku: 'a', price: 2 }]);
 ```
 
-Полная спека:
+Чтобы сохранить `jasmine.createSpyObj(...)`, [импортируйте `{ jasmine }`](#keep-the-calls-as-they-are)
+из `vitest-auto-spy/jasmine` и уберите `<CartApi>`. Фабрика выводит имена из переданных аргументов.
+
+Используете Angular `TestBed`? Вот как [подменить провайдер спаем с методом и свойством](#translate-each-createspyobj-form).
+
+Полная спека без Angular:
 
 ```ts
 // cart.spec.ts
@@ -109,6 +112,32 @@ export class Cart {
 
 Все помощники и их варианты для Promise и Observable: [Помощники управления](/ru/core/control-helpers).
 
+**В Angular `TestBed`:** Если тест на Jasmine передавал спай с методом и свойством через `useValue`,
+подмените провайдер с помощью `overrideAutoSpy`. Задайте значение свойства в `overrides`, а ответ
+метода — на спае из `useValue`, прежде чем получать сервис из `TestBed`.
+
+```ts
+import { TestBed } from '@angular/core/testing';
+import { expect, it } from 'vitest';
+import { overrideAutoSpy } from 'vitest-auto-spy/angular';
+
+import { CartApi } from './cart-api';
+
+it('injects the cart API spy', async () => {
+  const provider = overrideAutoSpy(CartApi, { overrides: { ready: true } });
+  provider.useValue.load.resolveWith([{ sku: 'a', price: 2 }]);
+
+  TestBed.configureTestingModule({ providers: [CartApi] });
+  TestBed.overrideProvider(CartApi, provider);
+
+  const injected = TestBed.inject(CartApi);
+  expect(injected.ready).toBe(true);
+  await expect(injected.load('c1')).resolves.toEqual([{ sku: 'a', price: 2 }]);
+});
+```
+
+Полный пример, в котором Angular передаёт спай другому сервису: [Мок сервиса Angular в Vitest](/ru/guides/angular-mock-service).
+
 ## Сравнение с объектом из `vi.fn()`, написанным руками {#compared-with-a-hand-written-vi-fn-object}
 
 Без библиотеки версия `createSpyObj` для Vitest — объектный литерал:
@@ -129,18 +158,19 @@ api.load.mockResolvedValue([{ sku: 'a', price: 2 }]);
 
 ## Оставить вызовы как есть {#keep-the-calls-as-they-are}
 
-`vitest-auto-spy/jasmine` экспортирует `createSpyObj`, который принимает все формы Jasmine, а его
-спаи сохраняют `.and`, `.calls` и `.withArgs`:
+`vitest-auto-spy/jasmine` экспортирует `createSpyObj`, который принимает аргументы в формате
+Jasmine. Спаи сохраняют `.and`, `.calls` и `.withArgs`. Если хотите оставить префикс `jasmine.`,
+импортируйте `{ jasmine }` оттуда же. Ни одна из форм не принимает прежний аргумент типа `<CartApi>`:
 
 ```ts
 import { expect, it } from 'vitest';
-import { createSpyObj } from 'vitest-auto-spy/jasmine';
+import { jasmine } from 'vitest-auto-spy/jasmine';
 
 import { Cart } from './cart';
 import type { CartApi } from './cart-api';
 
 it('adds up the loaded items', async () => {
-  const api = createSpyObj('CartApi', ['load', 'save']);
+  const api = jasmine.createSpyObj('CartApi', ['load', 'save'], { ready: true });
   api.load.and.returnValue(Promise.resolve([{ sku: 'a', price: 2 }]));
 
   await expect(new Cart(api as unknown as CartApi).total('c1')).resolves.toBe(2);

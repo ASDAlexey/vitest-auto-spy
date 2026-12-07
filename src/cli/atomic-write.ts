@@ -1,7 +1,6 @@
-import { mkdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
-
-let counter = 0;
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 const OWNER_WRITE = 0o200;
 
@@ -28,15 +27,19 @@ export function writeFileAtomic(path: string, text: string): void {
     throw Object.assign(new Error(`EACCES: ${target} is read-only, so it was left as it is`), { code: 'EACCES' });
   }
 
-  const temporary = join(dirname(target), `.${basename(target)}.${process.pid}.${(counter += 1)}.tmp`);
+  const temporary = join(dirname(target), `.vitest-auto-spy.${randomUUID()}.tmp`);
 
   mkdirSync(dirname(target), { recursive: true });
 
   try {
-    writeFileSync(temporary, text, mode === undefined ? 'utf8' : { encoding: 'utf8', mode });
+    writeFileSync(temporary, text, { encoding: 'utf8', mode });
     renameSync(temporary, target);
   } catch (error) {
-    rmSync(temporary, { force: true });
+    try {
+      unlinkSync(temporary);
+    } catch {
+      // Cleanup must not hide the write or rename error.
+    }
 
     throw error;
   }

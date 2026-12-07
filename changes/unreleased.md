@@ -5,13 +5,17 @@
 > Conventional Commits only when a version has no section there yet), so nothing here is pasted
 > anywhere. See `CONTRIBUTING.md` → "Releasing".
 
-_Last released: **v5.72.0** — the git tag, `package.json` and `CHANGELOG.md` agree._
+_Last released: **v5.73.0**._
 
 ## Staged for the next release
 
 <!-- Add user-facing items here as work lands, mirroring `## [Unreleased]` in the root CHANGELOG. -->
 
-- Typed statics through `createSpyClass(Class, config, { statics: true })` and symbol-keyed members in `explainSpy`.
-- `blockNetwork` next to MSW 3 `setupServer()`, per-test console records under `test.concurrent`, and Storybook's `expect` accepting auto-spies.
-- `mockDeep` chaining and `settledResults` seeding on Bun and `node:test`.
-- `prefer-set-inputs` quiet in files that never render, and the Analog 2.9.0 cache bound in `doctor` and `perf`.
+- NestJS `injectSpy` can check the listed `requireMethods` before a test configures them.
+- Observable properties support `nextWithValues(values, { mode: 'push' })` for current subscribers. Closing a subject held before reset does not detach those subscribers.
+- The ESLint plugin adds `matcherRegisteringHelpers`, `installOnceHelpers`, `no-mock-return-value-over-called-with`, and `prefer-typed-overrides`.
+- `doctor` checks legacy ESLint plugin names and more Angular constructors without mistaking commented decorators for real ones.
+- The performance reporter can include optional `eventLoopUtilization` readings from the local probe in raw JSON.
+- The documentation adds migration and testing recipes, and publishes individual Markdown downloads without duplicate HTML pages.
+
+- CLI file updates handle long filenames and preserve the original write error if temporary cleanup fails.

@@ -12,6 +12,8 @@ npm ci
 
 ## Development workflow
 
+Install a stable Rust toolchain with Cargo for `npm run rule-counts:check` in the gate and for `npm run docs:a11y` after building the site. These checks do not run when consumers install the npm package.
+
 | Command                           | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm test`                        | Run the test suite once                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -205,6 +207,7 @@ root, and its dependencies install on their own (`npm ci --prefix docs-site`, th
 
 - `npm run dev` and `npm run preview`, run from `docs-site/`, serve the site; `predev` runs the
   Russian page sync first, and `prebuild` also regenerates the LLM files.
+- CI and Pages run the same site build and static accessibility check. Run `npm run docs:a11y` from the repository root to check the built HTML locally; jsdom does not measure color contrast.
 - Link checking runs as the `postbuild` hook (`check-docs-links.mjs`) over the built HTML, so a
   broken link — cross-page or a dead `#fragment` — fails only at `bun run build`; `dev` and
   `preview` never check links.

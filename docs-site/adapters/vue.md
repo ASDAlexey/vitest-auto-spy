@@ -1,18 +1,14 @@
 ---
 title: Vue / Pinia
-description: provideAutoSpy builds a global.provide map for @vue/test-utils, and createSpyFromClass spies a class-based Pinia store.
+description: Replace Vue services and Pinia stores with typed spies in component tests, including setup stores made with defineStore.
 ---
 
 # Vue / Pinia
 
-`vitest-auto-spy/vue` gives a mounted component a spy instead of a real service. A spy is a
-stand-in object: every method records its calls and returns what you set. You need it when a
-component gets a class-based service through `provide` / `inject`, or uses a Pinia store written as
-a class.
-
-`vitest-auto-spy/vue` is an entry: the import path you use in Vue specs. Besides `provideAutoSpy`, it
-exports the core API of the library: `createSpyFromClass`, `createAutoMock`, the `Spy<T>` type,
-`asInstance`, `resetAutoSpy` and the rest.
+Use `vitest-auto-spy/vue` to replace an injected service or a Pinia store in a component test.
+For a [Pinia setup store](#a-pinia-setup-store), mock `useCartStore` to return a typed double with
+`createAutoMock`. For a [class-based store](#a-class-based-pinia-store) or an injected service like
+the one below, use `createSpyFromClass`.
 
 ```ts
 import { mount } from '@vue/test-utils';
@@ -72,8 +68,8 @@ const provide = { [UserServiceKey]: users, [CartKey]: cart };
 
 ## A class-based Pinia store
 
-A store written as a class is an ordinary class, so `createSpyFromClass` turns every action and
-getter into a spy:
+Use `createSpyFromClass` for a store written as a class. It spies on methods such as `checkout` and
+`itemCount`:
 
 ```ts
 import { expect, it } from 'vitest';
@@ -94,6 +90,8 @@ it('drives the store the component talks to', async () => {
 ```
 
 An action you did not configure records the call and returns `undefined`. No real store code runs.
+If the component gets the store with `inject(CartKey)`, pass the spy to `mount` with
+`global: { provide: { [CartKey]: cart } }`.
 
 Methods become spies automatically. A real `get` accessor (`get total() { … }`) does not. To control
 one, list it in `gettersToSpyOn` and set its value through `accessorSpies`:

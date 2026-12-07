@@ -35,8 +35,8 @@ features:
   - title: Сделано для Angular
     details: 'provideAutoSpy и injectSpy для TestBed, поверхностный рендер, сигналы, ресурсы, роутер, HTTP и сигнальные формы. mockElementRefProp заменяет настройку запроса элемента одним вызовом, createWindowSpies проверяет вызовы браузера. Работает с zoneless и zone.js.'
     link: /ru/adapters/angular
-  - title: NestJS, React, Vue и Svelte
-    details: 'В NestJS опция requireMethods сразу покажет, если вместо спая вы получили настоящий сервис. У Vue, React и Svelte свои точки входа.'
+  - title: Проверьте методы спая в NestJS
+    details: 'В NestJS вызов injectSpy с requireMethods бросает ошибку, если указанный метод отсутствует или не является моком vitest-auto-spy.'
     link: /ru/adapters/nestjs
   - title: HTTP-тесты Nest без приложения
     details: 'createHttpExecutionContext создаёт HTTP-контекст; invokeNestParamDecorator проверяет фабрику пользовательского параметра с сохранёнными данными, без запуска Nest.'
@@ -44,9 +44,9 @@ features:
   - title: Строгий режим вместо undefined
     details: 'С strict true метод, который вы забыли настроить, бросает ошибку вместо undefined и называет класс, метод и аргументы.'
     link: /ru/core/strict-mode
-  - title: Узнайте, когда закончилась подписка
-    details: Оберните поток через createSubscriptionLog и проверьте, когда подписка началась и когда завершилась.
-    link: /ru/runtimes/rxjs#check-for-a-missing-unsubscribe-subscribercount
+  - title: Управляйте потоком и проверяйте подписки
+    details: 'Режим push в nextWithValues отправляет значения текущим подписчикам Observable-свойства спая; createSubscriptionLog показывает, когда подписки начинаются и завершаются.'
+    link: /ru/runtimes/rxjs#nextwith-pushes-nextwithvalues-republishes
   - title: Найдите директиву в тесте Angular
     details: 'findDirective возвращает экземпляр директивы из фикстуры Vitest или Bun и бросает ошибку, если совпадений нет или их несколько.'
     link: /ru/adapters/angular#a-host-for-a-directive-under-test
@@ -54,7 +54,7 @@ features:
     details: 'Режим passthrough: "unmatched" вызывает исходный метод, если нет подходящего правила calledWith и ответа по умолчанию.'
     link: /ru/core/passthrough
   - title: Правила линтера и кодмод
-    details: 'Плагин ESLint подсвечивает хрупкие приёмы в тестах прямо при наборе. Кодмод переводит тесты с jest-auto-spies на эту библиотеку и сначала показывает diff.'
+    details: 'Линтер замечает конфликт mockReturnValue с calledWith и нетипизированные overrides в Angular; списки matcherRegisteringHelpers и installOnceHelpers разрешают вызовы настройки в vitest/require-hook, а кодмод показывает правки перед миграцией с jest-auto-spies.'
     link: /ru/utilities/eslint-plugin
   - title: Утечку ловит тот тест, который её оставил
     details: 'setupAutoSpy ловит то, что один тест оставил следующему - глобальные значения, которые не вернули, забытые таймеры, вывод в консоль, настоящие сетевые запросы. Каждый отчёт называет тест, файл и способ исправить.'
@@ -63,7 +63,7 @@ features:
     details: Подмените fetch через spyOnGlobal('fetch'), не вызывая оригинал; если подключён setupAutoSpy, он восстановит fetch после теста.
     link: /ru/utilities/setup#answering-a-stubbed-fetch-—-stubresponse
   - title: Какой тест медленный и почему
-    details: 'npx vitest-auto-spy perf находит медленные файлы тестов, перемеряет каждый отдельно и показывает, куда ушло время. С флагом --gate он валит CI на таких файлах.'
+    details: 'npx vitest-auto-spy perf находит медленные файлы тестов и показывает, куда ушло время. Флаг --gate запускает подозрительные файлы повторно и роняет CI, если замедление подтвердилось.'
     link: /ru/utilities/cli#the-gate
 ---
 
@@ -150,9 +150,9 @@ import { createSpyFromClass } from 'vitest-auto-spy/rstest'; // Rstest
 
 ## Какой тест медленный и почему
 
-Vitest печатает один `Duration` на весь прогон. `perf` показывает файлы тестов, которые правда
-медленные, перемеряет каждый отдельно и показывает, куда ушло время процессора. Запускайте локально
-или в CI:
+Vitest печатает один `Duration` на весь прогон. `perf` показывает, какие файлы тестов работают
+медленно и на что уходит время. С `--gate` команда запускает подозрительные файлы повторно и
+завершается с ошибкой, если замедление подтвердилось:
 
 ```bash
 npx vitest-auto-spy perf --gate

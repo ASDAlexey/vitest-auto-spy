@@ -5,9 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { writeFileAtomic } from './atomic-write';
 import { createTempRepo, linkInRepo, removeTempRepos } from './temp-repo';
 
-afterEach(() => {
-  removeTempRepos();
-});
+afterEach(removeTempRepos);
 
 describe('writeFileAtomic', () => {
   it('creates the parent directories and leaves no temporary file behind', () => {
@@ -19,14 +17,23 @@ describe('writeFileAtomic', () => {
     expect(readdirSync(join(root, 'a/b'))).toEqual(['c.ts']);
   });
 
-  it('replaces an existing file and keeps its mode', () => {
+  it('replaces an existing file and leaves no temporary file behind', () => {
+    const root = createTempRepo({ 'run.sh': 'old' });
+    const path = join(root, 'run.sh');
+
+    writeFileAtomic(path, 'new');
+
+    expect(readFileSync(path, 'utf8')).toBe('new');
+    expect(readdirSync(root)).toEqual(['run.sh']);
+  });
+
+  it.skipIf(process.platform === 'win32')('keeps the mode of an existing file', () => {
     const root = createTempRepo({ 'run.sh': 'old' });
     const path = join(root, 'run.sh');
 
     chmodSync(path, 0o755);
     writeFileAtomic(path, 'new');
 
-    expect(readFileSync(path, 'utf8')).toBe('new');
     expect(statSync(path).mode & 0o777).toBe(0o755);
   });
 
@@ -36,11 +43,15 @@ describe('writeFileAtomic', () => {
 
     chmodSync(path, 0o444);
 
-    expect(() => writeFileAtomic(path, 'new')).toThrow(/read-only/);
-    expect(readFileSync(path, 'utf8')).toBe('old');
-    expect(readdirSync(root)).toEqual(['locked.ts']);
-
-    chmodSync(path, 0o644);
+    try {
+      expect(() => writeFileAtomic(path, 'new')).toThrow(
+        expect.objectContaining({ code: 'EACCES', message: expect.stringContaining('read-only') }),
+      );
+      expect(readFileSync(path, 'utf8')).toBe('old');
+      expect(readdirSync(root)).toEqual(['locked.ts']);
+    } finally {
+      chmodSync(path, 0o644);
+    }
   });
 
   it('writes through a symlink rather than replacing it', () => {
@@ -50,6 +61,24 @@ describe('writeFileAtomic', () => {
     writeFileAtomic(join(root, 'link.ts'), 'new');
 
     expect(readFileSync(join(root, 'real.ts'), 'utf8')).toBe('new');
+  });
+
+  it('replaces a file at the filesystem name limit', () => {
+    const name = 'a'.repeat(255);
+    const root = createTempRepo({ [name]: 'old' });
+    const path = join(root, name);
+
+    writeFileAtomic(path, 'new');
+
+    expect(readFileSync(path, 'utf8')).toBe('new');
+    expect(readdirSync(root)).toEqual([name]);
+  });
+
+  it('preserves the rename error when the destination name is too long', () => {
+    const root = createTempRepo({});
+
+    expect(() => writeFileAtomic(join(root, 'a'.repeat(256)), 'new')).toThrow(expect.objectContaining({ syscall: 'rename' }));
+    expect(readdirSync(root)).toEqual([]);
   });
 
   it('removes the temporary file and rethrows when the rename fails', () => {

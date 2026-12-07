@@ -8,6 +8,8 @@ Source: https://asdalexey.github.io/vitest-auto-spy/ru/core/installation
 npm i -D vitest-auto-spy
 ```
 
+См. [опубликованные версии на npm](https://www.npmjs.com/package/vitest-auto-spy?activeTab=versions).
+
 Минорные версии выходят часто. Что может поменять релиз каждого вида и как зафиксировать версию,
 объясняет раздел [Частота релизов](https://asdalexey.github.io/vitest-auto-spy/ru/core/installation#release-cadence).
 
@@ -332,9 +334,14 @@ GitHub. Как перейти с одного мажора на следующи
 раннера (`vitest-auto-spy`, `/bun`, `/node`, `/rstest`) подключает свою при импорте. До создания
 спая ни один такой импорт не выполнился.
 
-**Что сделать:** импортируйте фабрики из точки входа вашего раннера — в спеке или один раз в
-setup-файле. Сообщение называет распознанный раннер и импорт, который нужно добавить. Таблица — в
-разделе [Точки входа](https://asdalexey.github.io/vitest-auto-spy/ru/core/installation#entry-points).
+**Что сделать:** в обычном тесте на Vitest импортируйте фабрику из корня пакета:
+
+```ts
+import { createSpyFromClass } from 'vitest-auto-spy';
+```
+
+Для другого раннера используйте его точку входа в тесте или один раз в setup-файле. Сообщение об
+ошибке подскажет, какой раннер распознан и какой импорт добавить. См. [Точки входа](https://asdalexey.github.io/vitest-auto-spy/ru/core/installation#entry-points).
 
 ### Две копии тестового модуля Angular
 

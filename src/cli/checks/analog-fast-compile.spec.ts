@@ -63,6 +63,36 @@ describe('constructorInjectedClasses', () => {
     expect(constructorInjectedClasses('export class Plain { constructor(tax: Tax) {} }')).toEqual([]);
   });
 
+  it('only treats @Optional in code as a decorator on a defaulted parameter', () => {
+    const text = [
+      '@Injectable() class BlockComment { constructor(/** Example, @Optional() */ label = "") {} }',
+      '@Injectable() class CommentOnly { constructor(/* @Optional() */) {} }',
+      '@Injectable() class LineComment { constructor(// Example: @Optional()\n label = "") {} }',
+      '@Injectable() class StringDefault { constructor(label = "Example, @Optional()") {} }',
+      '@Injectable() class TemplateDefault { constructor(label = `Example, @Optional()`) {} }',
+      '@Injectable() class RegexDefault { constructor(pattern = /@Optional()/) {} }',
+      '@Injectable() class Optional { constructor(@Optional /* di flag */ () label: string | null = null) {} }',
+    ].join('\n');
+
+    expect(constructorInjectedClasses(text)).toEqual(['Optional']);
+  });
+
+  it('ignores parameter decorators nested in arguments or defaults', () => {
+    const nested = (name: string): string => `() => { class Nested { constructor(@${name}() value: string) {} } return Nested; }`;
+    const text = [
+      `@Injectable() class Argument { constructor(@Custom(${nested('Attribute')}) value: string) {} }`,
+      `@Injectable() class Default { constructor(value = ${nested('Optional')}) {} }`,
+    ].join('\n');
+
+    expect(constructorInjectedClasses(text)).toEqual(['Argument']);
+    expect(defaultedWithoutToken(`value = ${nested('Inject')}`)).toBe(true);
+  });
+
+  it('skips a bare decorator before a token and does not infer a token from an incomplete call', () => {
+    expect(needsTypeToken('@Custom @Inject(TOKEN) value: string')).toBe(false);
+    expect(needsTypeToken('@Inject(TOKEN')).toBe(true);
+  });
+
   it('finds the constructor after members with bodies of their own', () => {
     const text =
       '@Injectable()\nexport class Late {\n  readonly map = { a: "constructor(x: X)" };\n  get x() { return 1; }\n  constructor(@Inject(TOKEN) value: string, @Optional() tax: Tax) {}\n}';
@@ -80,8 +110,18 @@ describe('parameter lists', () => {
     ]);
   });
 
-  it('reads a top-level `=` as a default, an arrow as a type and `@Inject` as a token', () => {
+  it.each([
+    ['LF', '\n'],
+    ['CRLF', '\r\n'],
+  ])('splits parameters after a %s string continuation', (_name, newline) => {
+    const continued = `label = "first\\${newline}line, second"`;
+
+    expect(splitParameters(`${continued}, tax: Tax`)).toEqual([continued, 'tax: Tax']);
+  });
+
+  it('reads a top-level `=` as a default, an arrow as a type and `@Inject` or `@Attribute` as a token', () => {
     expect(needsTypeToken('@Inject(Tax) readonly tax: Tax')).toBe(false);
+    expect(needsTypeToken('@Attribute("role") role: string')).toBe(false);
     expect(needsTypeToken('@Optional() readonly tax: Tax')).toBe(true);
     expect(needsTypeToken('cb: (x: A) => void')).toBe(true);
     expect(needsTypeToken('m: Array<Map<a, b>>')).toBe(true);
@@ -93,6 +133,7 @@ describe('parameter lists', () => {
     expect(defaultedWithoutToken('readonly tax = inject(Tax)')).toBe(true);
     expect(defaultedWithoutToken('@Optional() tax: Tax | null = null')).toBe(true);
     expect(defaultedWithoutToken('@Inject(RATE) rate: number = 1')).toBe(false);
+    expect(defaultedWithoutToken('tax: Tax = "@Inject(TAX)"')).toBe(true);
     expect(defaultedWithoutToken('tax: Tax')).toBe(false);
   });
 });
@@ -149,7 +190,7 @@ describe('checkAnalogFastCompile', () => {
     expect(finding?.fix).toContain('analogjs/analog#2821');
   });
 
-  it.each(['2.8.1', '2.9.0', '2.9.8', '3.0.1', '3.1.0-beta.18'])(
+  it.each(['2.7.5', '2.8.1', '2.9.0', '2.9.8', '3.0.1', '3.1.0-beta.18'])(
     'on %s reports a defaulted component parameter only when no explicit token is present',
     (analog) => {
       const findings = findingsIn(
@@ -158,6 +199,7 @@ describe('checkAnalogFastCompile', () => {
           'src/component.ts': DEFAULTED_COMPONENT,
           'src/typed.ts': COMPONENT,
           'src/explicit.ts': DEFAULTED_COMPONENT.replace('tax: TaxService', '@Inject(TaxService) tax: TaxService'),
+          'src/attribute.ts': COMPONENT.replace('tax: TaxService', '@Attribute("role") role: string | null = null'),
         },
         analog,
       );
@@ -169,16 +211,48 @@ describe('checkAnalogFastCompile', () => {
     },
   );
 
+  it.each(['2.8.1', '2.9.0'])('on %s only accepts direct Angular imports as explicit tokens', (analog) => {
+    const component = (binding: string, decorator: string): string =>
+      `${binding}\n${DEFAULTED_COMPONENT.replace('tax: TaxService', `${decorator} tax: TaxService`)}`;
+    const findings = findingsIn(
+      {
+        'vite.config.ts': FAST,
+        'src/angular.ts': component("import { Attribute as ReadAttribute, } from '@angular/core';", '@ReadAttribute("role")'),
+        'src/foreign.ts': component("import { makeDecorator as Attribute } from '@example/di';", '@Attribute("role")'),
+        'src/default.ts': component("import Inject, { SomeDecorator } from '@example/di';", '@Inject(TAX)'),
+        'src/qualified.ts': component("import * as framework from '@example/di';", '@framework.Attribute("role")'),
+        'src/type.ts': component("import type { Attribute } from '@angular/core';", '@Attribute("role")'),
+      },
+      analog,
+    );
+
+    expect(findings[0]?.details).toEqual([
+      'src/default.ts: CartComponent',
+      'src/foreign.ts: CartComponent',
+      'src/qualified.ts: CartComponent',
+      'src/type.ts: CartComponent',
+    ]);
+  });
+
   it('below 2.9.0 reports a defaulted @Optional service parameter but not a plain inject() default', () => {
     const defaulted = CART.replace('private readonly tax: TaxService', 'private readonly tax = inject(TaxService)');
     const optional = CART.replace('private readonly tax: TaxService', '@Optional () private readonly tax: TaxService = null');
     const explicit = optional.replace('@Optional ()', '@Optional() @Inject(TaxService)');
+    const angular = `import { Optional as AllowMissing } from '@angular/core';\n${optional.replace('@Optional', '@AllowMissing')}`;
+    const foreign = `import { Optional } from '@example/di';\n${optional}`;
     const findings = findingsIn(
-      { 'vite.config.ts': FAST, 'src/optional.ts': optional, 'src/defaulted.ts': defaulted, 'src/explicit.ts': explicit },
+      {
+        'vite.config.ts': FAST,
+        'src/optional.ts': optional,
+        'src/defaulted.ts': defaulted,
+        'src/explicit.ts': explicit,
+        'src/angular.ts': angular,
+        'src/foreign.ts': foreign,
+      },
       '2.8.1',
     );
 
-    expect(findings).toEqual([expect.objectContaining({ details: ['src/optional.ts: CartService'] })]);
+    expect(findings).toEqual([expect.objectContaining({ details: ['src/angular.ts: CartService', 'src/optional.ts: CartService'] })]);
     expect(findings[0]?.fix).toContain('That does not fix defaulted parameters');
   });
 

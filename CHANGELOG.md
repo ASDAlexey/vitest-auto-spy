@@ -14,17 +14,17 @@ The latest released version here must always match the one published on
 
 - Docs: a migration guide from `vitest-mock-extended`, two short guides for common searches (mocking an Angular service in Vitest; the `jasmine.createSpyObj` equivalent), an end-to-end Pinia setup store recipe, NestJS test-level and database/config token recipes, a cached `perf --gate` CI job, and an animated codemod scene.
 
-- NestJS `injectSpy(moduleRef, token, { requireMethods: [...] })` checks that the listed methods are auto-spy mocks and fails at lookup if a real method was injected. Calls without the option remain unchecked.
+- NestJS `injectSpy(moduleRef, token, { requireMethods: [...] })` throws if a listed method was not created by the library. Calls without the option remain unchecked.
 
 - `nextWithValues(values, { mode: 'push' })` on an Observable property sends values to current subscribers. Without the option, it keeps replacing the stream for future subscriptions.
 - The ESLint plugin exposes `matcherRegisteringHelpers` and `installOnceHelpers` alongside `hookRegisteringHelpers` for `vitest/require-hook`.
-- `no-mock-return-value-over-called-with` reports a direct return stub that bypasses a configured argument branch. `prefer-typed-overrides` asks you to check a single-use overrides object where it is declared.
+- The ESLint `recommended` config now reports `no-mock-return-value-over-called-with` as an error when a return stub bypasses an argument branch, and `prefer-typed-overrides` as a warning when a single-use overrides object is unchecked.
 - `doctor` reports a legacy ESLint config that names this plugin as if it were a standalone `eslint-plugin-*` package. Its Analog check also covers defaulted component constructors and legacy defaulted optional parameters.
 
 ### Changed
 
 - The comparison page was re-checked on 2026-12-06 against vitest-mock-extended 6, @suites/unit 4, ng-mocks 14.18 and Vitest 5, with download counts for one week.
-- The installation page shows the latest release and its date, explains the release cadence and how to pin a version, and covers "No mock adapter registered" under Troubleshooting. The tarball figures on the performance page are re-measured from the published 5.73.0.
+- The installation page shows the version and date of the release in the docs build, links to the npm registry for the latest version, and explains how to pin a version and fix "No mock adapter registered". The tarball figures on the performance page are re-measured from the published 5.73.0.
 - The Angular page shows `mockSignalProp` and an Observable sequence that ends in an error right after the first example. The getting-started example now runs in the test suite.
 - The type-error guide explains the compiler message for a wrong `observablePropsToSpyOn` key. The error table separates the runtime causes of "nextWith is not a function".
 - Editorial pass over the control helpers, `createSpyFromClass`, setup and CLI pages in both languages.
@@ -34,10 +34,16 @@ The latest released version here must always match the one published on
 - `vitest-auto-spy --help` lists the commands. Run a command with `--help` to see its options and examples without the other commands' options.
 - The two new diagnostics links add 322 bytes to the bundled import graph of `/signal-forms` and `/zone`. `/nestjs` grows by 114 bytes min+gzip for the opt-in provider check. No entry imports an additional module.
 
-- Against 5.73.0, `/rxjs` adds 210 B min+gzip and 1,759 B to its import graph for pushing sequences into subscribed properties. `/eslint-plugin` adds 1,597 B min+gzip for the two rules and helper lists. `/perf-reporter` adds 76 B min+gzip for the optional `eventLoopUtilization` report field used by the local probe. None of these entries imports an extra module.
+- Compared with the published 5.73.0 package, `/rxjs` adds 210 B min+gzip for sending sequences to current subscribers. `/eslint-plugin` adds 1,597 B for the two rules and helper lists. `/perf-reporter` adds 76 B to preserve optional `eventLoopUtilization` readings from the local probe in the raw JSON report. None of these entries imports an extra module.
 
 ### Fixed
 
+- `calledWith` compares regular expressions by pattern and flags even if a subclass overrides `toString()`.
+- `codemod --verify` uses the singular when it reports one file or one transform pattern.
+- An Observable property continues to receive new values when a subject retained from before `resetAutoSpy` closes.
+- The Analog check in `doctor` ignores decorator names in comments and strings and accepts `@Attribute` as an explicit constructor token. It also ignores decorators nested inside another expression and reads parameters after a continued string.
+- CLI file updates can replace files at the filesystem name limit and preserve the original error if temporary-file cleanup also fails.
+- Markdown downloads are no longer rendered as duplicate pages or listed in the sitemap.
 - The npm registry readme is the English `README.md` again. The Russian translation moved to `README-ru.md`, so npm no longer picks it at publish time.
 - ESLint rule counts match the plugin everywhere: 61 rules, with 47 `error` and 14 `warn` in `recommended`. A new `rule-counts:check` keeps them in sync.
 - The docs theme switch has an accessible name, and the home page has a main landmark in the static HTML. The RxJS sequence example no longer completes after an error.

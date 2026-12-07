@@ -10,14 +10,14 @@
  * The `renderPerf --gate` sections at the end are the same rules end to end — exit codes, printed
  * lines, the confirmation pass faked — which is what a CI job actually runs.
  */
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type GateRequest, renderPerf } from './perf';
 import { PERF_BASELINE_VERSION, writeBaseline } from './perf-baseline';
 import { baselineRequest } from './perf-baseline.mock';
 import type { PerfCase, PerfFile, PerfRun } from './perf-data';
-import { cleanRepo, file, ordinary, recorder, run } from './perf-fixtures';
+import { cleanRepo, file, ordinary, recorder, run as reportRun } from './perf-fixtures';
 import {
   GATE_DEFAULTS,
   type GateCandidate,
@@ -46,7 +46,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const ROOT = '/repo';
+const ROOT = resolve('/repo');
+const run = (over: Partial<PerfRun>): PerfRun => reportRun({ root: ROOT, ...over });
 
 const slowBody = (name: string, ms: number): PerfCase[] => [{ name, ms }];
 
@@ -57,7 +58,10 @@ const slowSubject = (): PerfFile => file(join(ROOT, 'src/slow.spec.ts'), { tests
 
 describe('measuredFiles', () => {
   it('keys by repository-relative path and drops anything outside the repository', () => {
-    const measured = measuredFiles(run({ files: [file(join(ROOT, 'src/a.spec.ts')), file('/elsewhere/b.spec.ts'), file(ROOT)] }), ROOT);
+    const measured = measuredFiles(
+      run({ files: [file(join(ROOT, 'src/a.spec.ts'), { project: 'dom' }), file(resolve('/elsewhere/b.spec.ts')), file(ROOT)] }),
+      ROOT,
+    );
 
     expect([...measured.keys()]).toEqual(['src/a.spec.ts']);
   });
@@ -421,26 +425,30 @@ describe('renderPerf --gate', () => {
     expect(io.stdout.join('\n')).toContain('perf gate: nothing over budget');
   });
 
-  it('fails on a slow test body that is still slow when it is re-measured on its own', () => {
-    const root = cleanRepo(1);
-    const io = recorder();
-    const slow = spec(root, 'src/case-0.spec.ts', { tests: 4_000, testCount: 3, cases: [{ name: 'suite > waits', ms: 3_900 }] });
-    const source: PerfSource = sourceOf(root, slow);
-    const remeasure = (): PerfSource => ({
-      ok: true,
-      run: run({ root, files: [spec(root, 'src/case-0.spec.ts', { tests: 3_800, cases: [{ name: 'suite > waits', ms: 3_700 }] })] }),
-      runFailed: false,
-    });
+  it.each([{ project: undefined }, { project: 'unit' }])(
+    'fails on a slow test from an unnamed report when confirmed with project $project',
+    ({ project }) => {
+      const root = cleanRepo(1);
+      const io = recorder();
+      const slow = spec(root, 'src/case-0.spec.ts', { tests: 4_000, testCount: 3, cases: [{ name: 'suite > waits', ms: 3_900 }] });
+      const source: PerfSource = sourceOf(root, slow);
+      const confirmed = spec(root, 'src/case-0.spec.ts', { tests: 3_800, cases: [{ name: 'suite > waits', ms: 3_700 }] });
+      const remeasure = (): PerfSource => ({
+        ok: true,
+        run: run({ root, files: [project === undefined ? confirmed : { ...confirmed, project }] }),
+        runFailed: false,
+      });
 
-    expect(renderPerf(source, readProfile(root), io, { gate: gateOf({ remeasure }) })).toBe(1);
+      expect(renderPerf(source, readProfile(root), io, { gate: gateOf({ remeasure }) })).toBe(1);
 
-    const out = io.stdout.join('\n');
+      const out = io.stdout.join('\n');
 
-    expect(out).toContain('perf gate: re-measuring 1 file');
-    expect(out).toContain('error  perf-gate-slow-test src/case-0.spec.ts');
-    expect(out).toContain('`suite > waits` spent 3.90s in its body');
-    expect(out).toContain('Re-measured on its own: 3.70s, still over budget');
-  });
+      expect(out).toContain('perf gate: re-measuring 1 file');
+      expect(out).toContain('error  perf-gate-slow-test src/case-0.spec.ts');
+      expect(out).toContain('`suite > waits` spent 3.90s in its body');
+      expect(out).toContain('Re-measured on its own: 3.70s, still over budget');
+    },
+  );
 
   it('drops a candidate the second measurement does not reproduce, and exits 0', () => {
     const root = cleanRepo(1);
@@ -563,26 +571,24 @@ describe('renderPerf, the wording of the two plurals', () => {
 });
 
 describe('renderPerf, a report measured somewhere else', () => {
+  const paths = ['src/case-0.spec.ts', 'src/case-1.spec.ts'];
   const elsewhere = (prefix: string): PerfRun =>
-    run({
-      root: prefix,
-      wall: 1_000,
-      files: [`${prefix}/src/case-0.spec.ts`, `${prefix}/src/case-1.spec.ts`].map((path) => file(path, { tests: 100 })),
-    });
+    run({ root: prefix, wall: 1_000, files: paths.map((path) => file(`${prefix}/${path}`, { tests: 100 })) });
 
-  it('re-bases the paths onto the working directory, because CI clones somewhere else than a laptop', () => {
-    const root = cleanRepo(2);
+  it.each(['/builds/group/project', 'C:/builds/group/project'])('re-bases a report from %s onto the working directory', (prefix) => {
+    const root = cleanRepo(paths.length);
     const io = recorder();
-    const source: PerfSource = { ok: true, run: elsewhere('/builds/group/project'), runFailed: false };
+    const source: PerfSource = { ok: true, run: elsewhere(prefix), runFailed: false };
+    const gate = { ...NO_REMEASURE_GATE, options: { ...GATE_DEFAULTS, only: paths } };
 
-    expect(renderPerf(source, readProfile(root), io, { gate: NO_REMEASURE_GATE })).toBe(0);
+    expect(renderPerf(source, readProfile(root), io, { gate })).toBe(0);
     expect(io.stdout.join('\n')).toContain('perf gate: nothing over budget');
   });
 
   it('refuses when even the report’s own root does not place the files here, instead of printing an all-clear', () => {
     const root = cleanRepo(1);
     const io = recorder();
-    const orphan = run({ root: '', wall: 1_000, files: [file('/elsewhere/src/a.spec.ts', { tests: 9_000 })] });
+    const orphan = run({ root: '', wall: 1_000, files: [file(resolve('/elsewhere/src/a.spec.ts'), { tests: 9_000 })] });
 
     expect(
       renderPerf({ ok: true, run: orphan, runFailed: false }, readProfile(root), io, {
@@ -736,13 +742,14 @@ describe('fastestRun', () => {
   });
 
   it("keeps each file's fastest reading, the first run's other fields, and a file only a later run measured", () => {
+    const firstRoot = resolve('/first');
     const first = run({
-      root: '/first',
+      root: firstRoot,
       wall: 9_000,
       files: [file(join(ROOT, 'src/a.spec.ts'), { tests: 500 }), file(join(ROOT, 'src/b.spec.ts'), { tests: 200 })],
     });
     const later = run({
-      root: '/later',
+      root: resolve('/later'),
       files: [
         file(join(ROOT, 'src/a.spec.ts'), { tests: 300 }),
         file(join(ROOT, 'src/b.spec.ts'), { tests: 400 }),
@@ -752,7 +759,7 @@ describe('fastestRun', () => {
     const last = run({ files: [file(join(ROOT, 'src/a.spec.ts'), { tests: 350 }), file(join(ROOT, 'src/c.spec.ts'), { tests: 600 })] });
     const fastest = fastestRun([first, later, last]);
 
-    expect(fastest).toMatchObject({ root: '/first', wall: 9_000 });
+    expect(fastest).toMatchObject({ root: firstRoot, wall: 9_000 });
     expect(fastest?.files.map((entry) => [entry.file, entry.tests])).toEqual([
       [join(ROOT, 'src/a.spec.ts'), 300],
       [join(ROOT, 'src/b.spec.ts'), 200],

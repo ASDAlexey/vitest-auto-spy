@@ -1,12 +1,16 @@
 import type { Profile } from '../profile';
 import type { Finding } from '../report';
-import { type SourceGraph, type TextPass, inOnePass } from './graph';
+import { type SourceGraph, type TextPass, codeOnly, inOnePass } from './graph';
 import { type Span, isInsideLiteral, literalSpans } from './literals';
 import { installedVersionOf, isBelow, isKey, isRunnerConfig, runnerConfigKeys } from './vitest-5-facts';
 
 const DECORATOR = /@(Injectable|Service|Component)\s*\(/g;
 const CLASS_HEAD = /^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([$A-Z_a-z][\w$]*)[^{]*{/;
 const CONSTRUCTOR = /constructor\s*\(/y;
+const PARAMETER_DECORATOR = /\s*@([$A-Z_a-z][\w$]*(?:\s*\.\s*[$A-Z_a-z][\w$]*)*)\s*(\()?/y;
+const IMPORT_BINDINGS =
+  /(?<![\w$.])import\b\s*(type\s+)?(?:([$A-Z_a-z][\w$]*)(?:\s*,\s*|(?=\s+from\b)))?(?:\*\s*as\s+([$A-Z_a-z][\w$]*)|{([^{}]*)})?\s*from\s*(" *"|' *')/g;
+const NAMED_BINDING = /^(type\s+)?([$A-Z_a-z][\w$]*|" *"|' *')(?:\s+as\s+([$A-Z_a-z][\w$]*))?$/;
 const SHOWN = 10;
 const ANALOG_PLUGIN = '@analogjs/vite-plugin-angular';
 const CTOR_PARAMETERS_FROM = [2, 9, 0];
@@ -43,23 +47,30 @@ export function closingIndex(text: string, spans: readonly Span[], open: number)
   return -1;
 }
 
-/** Top-level pieces of a parameter list, split at commas outside brackets and type arguments. */
-export function splitParameters(list: string): string[] {
-  const pieces: string[] = [];
+function* topLevelSeparators(code: string, separator: ',' | '='): Generator<number> {
   let depth = 0;
-  let start = 0;
 
-  for (let index = 0; index < list.length; index += 1) {
-    const char = list.charAt(index);
+  for (let index = 0; index < code.length; index += 1) {
+    const char = code.charAt(index);
 
     if (OPENERS.has(char)) {
       depth += 1;
-    } else if (CLOSERS.has(char) && list.charAt(index - 1) !== '=') {
+    } else if (CLOSERS.has(char) && code.charAt(index - 1) !== '=') {
       depth -= 1;
-    } else if (char === ',' && depth === 0) {
-      pieces.push(list.slice(start, index));
-      start = index + 1;
+    } else if (depth === 0 && char === separator) {
+      yield index;
     }
+  }
+}
+
+/** Top-level pieces of a parameter list, split at commas outside brackets and type arguments. */
+export function splitParameters(list: string): string[] {
+  const pieces: string[] = [];
+  let start = 0;
+
+  for (const index of topLevelSeparators(codeOnly(list), ',')) {
+    pieces.push(list.slice(start, index));
+    start = index + 1;
   }
 
   pieces.push(list.slice(start));
@@ -67,31 +78,94 @@ export function splitParameters(list: string): string[] {
   return pieces.map((piece) => piece.trim()).filter((piece) => piece !== '');
 }
 
-/** `@Inject(X)` survives as parameter metadata; a default stops `Function.length`, which Angular reads. */
-export function needsTypeToken(parameter: string): boolean {
-  let depth = 0;
-
-  if (/@Inject\s*\(/.test(parameter)) {
-    return false;
-  }
-
-  for (let index = 0; index < parameter.length; index += 1) {
-    const char = parameter.charAt(index);
-
-    if (OPENERS.has(char)) {
-      depth += 1;
-    } else if (CLOSERS.has(char) && parameter.charAt(index - 1) !== '=') {
-      depth -= 1;
-    } else if (char === '=' && depth === 0 && parameter.charAt(index + 1) !== '>') {
-      return false;
+function hasDefaultValue(code: string): boolean {
+  for (const index of topLevelSeparators(code, '=')) {
+    if (code.charAt(index + 1) !== '>') {
+      return true;
     }
   }
 
-  return true;
+  return false;
+}
+
+function importedNames(text: string): ReadonlyMap<string, string> {
+  const names = new Map<string, string>();
+
+  for (const match of codeOnly(text).matchAll(IMPORT_BINDINGS)) {
+    const [, typeOnly, defaultName, namespace, named, module] = match;
+    const end = match.index + match[0].length;
+    const angular = typeOnly === undefined && text.slice(end - String(module).length + 1, end - 1) === '@angular/core';
+
+    for (const name of [defaultName, namespace]) {
+      if (name !== undefined) {
+        names.set(name, '');
+      }
+    }
+
+    for (const binding of named?.split(',') ?? []) {
+      const parsed = NAMED_BINDING.exec(binding.trim());
+
+      if (parsed !== null) {
+        const [, typeOnlyBinding, original, local] = parsed;
+
+        names.set(local ?? String(original), angular && typeOnlyBinding === undefined ? String(original) : '');
+      }
+    }
+  }
+
+  return names;
+}
+
+function parameterDecorators(code: string, imports?: ReadonlyMap<string, string>): ReadonlySet<string> {
+  const names = new Set<string>();
+  const decorator = new RegExp(PARAMETER_DECORATOR);
+
+  for (let match = decorator.exec(code); match !== null; match = decorator.exec(code)) {
+    if (match[2] === undefined) {
+      continue;
+    }
+
+    const end = closingIndex(code, [], decorator.lastIndex - 1);
+
+    if (end === -1) {
+      break;
+    }
+
+    const name = String(match[1]);
+
+    names.add(imports?.get(name) ?? name);
+    decorator.lastIndex = end + 1;
+  }
+
+  return names;
+}
+
+interface ParameterFacts {
+  needsTypeToken: boolean;
+  defaultedWithoutToken: boolean;
+  optional: boolean;
+}
+
+function parameterFacts(parameter: string, imports?: ReadonlyMap<string, string>): ParameterFacts {
+  const code = codeOnly(parameter);
+  const decorators = parameterDecorators(code, imports);
+  const explicitToken = decorators.has('Inject') || decorators.has('Attribute');
+  const defaulted = hasDefaultValue(code);
+
+  return {
+    needsTypeToken: code.trim() !== '' && !explicitToken && !defaulted,
+    defaultedWithoutToken: !explicitToken && defaulted,
+    optional: decorators.has('Optional'),
+  };
+}
+
+/** Explicit DI tokens survive in metadata; a default stops `Function.length`, which Angular reads. */
+export function needsTypeToken(parameter: string): boolean {
+  return parameterFacts(parameter).needsTypeToken;
 }
 
 export function defaultedWithoutToken(parameter: string): boolean {
-  return !/@Inject\s*\(/.test(parameter) && !needsTypeToken(parameter);
+  return parameterFacts(parameter).defaultedWithoutToken;
 }
 
 /** The parameter list of the constructor declared directly in the body `[open, close]`, if any. */
@@ -125,17 +199,19 @@ function constructorParameters(text: string, spans: readonly Span[], open: numbe
   return undefined;
 }
 
-function breaksBeforeCtorParameters(parameter: string, decorator: string): boolean {
-  if (decorator === 'Component') {
-    return defaultedWithoutToken(parameter);
-  }
+function breaksBeforeCtorParameters(parameter: string, decorator: string, imports: ReadonlyMap<string, string>): boolean {
+  const facts = parameterFacts(parameter, imports);
 
-  return needsTypeToken(parameter) || (/@Optional\s*\(/.test(parameter) && defaultedWithoutToken(parameter));
+  return decorator === 'Component' ? facts.defaultedWithoutToken : facts.needsTypeToken || (facts.optional && facts.defaultedWithoutToken);
+}
+
+function breaksWithCtorParameters(parameter: string, _decorator: string, imports: ReadonlyMap<string, string>): boolean {
+  return parameterFacts(parameter, imports).defaultedWithoutToken;
 }
 
 export function constructorInjectedClasses(
   text: string,
-  breaks: (parameter: string, decorator: string) => boolean = breaksBeforeCtorParameters,
+  breaks: (parameter: string, decorator: string, imports: ReadonlyMap<string, string>) => boolean = breaksBeforeCtorParameters,
 ): string[] {
   if (!/@(?:Injectable|Service|Component)\b/.test(text)) {
     return [];
@@ -143,6 +219,7 @@ export function constructorInjectedClasses(
 
   const spans = literalSpans(text);
   const found: string[] = [];
+  let imports: ReadonlyMap<string, string> | undefined;
 
   for (const match of text.matchAll(DECORATOR)) {
     const argsEnd = closingIndex(text, spans, match.index + match[0].length - 1);
@@ -155,7 +232,13 @@ export function constructorInjectedClasses(
     const bodyOpen = argsEnd + head[0].length;
     const parameters = constructorParameters(text, spans, bodyOpen, closingIndex(text, spans, bodyOpen));
 
-    if (parameters !== undefined && splitParameters(parameters).some((parameter) => breaks(parameter, String(match[1])))) {
+    if (parameters === undefined) {
+      continue;
+    }
+
+    const names = (imports ??= importedNames(text));
+
+    if (splitParameters(parameters).some((parameter) => breaks(parameter, String(match[1]), names))) {
       found.push(String(head[1]));
     }
   }
@@ -191,7 +274,7 @@ export function analogFastCompilePass(graph: SourceGraph, profile?: Profile): Te
     visit: (file, text): void => {
       if (!isRunnerConfig(file)) {
         classes.push(
-          ...constructorInjectedClasses(text, legacy ? breaksBeforeCtorParameters : defaultedWithoutToken).map(
+          ...constructorInjectedClasses(text, legacy ? breaksBeforeCtorParameters : breaksWithCtorParameters).map(
             (name) => `${file}: ${name}`,
           ),
         );

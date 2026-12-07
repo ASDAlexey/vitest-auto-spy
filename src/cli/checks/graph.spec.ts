@@ -34,7 +34,20 @@ describe('codeOnly', () => {
     expect(codeOnly("<p>Don't</p>\nimport('./a');")).toBe("<p>Don'     \nimport('   ');");
   });
 
+  it.each(['\n', '\r', '\r\n'])('blanks a quoted string continued with %j without moving offsets', (newline) => {
+    const body = `start\\${newline} }, =`;
+    const source = `const s = "${body}"; const x = 1;`;
+
+    expect(codeOnly(source)).toBe(`const s = "${' '.repeat(body.length)}"; const x = 1;`);
+    expect(codeOnly(`"\\${newline}", x`)).toBe(`"${' '.repeat(newline.length + 1)}", x`);
+  });
+
+  it.each(['\n', '\r\n'])('stops at %j after an escaped backslash', (newline) => {
+    expect(codeOnly(`'end\\\\${newline}const x = 1;`)).toBe(`'     ${newline}const x = 1;`);
+  });
+
   it('survives unterminated comments and templates, and nested braces in a template expression', () => {
+    expect(codeOnly("const s = 'open")).toBe("const s = '    ");
     expect(codeOnly('a /* open')).toBe('a        ');
     expect(codeOnly('a // open')).toBe('a        ');
     expect(codeOnly('`x ${ {a: `y`} } z` + "q\\"r"')).toBe('`  ${ {a: ` `} }  ` + "    "');
@@ -64,8 +77,15 @@ describe('extractSpecifiers', () => {
     expect(extractSpecifiers(source)).toEqual(['./real']);
   });
 
+  it.each(['\n', '\r\n'])('ignores imports inside quoted strings continued with %j', (newline) => {
+    const source = ['const doc = "continued\\', "import './hidden'\";", "import './real';"].join(newline);
+
+    expect(extractSpecifiers(source)).toEqual(['./real']);
+  });
+
   it('drops a specifier that is not a plain one-line string', () => {
     expect(extractSpecifiers("import x from '';\nimport y from 'unterminated\n")).toEqual([]);
+    expect(extractSpecifiers("import './con\\\ntinued';\nimport './real';")).toEqual(['./real']);
   });
 });
 

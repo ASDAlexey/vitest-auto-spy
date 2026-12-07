@@ -538,37 +538,57 @@ arguments, it rejects **every** call, the matching one included. Its failure nam
 it reads like a mismatch rather than a missing `.mockReturnValue`. That is why it gets its own
 message.
 
-**Limits.** The rule cannot tell a stub you meant to finish from an assertion in the wrong
-vocabulary, so the message names both fixes.
+**Limits.** The rule checks the call's shape, not its import. It cannot tell an unfinished stub
+from a misplaced assertion, so the message names both fixes.
 
 **Severity.** `error`. Green and wrong, and a one-word fix.
 :::
 
 ## no-mock-return-value-over-called-with
 
-`mockReturnValue()` on the spy bypasses a stub for specific arguments, in either order.
+**`error`** · no fix · syntax only
+
+Reports `mockReturnValue()` on a spy that also has a stub for specific arguments. The call on the spy
+replaces its behavior, so the argument-specific stub never runs. The order of the two calls does not matter.
 
 ```ts
-import { createFunctionSpy } from 'vitest-auto-spy';
+import { createAutoMock } from 'vitest-auto-spy';
 
-const load = createFunctionSpy<(id: number) => string>('load');
-load.calledWith(1).mockReturnValue('first');
-load.mockReturnValue('all'); // Reported: load(1) answers 'all'.
+const catalog = createAutoMock<{ load(id: number): string }>();
+catalog.load.calledWith(1).mockReturnValue('first');
+catalog.load.mockReturnValue('all'); // Reported: catalog.load(1) returns 'all'.
 ```
 
-Remove the host `mockReturnValue()` to keep the branch. If every call should return the same value,
-remove the branch instead. The rule has no automatic fix.
+**How to fix.** Remove the call on the spy to keep the special case, or remove the special case if
+every call should return the same value. If you need both, set the default with `returns` and the
+special case with `calledWith`:
 
-The rule checks two adjacent statements right after a `const` initialized with a named library
-import: `createFunctionSpy('name')` or `createAutoMock<T>()` without overrides or options.
-It requires literal arguments and the same spy or dot-accessed member in both statements.
-The `node:test` entry is excluded because it has no native `mockReturnValue()`.
-It also checks `mustBeCalledWith`. It skips `mockReturnValueOnce`, class spies, aliases of the spy,
-and setups split across hooks or separated by other statements.
+```ts
+import { createAutoMock } from 'vitest-auto-spy';
+
+const catalog = createAutoMock<{ load(id: number): string }>(undefined, { returns: { load: 'other' } });
+catalog.load.calledWith(1).mockReturnValue('first');
+catalog.load(1); // 'first'
+catalog.load(2); // 'other'
+```
+
+**What it checks.** The two statements must immediately follow a `const` initialized with
+`createFunctionSpy('name')` or `createAutoMock<T>()` with no arguments. Both statements must use
+literal arguments and target the same spy or the same method accessed with a dot. The rule also
+checks `mustBeCalledWith`. It skips `mockReturnValueOnce`, class spies, aliases of the spy, and setups
+split across hooks or other statements.
+
+Import the factory by name from `vitest-auto-spy`, `vitest-auto-spy/bun`,
+`vitest-auto-spy/bun-angular`, `vitest-auto-spy/rstest`, `vitest-auto-spy/react`,
+`vitest-auto-spy/vue`, or `vitest-auto-spy/svelte` for the rule to recognize it. Renamed named imports
+work, but namespace imports and local re-exports do not.
 
 ## prefer-typed-overrides
 
-Check a `provideAutoSpy` overrides bag at its declaration, where TypeScript can point to the offending key.
+**`warn`** · no fix · syntax only
+
+Reports an untyped `overrides` object passed by variable to `provideAutoSpy`. Check it where you
+declare it so TypeScript can point to an unknown key on the object itself.
 
 ```ts
 import type { DeepPartial } from 'vitest-auto-spy';
@@ -582,14 +602,18 @@ const overrides = { enabled: true } satisfies DeepPartial<FlagsService>;
 const provider = provideAutoSpy(FlagsService, { overrides });
 ```
 
-Use `satisfies` to keep the literal's narrower type. If another lint rule needs to see the declared
-type rather than the inferred keys, use `const overrides: DeepPartial<FlagsService> = { enabled: true }`.
-An inline `overrides: { enabled: true }` also gets checked at the literal.
+**How to fix.** Use `satisfies` to check the object while keeping its narrower inferred type. Use
+`const overrides: DeepPartial<FlagsService> = { enabled: true }` if you want the variable to have
+the declared type instead. You can also pass `overrides: { enabled: true }` directly to `provideAutoSpy`
+to let TypeScript check the literal there.
 
-This rule checks Angular and Bun Angular `provideAutoSpy` imports in TypeScript. It reports only an
-unannotated `const` with a nonempty object literal and a single use in the same scope. It skips
-exported or reused bags, spreads, computed keys, and bags that already use `satisfies`. It does not
-guess the service type or auto-fix the declaration.
+**What it checks.** The rule looks for an unannotated `const` initialized with a nonempty object
+literal. It must be used only once, as `overrides` in the same scope. The rule skips exported or
+reused objects, spreads, computed keys, and objects that already use `satisfies`.
+
+The rule checks TypeScript files and only recognizes named imports of `provideAutoSpy` from
+`vitest-auto-spy/angular` or `vitest-auto-spy/bun-angular`. Renamed named imports work, but namespace
+imports and local re-exports do not.
 
 ## no-constant-expect
 

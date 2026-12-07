@@ -7,7 +7,7 @@
  */
 import { join, posix } from 'node:path';
 
-import { findStringEnd, readTextFile } from '../fs-scan';
+import { readTextFile } from '../fs-scan';
 import type { Profile } from '../profile';
 import type { Finding } from '../report';
 import { aliasCandidates, readCompilerPaths } from './graph-paths';
@@ -54,10 +54,10 @@ export function extractSpecifiers(source: string): string[] {
   for (const pattern of SPECIFIER_PATTERNS) {
     code.replace(pattern, (match: string, offset: number): string => {
       const quote = offset + match.length - 1;
-      const end = lineStringEnd(source, quote);
-      const specifier = source.slice(quote + 1, end - 1);
+      const end = stringBodyEnd(source, quote);
+      const specifier = source.slice(quote + 1, end);
 
-      if (source[end - 1] === source[quote] && /^[^\n"']+$/.test(specifier)) {
+      if (source[end] === source[quote] && /^[^\n\r"']+$/.test(specifier)) {
         found.add(specifier);
       }
 
@@ -68,12 +68,23 @@ export function extractSpecifiers(source: string): string[] {
   return [...found];
 }
 
-/** A quoted string ends at its line: an apostrophe in JSX text must not swallow the rest of the file. */
-function lineStringEnd(source: string, start: number): number {
-  const end = findStringEnd(source, start);
-  const newline = source.indexOf('\n', start);
+/** Stop at a bare line break so an apostrophe in JSX text cannot swallow later lines. */
+function stringBodyEnd(source: string, start: number): number {
+  const quote = source[start];
 
-  return newline !== -1 && newline < end ? newline : end;
+  for (let index = start + 1; index < source.length; index++) {
+    const char = source[index];
+
+    if (char === quote || char === '\n' || char === '\r') {
+      return index;
+    }
+
+    if (char === '\\') {
+      index += source[index + 1] === '\r' && source[index + 2] === '\n' ? 2 : 1;
+    }
+  }
+
+  return source.length;
 }
 
 const INTERESTING = /["'/`{}]/;
@@ -174,11 +185,11 @@ function slashEnd(state: Masking, index: number): number {
 }
 
 function quoteEnd(state: Masking, index: number, quote: string): number {
-  const end = lineStringEnd(state.source, index);
+  const end = stringBodyEnd(state.source, index);
 
-  blank(state, index + 1, state.source[end - 1] === quote && end - 1 > index ? end - 1 : end);
+  blank(state, index + 1, end);
 
-  return end;
+  return state.source[end] === quote ? end + 1 : end;
 }
 
 function braceEnd(state: Masking, index: number, brace: string): number {

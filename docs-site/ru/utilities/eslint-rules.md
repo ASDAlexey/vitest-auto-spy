@@ -540,37 +540,58 @@ cart.checkout.calledWith(1); // эта библиотека: настраива�
 отвергает **любой** вызов, включая подходящий. В падении он называет аргументы, поэтому оно читается
 как несовпадение, а не как забытый `.mockReturnValue`. Поэтому у него своё сообщение.
 
-**Границы.** Правило не может отличить стаб, который вы собирались достроить, от проверки, записанной
-не тем словарём. Поэтому сообщение называет обе починки.
+**Границы.** Правило смотрит на форму вызова, а не на импорт. Оно не отличает незаконченный стаб
+от проверки, записанной не тем методом, поэтому сообщение предлагает оба исправления.
 
 **Серьёзность.** `error`. Зелёный и неверный, а починка — в одно слово.
 :::
 
 ## no-mock-return-value-over-called-with {#no-mock-return-value-over-called-with}
 
-`mockReturnValue()` на самом спае обходит настройку для конкретных аргументов. Порядок вызовов не важен.
+**`error`** · без автоисправления · только синтаксис
+
+Сообщает о `mockReturnValue()` на спае, у которого есть стаб с конкретными аргументами.
+Вызов на самом спае заменяет его поведение, и стаб для этих аргументов не срабатывает.
+Порядок двух вызовов не важен.
 
 ```ts
-import { createFunctionSpy } from 'vitest-auto-spy';
+import { createAutoMock } from 'vitest-auto-spy';
 
-const load = createFunctionSpy<(id: number) => string>('load');
-load.calledWith(1).mockReturnValue('first');
-load.mockReturnValue('all'); // Правило сработает: load(1) возвращает 'all'.
+const catalog = createAutoMock<{ load(id: number): string }>();
+catalog.load.calledWith(1).mockReturnValue('first');
+catalog.load.mockReturnValue('all'); // Reported: catalog.load(1) returns 'all'.
 ```
 
-Чтобы сохранить ветку, уберите `mockReturnValue()` на самом спае. Если все вызовы должны возвращать
-одно и то же значение, уберите ветку. Автофикса нет.
+**Как исправить.** Чтобы сохранить частный случай, уберите вызов на самом спае. Если все вызовы
+должны возвращать одно значение, уберите частный случай. Если нужны оба ответа, задайте ответ по
+умолчанию через `returns`, а частный случай — через `calledWith`:
 
-Правило проверяет две соседние инструкции сразу после `const`, объявленной через именованный импорт
-из библиотеки: `createFunctionSpy('name')` или `createAutoMock<T>()` без настроек и подмен.
-Оба вызова должны использовать литералы и один и тот же спай или его метод через точку.
-В `node:test` нет `mockReturnValue()` на самом спае, поэтому правило пропускает эту точку входа.
-Правило также проверяет `mustBeCalledWith`. Оно пропускает `mockReturnValueOnce`, спаи на основе
-классов, обращения через псевдонимы и настройки, разделённые хуками или другими инструкциями.
+```ts
+import { createAutoMock } from 'vitest-auto-spy';
+
+const catalog = createAutoMock<{ load(id: number): string }>(undefined, { returns: { load: 'other' } });
+catalog.load.calledWith(1).mockReturnValue('first');
+catalog.load(1); // 'first'
+catalog.load(2); // 'other'
+```
+
+**Что проверяет правило.** Две инструкции должны идти сразу после `const`, объявленной через
+`createFunctionSpy('name')` или `createAutoMock<T>()` без аргументов. Обе инструкции должны
+использовать литералы и обращаться к одному спаю или к одному методу через точку. Правило также
+проверяет `mustBeCalledWith`. Оно пропускает `mockReturnValueOnce`, спаи на основе классов,
+обращения через псевдоним спая и настройки, разделённые хуками или другими инструкциями.
+
+Правило распознаёт именованные импорты фабрики из `vitest-auto-spy`, `vitest-auto-spy/bun`,
+`vitest-auto-spy/bun-angular`, `vitest-auto-spy/rstest`, `vitest-auto-spy/react`,
+`vitest-auto-spy/vue` и `vitest-auto-spy/svelte`. Переименовать импорт через `as` можно.
+Импорт через `import * as …` и локальный реэкспорт не распознаются.
 
 ## prefer-typed-overrides {#prefer-typed-overrides}
 
-Проверяйте объект `overrides` для `provideAutoSpy` на месте объявления. Тогда TypeScript укажет на проблемное поле.
+**`warn`** · без автоисправления · только синтаксис
+
+Сообщает о нетипизированном объекте `overrides`, который передаётся в `provideAutoSpy` через переменную.
+Проверяйте объект на месте объявления, чтобы TypeScript указал на неизвестное поле в самом объекте.
 
 ```ts
 import type { DeepPartial } from 'vitest-auto-spy';
@@ -584,14 +605,19 @@ const overrides = { enabled: true } satisfies DeepPartial<FlagsService>;
 const provider = provideAutoSpy(FlagsService, { overrides });
 ```
 
-Используйте `satisfies`, если нужен более узкий тип литерала. Если другое правило линтера должно
-видеть объявленный тип, а не выведенные ключи, укажите `const overrides: DeepPartial<FlagsService> = { enabled: true }`.
-Если передать `overrides: { enabled: true }` прямо в вызов, TypeScript тоже проверит литерал на месте.
+**Как исправить.** Используйте `satisfies`, чтобы проверить объект и сохранить его более узкий
+выведенный тип. Если переменной нужен объявленный тип, напишите
+`const overrides: DeepPartial<FlagsService> = { enabled: true }`. Можно также передать
+`overrides: { enabled: true }` прямо в `provideAutoSpy`, и TypeScript проверит литерал на месте.
 
-Правило проверяет импорты `provideAutoSpy` из Angular и Bun Angular в файлах TypeScript. Оно срабатывает
-только на `const` без аннотации с непустым объектом-литералом, который используется один раз в той же
-области видимости. Правило пропускает экспортируемые объекты, повторное использование, spread,
-вычисляемые ключи и объявления с `satisfies`. Оно не угадывает тип сервиса и не правит объявление автоматически.
+**Что проверяет правило.** Оно ищет `const` без аннотации типа, которой присвоен непустой
+объект-литерал. Объект должен использоваться только один раз — как `overrides` в той же области
+видимости. Правило пропускает экспортируемые и повторно используемые объекты, spread,
+вычисляемые ключи и объекты с `satisfies`.
+
+Правило работает в файлах TypeScript и распознаёт только именованный импорт `provideAutoSpy`
+из `vitest-auto-spy/angular` или `vitest-auto-spy/bun-angular`. Переименовать импорт через `as` можно.
+Импорт через `import * as …` и локальный реэкспорт не распознаются.
 
 ## no-constant-expect {#no-constant-expect}
 

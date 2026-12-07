@@ -194,7 +194,9 @@ function verifyCommand(cwd: string, files: readonly string[], plan: RunPlan, io:
     return exitCode;
   }
 
-  io.out(`${files.length} files matched against ${selected.length} transform patterns.\n`);
+  io.out(
+    `${files.length} file${files.length === 1 ? '' : 's'} matched against ${selected.length} transform pattern${selected.length === 1 ? '' : 's'}.\n`,
+  );
 
   if (findings.length === 0) {
     io.out('Nothing left to migrate.');

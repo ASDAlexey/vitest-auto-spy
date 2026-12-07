@@ -172,7 +172,16 @@ describe('codemod', () => {
     expect(written).toContain("import type { Mock } from 'vitest';");
     expect(written).not.toContain('jest-auto-spies');
     expect(await runCli(cwdArgs(root, '--verify'), verify)).toBe(0);
+    expect(verify.stdout).toContain(`1 file matched against ${TRANSFORMS.length} transform patterns.\n`);
     expect(verify.stdout.join('\n')).toContain('Nothing left to migrate.');
+  });
+
+  it('reports plural files and a single transform pattern', async () => {
+    const root = createTempRepo({ ...REPO, 'src/app/other.spec.ts': LEGACY });
+    const io = recorder();
+
+    expect(await runCli(cwdArgs(root, '--verify', '--only', 'auto-spies-import'), io)).toBe(1);
+    expect(io.stdout).toContain('2 files matched against 1 transform pattern.\n');
   });
 
   it('exits 1 from --verify on a suite that has not been migrated, naming each leftover', async () => {

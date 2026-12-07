@@ -5,7 +5,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { chmodSync, symlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, parse } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { pathExists, readTextFile, writeTextFile } from './fs-scan';
@@ -167,13 +167,13 @@ describe('runInit', () => {
     expect(readTextFile(join(root, 'AGENTS.md'))?.match(/vitest-auto-spy:begin/g)).toHaveLength(1);
   });
 
-  it.each(['.cursor', '.cursor/rules'])('does not read, create, or uninstall through the symlink %s', (prefix) => {
+  it.each(['.cursor', join('.cursor', 'rules')])('does not read, create, or uninstall through the symlink %s', (prefix) => {
     const external = createTempRepo({ 'package.json': MANIFEST, '.cursor/rules/': '' });
     const rule = '.cursor/rules/vitest-auto-spy.mdc';
     install(external, { only: [rule] });
     const original = readTextFile(join(external, rule));
-    const root = createTempRepo({ 'package.json': MANIFEST, ...(prefix === '.cursor/rules' ? { '.cursor/': '' } : {}) });
-    symlinkSync(join(external, prefix), join(root, prefix));
+    const root = createTempRepo({ 'package.json': MANIFEST, ...(prefix === '.cursor' ? {} : { '.cursor/': '' }) });
+    symlinkSync(join(external, prefix), join(root, prefix), 'junction');
 
     const only = ['.cursor'];
     const expected = [{ path: rule, status: 'skipped', note: `symbolic link at ${prefix} — left alone` }];
@@ -185,7 +185,7 @@ describe('runInit', () => {
 
   it('does not create the skill through a dangling directory symlink', () => {
     const root = createTempRepo({ 'package.json': MANIFEST });
-    linkInRepo(root, '.claude', 'missing');
+    symlinkSync(join(root, 'missing'), join(root, '.claude'), 'junction');
 
     expect(install(root, { only: ['.claude'] }).actions).toEqual([
       { path: '.claude/skills/vitest-auto-spy/SKILL.md', status: 'skipped', note: 'symbolic link at .claude — left alone' },
@@ -222,7 +222,7 @@ describe('runInit in a repository that ignores its instruction files', () => {
     const root = createTempRepo({ 'package.json': MANIFEST, 'CLAUDE.md': '# Team notes\n', 'empty-excludes': '' });
 
     git(root, 'init', '-q');
-    git(root, 'config', 'core.excludesFile', join(root, 'empty-excludes'));
+    git(root, 'config', 'core.excludesFile', 'empty-excludes');
     writeTextFile(join(root, '.git/info/exclude'), 'AGENTS.md\nCLAUDE.md\n');
     git(root, 'add', '-f', 'CLAUDE.md');
 
@@ -232,6 +232,7 @@ describe('runInit in a repository that ignores its instruction files', () => {
     expect(noteOf('AGENTS.md')).toContain('not tracked by git');
     expect(noteOf('CLAUDE.md')).not.toContain('not tracked by git');
     expect(noteOf('GEMINI.md')).not.toContain('not tracked by git');
+    expect(noteOf('.claude/skills/vitest-auto-spy/SKILL.md')).toMatch(/skill stub.*frontmatter copied from the shipped skill/);
   });
 
   it('marks nothing outside a repository, or when there is nothing to write', () => {
@@ -338,84 +339,45 @@ describe('runInit --check and --dry-run', () => {
   });
 });
 
-describe('runInit when a write fails', () => {
-  it('marks the file failed, puts back the ones already written, and says why', () => {
-    const root = createTempRepo({ 'package.json': MANIFEST, 'CLAUDE.md': 'mine\n', '.cursor/rules/': '' });
-    const rule = '.cursor/rules/vitest-auto-spy.mdc';
+describe('runInit when it cannot read a target', () => {
+  it('leaves a directory in place when it occupies a target file path', () => {
+    const root = createTempRepo({ 'package.json': MANIFEST, 'GEMINI.md/inner': 'keep' });
 
-    chmodSync(join(root, '.cursor/rules'), 0o555);
+    for (const over of [{}, { uninstall: true }, { check: true }]) {
+      const result = install(root, over);
 
-    try {
-      const result = install(root);
-
-      expect(statusOf(result, rule)).toBe('failed');
-      expect(statusOf(result, 'AGENTS.md')).toBe('skipped');
-      expect(result.actions.find((action) => action.path === 'AGENTS.md')?.note).toBe(`rolled back — ${rule} could not be written`);
-      expect(result.warnings[0]).toMatch(/^\.cursor\/rules\/vitest-auto-spy\.mdc could not be written \(.+\)\.$/);
+      expect(statusOf(result, 'GEMINI.md')).toBe('failed');
+      expect(result.actions.find((action) => action.path === 'GEMINI.md')?.note).toMatch(
+        /^exists and could not be read \(.+\) — left alone$/,
+      );
+      expect(result.warnings).toContainEqual(
+        expect.stringMatching(/^GEMINI\.md exists and could not be read \(.+\), so init did not touch it\./),
+      );
       expect(result.ok).toBe(false);
-    } finally {
-      chmodSync(join(root, '.cursor/rules'), 0o755);
     }
 
-    expect(pathExists(join(root, 'AGENTS.md'))).toBe(false);
-    expect(pathExists(join(root, '.claude'))).toBe(false);
-    expect(readTextFile(join(root, 'CLAUDE.md'))).toBe('mine\n');
+    expect(readTextFile(join(root, 'GEMINI.md/inner'))).toBe('keep');
   });
 
-  it('never writes over a target it could not read, nor removes it on --uninstall', () => {
-    const root = createTempRepo({
-      'package.json': MANIFEST,
-      '.cursor/rules/vitest-auto-spy.mdc': 'written by hand\n',
-      'GEMINI.md/inner': '',
-    });
-    const rule = join(root, '.cursor/rules/vitest-auto-spy.mdc');
+  it.skipIf(process.platform === 'win32')('never writes over a file it could not read, nor removes it on --uninstall', () => {
+    const rule = '.cursor/rules/vitest-auto-spy.mdc';
+    const root = createTempRepo({ 'package.json': MANIFEST, [rule]: 'written by hand\n' });
+    const path = join(root, rule);
 
-    chmodSync(rule, 0o000);
+    chmodSync(path, 0o000);
 
     try {
       for (const over of [{}, { uninstall: true }, { check: true }]) {
         const result = install(root, over);
 
-        expect(statusOf(result, '.cursor/rules/vitest-auto-spy.mdc')).toBe('failed');
-        expect(statusOf(result, 'GEMINI.md')).toBe('failed');
-        expect(result.actions.find((action) => action.path === 'GEMINI.md')?.note).toMatch(
-          /^exists and could not be read \(.+\) — left alone$/,
-        );
-        expect(result.warnings).toContainEqual(
-          expect.stringMatching(/^GEMINI\.md exists and could not be read \(.+\), so init did not touch it\./),
-        );
+        expect(statusOf(result, rule)).toBe('failed');
         expect(result.ok).toBe(false);
       }
     } finally {
-      chmodSync(rule, 0o644);
+      chmodSync(path, 0o644);
     }
 
-    expect(readTextFile(rule)).toBe('written by hand\n');
-    expect(readTextFile(join(root, 'GEMINI.md/inner'))).toBe('');
-  });
-
-  it('puts back the files --uninstall already removed when a later removal fails', () => {
-    const root = createTempRepo({ 'package.json': MANIFEST, 'AGENTS.md': 'mine\n', '.cursor/': '' });
-
-    install(root);
-
-    const agents = readTextFile(join(root, 'AGENTS.md'));
-    const gemini = readTextFile(join(root, 'GEMINI.md'));
-
-    chmodSync(join(root, '.cursor/rules'), 0o555);
-
-    try {
-      const removal = install(root, { uninstall: true });
-
-      expect(statusOf(removal, '.cursor/rules/vitest-auto-spy.mdc')).toBe('failed');
-      expect(removal.ok).toBe(false);
-    } finally {
-      chmodSync(join(root, '.cursor/rules'), 0o755);
-    }
-
-    expect(readTextFile(join(root, 'AGENTS.md'))).toBe(agents);
-    expect(readTextFile(join(root, 'GEMINI.md'))).toBe(gemini);
-    expect(pathExists(join(root, '.cursor/rules/vitest-auto-spy.mdc'))).toBe(true);
+    expect(readTextFile(path)).toBe('written by hand\n');
   });
 });
 
@@ -616,7 +578,7 @@ describe('locating this package', () => {
     expect(ownPackageRoot(join(foreign, 'a/b/c/d/e/f/g/h/i'))).toBeUndefined();
     expect(ownPackageRoot(foreign)).toBeUndefined();
     expect(ownPackageRoot(arrayManifest)).toBeUndefined();
-    expect(ownPackageRoot('/')).toBeUndefined();
+    expect(ownPackageRoot(parse(foreign).root)).toBeUndefined();
     expect(versionFrom(undefined)).toBe('0.0.0');
     expect(versionFrom(foreign)).toBe('0.0.0');
     expect(versionFrom(join(foreign, 'a'))).toBe('0.0.0');

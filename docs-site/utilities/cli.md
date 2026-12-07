@@ -30,7 +30,8 @@ Without `--out`, `perf` deletes the temporary report from its own test run. Use 
 report you already have.
 
 Each `doctor` and `perf` finding ends with a `Docs:` link to its explanation. For ready-to-use GitLab
-and GitHub jobs, see [In CI](#in-ci).
+and GitHub jobs, see [In CI](#in-ci) or jump to the
+[`perf --gate` job with a cached history](#a-perf-gate-job-with-a-cached-history).
 
 ## Exit codes
 
@@ -43,9 +44,8 @@ when `ng-test` hands the run to `ng`, it exits with `ng`'s code.
 | `1`  | It found something: a `doctor` error or warning (by default), a span `codemod` left for you, an outdated block under `init --check`, a confirmed budget under `perf --gate` |
 | `2`  | It could not do the job: an unknown command, flag or flag value, a path that matches no file, nothing for `perf` to judge, or an `ng-test` it cannot set up (list below)    |
 
-Exit 2 means the command had nothing it could judge: the command line or the environment was wrong,
-or (under `perf --gate`) the suite itself failed. It never means "too slow" or "a setup mistake". It
-covers:
+Exit 2 means the command could not complete its job. It is not a finding such as a `doctor`
+warning or a confirmed slowdown. It covers:
 
 - an unknown command, or a flag the command does not take — the error names the flag and suggests the
   one you most likely meant;
@@ -58,8 +58,9 @@ covers:
   with a failed `git diff`, with several targets and no `--target`, or with an `--include` list too
   long for the platform.
 
-The command stops before it reads or writes anything and prints `Nothing ran.`. It never falls back
-to a default: a typo such as `perf --gat` would otherwise pass CI with no gate at all.
+An unknown flag such as `perf --gat` stops the command before it runs tests and prints
+`Nothing ran.` It does not silently fall back to the default. If `perf --gate` starts the suite but
+it fails or does not finish, you also get exit 2. Check the output to see which happened.
 
 ## `doctor` — defects that never fail
 
@@ -393,9 +394,9 @@ Vitest reports as interrupted (Ctrl-C, a signal or `--bail`) counts as unfinishe
 
 ### The gate
 
-Without flags, `perf` only advises; `--gate` is what makes it fail CI. The gate fails over a test body
-or a file that is slow compared with the rest of the same run. It fails only after re-measuring that
-file on its own. `--fail-on`, `--fail-on-red` and `--fail-on-flaky` can add exit 1 for other reasons.
+Without flags, `perf` only advises; `--gate` is what makes it fail CI. The gate can fail on a slow
+test body or file. To confirm a slow test, it reruns the whole spec file, not just the named test.
+`--fail-on`, `--fail-on-red` and `--fail-on-flaky` can add exit 1 for other reasons.
 
 ```bash
 npx vitest-auto-spy perf --gate
@@ -420,16 +421,17 @@ The first two are counted in the run's own median test, so a slower CI machine d
 verdict. A suite that is slow everywhere has no outlier and no file finding; use `--max-wall-ms` for a
 whole-run budget (off by default).
 
-**Nothing fails on one reading.** Every candidate is re-measured on its own, through the same
-`--command`. A file that is fast on its own is reported as **not reproduced** — a note, not a failure:
-it was slow because it shared a worker. When re-measuring is impossible, the gate reports its
-candidates as warnings and does not fail on them. That happens with a `--command` without `{paths}`,
-or with `--json` and no `--command` on a report that recorded no Vitest config. `--no-confirm` gates
-on a single reading instead.
+**By default, the gate confirms slow files and tests in a second pass.** It reruns only the suspect
+files, using the same `--command` if you supplied one. For a slow test, it looks up that test by name
+in the new report.
+If the new reading is under budget, the gate reports **not reproduced**, not a failure. When it
+cannot rerun the files, it warns without failing on those findings. That happens with a `--command`
+without `{paths}`, or with `--json` and no `--command` if the report recorded no Vitest config.
+Use `--no-confirm` to judge the first reading without a second pass.
 
-**`--json` alone re-measures too.** The perf reporter records the Vitest config file the suite ran
-with. With `--json` and no `--command`, the gate runs `vitest run --config <that file>` over the
-suspects only. Reports from two configs (two suites, each with its own `vitest.config.ts`) get one run
+**`--gate` can rerun files from `--json` without `--command`.** The perf reporter records the Vitest
+config file the suite ran with. The gate runs `vitest run --config <that file>` over the suspect
+specs only. Reports from two configs (two suites, each with its own `vitest.config.ts`) get one run
 per config, and the results are read as one:
 
 ```bash
@@ -1095,7 +1097,7 @@ cache, so nothing is committed. Under the Angular builder or Nx, add the `--comm
 | Exit | What happened                                                                                         | What to do                                       |
 | ---- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | `0`  | Nothing over budget, or every candidate was fast on its own (`not reproduced`)                        | Nothing                                          |
-| `1`  | A slow file or test body was confirmed on its own; the finding prints its cause                       | Fix the test, or change a budget flag on purpose |
+| `1`  | A second run of the spec file confirmed the slowdown; the finding prints its cause                    | Fix the test, or change a budget flag on purpose |
 | `2`  | Nothing could be judged: the suite failed or did not finish, there was no report, or a flag was wrong | Fix the run first; never read it as a pass       |
 
 The recording command exits 0 even over a slow test. It exits 2 only when it has nothing to record: no
@@ -2536,6 +2538,12 @@ raises `schema`.
   The report format is version 6; versions 1 to 6 are read. Fields from versions 5 and 6 are optional:
   the run's `end`, `hung`, `coverage` and `configFile` (the Vitest config file, relative to `root`), a
   file's `heapStep`, `setupImports` and `autoSpy`, and an import's `self`.
+
+**Raw perf reporter JSON** (the file kept by `perf --out`, not the `--format json` output) can
+include `files[].cases[].eventLoopUtilization` when an experimental probe supplies a reading.
+This number (0 to 1) is the fraction of the test body's elapsed time when the worker's event loop
+was active. It does not measure CPU time: synchronous waits also count as active time. No supported
+CLI flag enables this probe.
 
 **`--format markdown`** renders the same document as GitHub/GitLab markdown: a findings table
 (severity, check, file, message, fix) and the tally. For `perf` it adds the phase table, the slowest

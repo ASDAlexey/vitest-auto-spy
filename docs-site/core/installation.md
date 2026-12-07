@@ -15,7 +15,8 @@ Install the package as a dev dependency:
 npm i -D vitest-auto-spy
 ```
 
-Latest release: **{{ release.version }}**, published {{ release.date }}.
+Release in this docs build: **{{ release.version }}** ({{ release.date }}).
+See [published versions on npm](https://www.npmjs.com/package/vitest-auto-spy?activeTab=versions).
 
 Minor versions come out often. [Release cadence](#release-cadence) explains what each kind of
 release may change and how to pin a version.
@@ -337,9 +338,14 @@ How to pin the version in `package.json`:
 entry (`vitest-auto-spy`, `/bun`, `/node`, `/rstest`) connects one when it is imported. No such
 import ran before the spy was built.
 
-**Fix:** import the factories from the entry for your runner, in the spec or once in a setup file. The
-message names the runner it detected and the import to add. The table is in
-[Entry points](#entry-points).
+**Fix:** in a plain Vitest spec, import the factory from the package root:
+
+```ts
+import { createSpyFromClass } from 'vitest-auto-spy';
+```
+
+For another runner, use its entry point in the spec or once in a setup file. The error names the
+runner it detected and the import to add. See [Entry points](#entry-points).
 
 ### Two copies of the Angular testing module
 

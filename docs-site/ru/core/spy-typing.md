@@ -56,7 +56,8 @@ it('reads a spy back from DI', () => {
 | несовпадение `AddPromiseSpyMethods<unknown>` и `WithMockReturnValue<…>`              | —           | [Обобщённому классу нужен аргумент типа](#a-generic-class-needs-its-type-argument)                   |
 | `'x' does not exist in type 'MethodReturns<{ …: any; }>'`                            | —           | [Обобщённому классу нужен аргумент типа](#a-generic-class-needs-its-type-argument)                   |
 | `TS2540` при присваивании члену спая                                                 | —           | [`readonly` сохраняется на спае](#readonly-survives-onto-the-double-and-mockvalueprop-is-the-answer) |
-| `Type 'string' is not assignable to type 'never'` в `observablePropsToSpyOn`         | —           | [Как читать ошибку типа для неверного ключа](#reading-the-type-error-for-a-wrong-key)                |
+| `Type 'string' is not assignable to type 'never'` в `observablePropsToSpyOn`         | —           | [Проверьте имя свойства типа `Observable`](#reading-the-type-error-for-a-wrong-key)                  |
+| Неизвестное свойство в `overrides`                                                   | —           | [Проверьте `overrides` по типу класса](#reading-the-type-error-for-a-wrong-key)                      |
 
 `TS2352` часто появляется во многих файлах сразу после миграции с `jest-auto-spies`, где принято
 писать `TestBed.inject(X) as Spy<X>`. Замените каждое такое место на `asSpy(TestBed.inject(X))`.
@@ -121,6 +122,20 @@ to type 'never'` прямо на имени. `createAutoMock<T>({ observableProp
   `No overload matches this call`; читать нужно строку под `Overload 2 of 2`.
 - Списки методов устроены так же, только наоборот: `methodsToSpyOn: ['users$']` падает с
   `Type '"users$"' is not assignable to type '"load"'`.
+
+**Неверный ключ в `overrides` — другая ошибка.** В `overrides` можно задать значения свойств и
+реализации методов, а не только значения свойств типа `Observable`. Если вы храните настройки в
+переменной, добавьте `satisfies DeepPartial<YourClass>` к литералу объекта. TypeScript проверит ключи
+и значения прямо в месте объявления.
+
+```ts
+import { type DeepPartial, createSpyFromClass } from 'vitest-auto-spy';
+
+const overrides = { key: 'Enter', metaKey: true } satisfies DeepPartial<KeyboardEvent>;
+const event = createSpyFromClass(KeyboardEvent, { overrides });
+```
+
+Замените `metaKey` на `metaKye`, и TypeScript укажет на опечатку в литерале объекта.
 
 ## Заглушка тоже проверяется, а не только вызов {#the-stub-is-checked-too-not-only-the-call}
 

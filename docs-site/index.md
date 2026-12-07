@@ -35,8 +35,8 @@ features:
   - title: Built for Angular
     details: 'provideAutoSpy and injectSpy for TestBed, shallow rendering, signals, resources, router, HTTP and signal forms. mockElementRefProp replaces element-query setup with one call; createWindowSpies checks browser calls. Works with zoneless and zone.js projects.'
     link: /adapters/angular
-  - title: NestJS, React, Vue and Svelte
-    details: 'Use NestJS requireMethods to catch a real provider before configuring a spy. Vue, React and Svelte have their own entry points.'
+  - title: Check spied methods in NestJS
+    details: 'In NestJS, injectSpy with requireMethods throws if a listed method is missing or is not a vitest-auto-spy mock.'
     link: /adapters/nestjs
   - title: Nest HTTP tests without an app
     details: 'createHttpExecutionContext builds an HTTP context; invokeNestParamDecorator checks a custom parameter factory with its recorded data, without starting Nest.'
@@ -44,9 +44,9 @@ features:
   - title: Strict mode instead of undefined
     details: 'With strict true, a method you forgot to configure throws instead of returning undefined, naming the class, the method and the arguments.'
     link: /core/strict-mode
-  - title: Check when a subscription ends
-    details: Wrap a stream with createSubscriptionLog to see when each subscription starts and when it tears down.
-    link: /runtimes/rxjs#check-for-a-missing-unsubscribe-subscribercount
+  - title: Drive a stream and check its subscriptions
+    details: 'Use nextWithValues in push mode to send values to current subscribers of a spied Observable property; track subscriptions with createSubscriptionLog.'
+    link: /runtimes/rxjs#nextwith-pushes-nextwithvalues-republishes
   - title: Find a directive in an Angular test
     details: 'findDirective returns the directive instance from a Vitest or Bun fixture and throws if it finds zero or multiple matches.'
     link: /adapters/angular#a-host-for-a-directive-under-test
@@ -54,7 +54,7 @@ features:
     details: 'Use passthrough: "unmatched" to call the original when no calledWith rule matches and no default answer is set.'
     link: /core/passthrough
   - title: Lint rules and a codemod
-    details: 'The ESLint plugin flags fragile test patterns as you type. The codemod moves a jest-auto-spies test set to this library and shows the diff first.'
+    details: 'Flag mockReturnValue bypassing calledWith and untyped Angular overrides; allow setup calls in vitest/require-hook with matcherRegisteringHelpers and installOnceHelpers, and preview jest-auto-spies migrations with the codemod.'
     link: /utilities/eslint-plugin
   - title: Leaks fail the test that left them
     details: 'setupAutoSpy catches what one test leaves behind for the next - unrestored globals, stray timers, console output, real network requests. Each report names the test, the file and the fix.'
@@ -63,7 +63,7 @@ features:
     details: Replace fetch with spyOnGlobal('fetch') without calling the original; with setupAutoSpy enabled, the original returns after the test.
     link: /utilities/setup#answering-a-stubbed-fetch-—-stubresponse
   - title: Which test is slow, and why
-    details: 'npx vitest-auto-spy perf finds the slow spec files, re-measures each one alone, and shows where the time went. Add --gate to fail CI on them.'
+    details: 'npx vitest-auto-spy perf finds slow spec files and shows where the time went. Add --gate to rerun suspect files and fail CI on confirmed slowdowns.'
     link: /utilities/cli#the-gate
 ---
 
@@ -150,8 +150,8 @@ spec. See [Installation](/core/installation).
 
 ## Which test is slow, and why
 
-Vitest prints one `Duration` for the whole run. `perf` lists the spec files that are actually slow,
-re-measures each one alone, and shows where the CPU time went. Run it locally or in CI:
+Vitest prints one `Duration` for the whole run. `perf` shows which spec files are slow and where
+those files spend time. Add `--gate` to rerun suspect spec files and fail on confirmed slowdowns:
 
 ```bash
 npx vitest-auto-spy perf --gate

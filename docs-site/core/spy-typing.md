@@ -55,7 +55,8 @@ one cause. None of these messages mentions spies.
 | a mismatch between `AddPromiseSpyMethods<unknown>` and `WithMockReturnValue<…>`      | —         | [A generic class needs its type argument](#a-generic-class-needs-its-type-argument)                       |
 | `'x' does not exist in type 'MethodReturns<{ …: any; }>'`                            | —         | [A generic class needs its type argument](#a-generic-class-needs-its-type-argument)                       |
 | `TS2540` on an assignment to a spy member                                            | —         | [`readonly` survives onto the double](#readonly-survives-onto-the-double-and-mockvalueprop-is-the-answer) |
-| `Type 'string' is not assignable to type 'never'` under `observablePropsToSpyOn`     | —         | [Reading the type error for a wrong key](#reading-the-type-error-for-a-wrong-key)                         |
+| `Type 'string' is not assignable to type 'never'` under `observablePropsToSpyOn`     | —         | [Check the observable property name](#reading-the-type-error-for-a-wrong-key)                             |
+| An unknown property inside `overrides`                                               | —         | [Check the override against the class type](#reading-the-type-error-for-a-wrong-key)                      |
 
 `TS2352` often appears in many files at once after a migration from `jest-auto-spies`, whose guides
 write `TestBed.inject(X) as Spy<X>`. Replace each one with `asSpy(TestBed.inject(X))`.
@@ -120,6 +121,20 @@ type 'never'`, on the name itself. `createAutoMock<T>({ observablePropsToSpyOn: 
   `No overload matches this call`; the line under `Overload 2 of 2` is the one to read.
 - The method lists work the same way in reverse: `methodsToSpyOn: ['users$']` fails with
   `Type '"users$"' is not assignable to type '"load"'`.
+
+**A wrong key in `overrides` is different.** `overrides` supplies values or implementations for
+members of the class, not just `Observable` properties. If you store the overrides in a variable,
+add `satisfies DeepPartial<YourClass>` to the object literal. TypeScript then checks the keys and
+values where you write them.
+
+```ts
+import { type DeepPartial, createSpyFromClass } from 'vitest-auto-spy';
+
+const overrides = { key: 'Enter', metaKey: true } satisfies DeepPartial<KeyboardEvent>;
+const event = createSpyFromClass(KeyboardEvent, { overrides });
+```
+
+Change `metaKey` to `metaKye` and TypeScript flags the typo in the object literal.
 
 ## The stub is checked too, not only the call
 
