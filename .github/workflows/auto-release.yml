@@ -40,13 +40,8 @@ name: Auto Release
 #     actions/setup-node@v7; v4-v6 all still write the placeholder.
 #   - npm must be >= 11.5.1 and Node >= 22.14, hence the pins below.
 #
-# Why two jobs: `npm ci` runs the install scripts of every dev dependency and their transitive tree,
-# and `npm test` runs that code again. None of it has any business being in a process that can mint
-# an npm publishing credential — `ACTIONS_ID_TOKEN_REQUEST_URL` and its token are plain environment
-# variables in every step of a job that declares `id-token: write`. So `build` installs, builds and
-# packs with `contents: read` and nothing else, and hands `publish` a tarball and two patches. The
-# privileged job installs nothing: it publishes the tarball npm packed in the other job and uses git
-# and `gh`, both preinstalled on the runner.
+# The npm build never gets write or OIDC permissions. Publish installs no dependencies and gets
+# its validation tool from a separate job that builds the workflow's own revision, not from npm.
 #
 # The `vitest-auto-spies` alias package publishes over OIDC too, from
 # publish-alias.yml — but npm validates the *entry point* workflow, not the reusable
@@ -74,19 +69,30 @@ on:
         type: string
         required: false
         default: ''
+      release_artifact_id:
+        description: >-
+          Recover using the numeric release artifact ID from the original run, without rebuilding.
+          Leave alias_ref empty and run from master.
+        type: string
+        required: false
+        default: ''
 
 # Never run two releases at once.
 concurrency:
   group: auto-release
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  # Everything that runs third-party code. No `id-token`, no write access: the worst a compromised
-  # dependency can do here is fail the job.
+  # npm lifecycle scripts run here, with no OIDC or write access.
   build:
-    # An `alias_ref` dispatch is alias-only. The canonical path releases only from `master`.
+    # An alias or recovery dispatch does not rebuild the canonical package.
     if: >-
       inputs.alias_ref == ''
+      && inputs.release_artifact_id == ''
       && github.ref == 'refs/heads/master'
       && (github.event_name == 'workflow_dispatch'
       || (github.event.workflow_run.conclusion == 'success'
@@ -102,6 +108,7 @@ jobs:
       bump: ${{ steps.bump.outputs.bump }}
       version: ${{ steps.version.outputs.version }}
       sha: ${{ steps.base.outputs.sha }}
+      artifact_id: ${{ steps.release-artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -109,6 +116,7 @@ jobs:
           # belongs to one sha.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0 # full history + tags for commit analysis
+          persist-credentials: false
 
       - name: The commit being released
         id: base
@@ -159,24 +167,24 @@ jobs:
         run: |
           LAST_TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
           if [ -n "$LAST_TAG" ]; then
-            RANGE="${LAST_TAG}..HEAD"
-            echo "Analysing commits in ${RANGE}"
+            RANGE=("${LAST_TAG}..HEAD")
+            echo "Analysing commits in ${RANGE[0]}"
           else
-            RANGE=""
+            RANGE=()
             echo "No previous tag — analysing full history"
           fi
 
-          SUBJECTS="$(git log $RANGE --format='%s')"
-          BODIES="$(git log $RANGE --format='%B')"
+          SUBJECTS="$(git log "${RANGE[@]}" --format='%s')"
+          BODIES="$(git log "${RANGE[@]}" --format='%B')"
 
           BUMP=""
           # major: "BREAKING CHANGE" in any body, or "type!:" / "type(scope)!:" header
-          if echo "$BODIES" | grep -qE 'BREAKING[ -]CHANGE' \
-            || echo "$SUBJECTS" | grep -qE '^[a-z]+(\([^)]+\))?!:'; then
+          if grep -qE 'BREAKING[ -]CHANGE' <<< "$BODIES" \
+            || grep -qE '^[a-z]+(\([^)]+\))?!:' <<< "$SUBJECTS"; then
             BUMP="major"
-          elif echo "$SUBJECTS" | grep -qE '^feat(\([^)]+\))?:'; then
+          elif grep -qE '^feat(\([^)]+\))?:' <<< "$SUBJECTS"; then
             BUMP="minor"
-          elif echo "$SUBJECTS" | grep -qE '^fix(\([^)]+\))?:'; then
+          elif grep -qE '^fix(\([^)]+\))?:' <<< "$SUBJECTS"; then
             BUMP="patch"
           fi
 
@@ -215,17 +223,7 @@ jobs:
         run: |
           git config user.name "Alexey Popov"
           git config user.email "asdalexey@yandex.ru"
-          # `npm version` updates package.json, creates a commit and a v* tag — locally. Nothing is
-          # pushed from this job; the commits travel to the privileged job as patches.
-          # [skip ci] is belt-and-suspenders; GITHUB_TOKEN pushes don't trigger workflows anyway.
-          #
-          # Do NOT capture its stdout. This package defines a `version` lifecycle script, so npm
-          # prints that script's banner (`> vitest-auto-spy@x.y.z version`) before the tag name —
-          # `$(npm version …)` then yields several lines, and a multi-line `key=value` is rejected
-          # by $GITHUB_OUTPUT with `Invalid format '> version'`. That failed the step *after*
-          # `git push --follow-tags` had already run, so v1.13.0, v2.0.0 and v2.0.1 were tagged on
-          # GitHub while `Publish to npm` and `Create GitHub Release` never ran and npm stayed on
-          # 1.12.0. Read the number back from package.json instead, the way the publish step does.
+          # The version lifecycle prints several lines before the tag; read package.json instead.
           npm version ${{ steps.bump.outputs.bump }} -m 'chore(release): %s [skip ci]'
           NEW_VERSION="v$(node -p "require('./package.json').version")"
           echo "version=${NEW_VERSION}" >> "$GITHUB_OUTPUT"
@@ -236,159 +234,222 @@ jobs:
         if: steps.bump.outputs.bump != 'none'
         run: npm run build
 
-      # The tarball is what goes to npm, so it is built here and never rebuilt: the job that
-      # publishes it runs no install and no lifecycle script.
-      - name: Pack the tarball and the release commits
+      - name: Pack tarball, release objects and metadata
         if: steps.bump.outputs.bump != 'none'
         env:
           BASE_SHA: ${{ steps.base.outputs.sha }}
+          TAG: ${{ steps.version.outputs.version }}
         run: |
-          mkdir -p "${RUNNER_TEMP}/release"
-          npm pack --pack-destination "${RUNNER_TEMP}/release"
-          # `git am` on the other side replays these with their messages and authorship intact, so
-          # the published history is the one this job composed — no second place computing it.
-          git format-patch --binary "${BASE_SHA}..HEAD" -o "${RUNNER_TEMP}/release/patches"
-          node -p "JSON.stringify({ version: require('./package.json').version, sha: process.env.BASE_SHA })" \
-            > "${RUNNER_TEMP}/release/release.json"
-          ls -l "${RUNNER_TEMP}/release" "${RUNNER_TEMP}/release/patches"
+          DIR="${RUNNER_TEMP}/release"
+          mkdir "$DIR"
+          npm pack --pack-destination "$DIR"
+          mv "${DIR}/vitest-auto-spy-${TAG#v}.tgz" "${DIR}/package.tgz"
+          git bundle create "${DIR}/release.bundle" "refs/tags/${TAG}" "^${BASE_SHA}"
+          node scripts/release-notes.mjs "$TAG" --out "${DIR}/release-notes.md"
+          INTEGRITY="sha512-$(openssl dgst -sha512 -binary "${DIR}/package.tgz" | openssl base64 -A)"
+          jq -n --arg version "${TAG#v}" --arg base "$BASE_SHA" \
+            --arg commit "$(git rev-parse "refs/tags/${TAG}^{commit}")" \
+            --arg tag_object "$(git rev-parse "refs/tags/${TAG}")" --arg integrity "$INTEGRITY" \
+            '{version: $version, base: $base, commit: $commit, tag_object: $tag_object, integrity: $integrity}' \
+            > "${DIR}/release.json"
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Upload release artifact
+        id: release-artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.bump.outputs.bump != 'none'
         with:
-          name: release
+          name: release-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release
           retention-days: 7
           if-no-files-found: error
 
-  # The privileged half: it holds the OIDC token and write access to the repository, and it runs no
-  # third-party code at all — no `npm ci`, no build, no test.
-  publish:
+  release-tool:
     needs: build
-    if: needs.build.outputs.bump != 'none'
+    if: >-
+      ${{ !cancelled()
+      && github.ref == 'refs/heads/master'
+      && inputs.alias_ref == ''
+      && ((needs.build.result == 'success' && needs.build.outputs.artifact_id != '')
+      || (github.event_name == 'workflow_dispatch' && inputs.release_artifact_id != '')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      artifact_id: ${{ steps.source.outputs.artifact_id }}
+      artifact_run: ${{ steps.source.outputs.artifact_run }}
+      helper_id: ${{ steps.helper.outputs.artifact-id }}
+      helper_run: ${{ github.run_id }}
+    steps:
+      - name: Resolve the original release artifact
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECOVERY_ID: ${{ inputs.release_artifact_id }}
+          BUILD_ID: ${{ needs.build.outputs.artifact_id }}
+        run: |
+          ID="${RECOVERY_ID:-$BUILD_ID}"
+          if ! [[ "$ID" =~ ^[1-9][0-9]*$ ]]; then
+            echo 'Expected a numeric release artifact ID.' >&2
+            exit 1
+          fi
+          RUN="$GITHUB_RUN_ID"
+          if [ -n "$RECOVERY_ID" ]; then
+            ARTIFACT="$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}")"
+            RUN="$(jq -er --arg id "$ID" --arg repo "$GITHUB_REPOSITORY_ID" '
+              select((.id | tostring) == $id and .expired == false
+                and (.workflow_run.repository_id | tostring) == $repo
+                and (.workflow_run.head_repository_id | tostring) == $repo
+                and (.name | test("^release-[1-9][0-9]*$"))
+                and (.digest | test("^sha256:[a-f0-9]{64}$"))) | .workflow_run.id' <<< "$ARTIFACT")"
+            ATTEMPT="$(jq -er '.name | sub("^release-"; "")' <<< "$ARTIFACT")"
+            WORKFLOW="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/auto-release.yml" --jq '.id')"
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN}" |
+              jq -e --arg id "$WORKFLOW" --arg repo "$GITHUB_REPOSITORY_ID" '
+                (.workflow_id | tostring) == $id and .head_branch == "master"
+                and (.head_repository.id | tostring) == $repo
+                and (.event == "workflow_run" or .event == "workflow_dispatch")' >/dev/null
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN}/attempts/${ATTEMPT}/jobs?per_page=100" |
+              jq -e 'any(.jobs[]; .name == "build" and .conclusion == "success")' >/dev/null
+          fi
+          printf 'artifact_id=%s\nartifact_run=%s\n' "$ID" "$RUN" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+
+      - name: Build the release helper from the workflow revision
+        run: >-
+          cargo build --locked --release --manifest-path tools/release-checks/Cargo.toml
+          --target-dir "${RUNNER_TEMP}/release-tool"
+
+      - name: Upload the release helper
+        id: helper
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-tool-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-tool/release/release-checks
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    needs: [build, release-tool]
+    if: ${{ !cancelled() && needs.release-tool.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: write # push the bump commit/tag and create the GitHub Release
-      id-token: write # the OIDC token npm exchanges for a publish credential
+      actions: read # download the exact artifacts, including on a recovery dispatch
+      contents: write # update master and the tag, and create the GitHub Release
+      id-token: write # npm Trusted Publishing
     outputs:
-      version: ${{ needs.build.outputs.version }}
-      release_sha: ${{ steps.push-release.outputs.sha }}
+      pages_sha: ${{ steps.finalize.outputs.pages_sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.build.outputs.sha }}
-          fetch-depth: 0
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0 # the bundle may depend on the original build base
 
-      # npm already defaults to registry.npmjs.org; OIDC needs no setup-node auth config.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24 # >= 22.14, the floor for trusted publishing
+          node-version: 24 # bundles npm 11; no dependency install or registry-url
+          package-manager-cache: false
 
-      - name: Pin npm
-        run: npm i -g npm@11.19.1
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Download the workflow's release helper
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release
-          path: ${{ runner.temp }}/release
+          artifact-ids: ${{ needs.release-tool.outputs.helper_id }}
+          run-id: ${{ needs.release-tool.outputs.helper_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/release-tool
+          digest-mismatch: error
 
-      # The publish happens before the push (see the step below for why), so between this job's
-      # checkout and its push `master` can move — and then npm holds a tarball built from commit A
-      # while the tag ends up on top of commit B, with the GitHub Release listing changes the
-      # published tarball does not contain. Cheaper to refuse: the next push to master starts a CI
-      # run of its own, and that run releases.
-      - name: The release branch has not moved since the build
+      - name: Download the original release artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.release-tool.outputs.artifact_id }}
+          run-id: ${{ needs.release-tool.outputs.artifact_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/release-download
+          skip-decompress: true
+          digest-mismatch: error
+
+      - name: Extract only the expected release data
+        run: |
+          ARCHIVES=("${RUNNER_TEMP}/release-download/"*)
+          if [ "${#ARCHIVES[@]}" -ne 1 ] || [ ! -f "${ARCHIVES[0]}" ]; then
+            echo 'Expected exactly one downloaded release archive.' >&2
+            exit 1
+          fi
+          mkdir "${RUNNER_TEMP}/release"
+          FILES=(package.tgz release-notes.md release.bundle release.json)
+          diff -u <(printf '%s\n' "${FILES[@]}") <(unzip -Z1 "${ARCHIVES[0]}" | LC_ALL=C sort)
+          for FILE in "${FILES[@]}"; do
+            unzip -p "${ARCHIVES[0]}" "$FILE" > "${RUNNER_TEMP}/release/${FILE}"
+          done
+
+      - name: Validate artifact, Git refs and exact npm version
+        id: plan
         env:
           BASE_SHA: ${{ needs.build.outputs.sha }}
         run: |
-          REMOTE="$(git ls-remote origin refs/heads/master | cut -f1)"
+          chmod u+x "${RUNNER_TEMP}/release-tool/release-checks"
+          "${RUNNER_TEMP}/release-tool/release-checks" release-plan "${RUNNER_TEMP}/release" "$BASE_SHA"
 
-          if [ "$REMOTE" != "$BASE_SHA" ]; then
-            echo "::error::master is at ${REMOTE}, the release was built from ${BASE_SHA}. Refusing to publish a tarball the tag could not describe."
+      - name: Publish the original tarball
+        if: steps.plan.outputs.publish == 'true'
+        run: |
+          VERSION="$(npm --version)"
+          if ! [[ "$VERSION" =~ ^11\.([0-9]+)\.([0-9]+)$ ]] ||
+            (( 10#${BASH_REMATCH[1]} < 5 || (10#${BASH_REMATCH[1]} == 5 && 10#${BASH_REMATCH[2]} < 1) )); then
+            echo "Trusted publishing requires npm 11.5.1 or later in the 11.x series (found ${VERSION})." >&2
             exit 1
           fi
+          npm publish "${RUNNER_TEMP}/release/package.tgz" --ignore-scripts --access public --registry https://registry.npmjs.org/
 
-          echo "master is still at ${BASE_SHA}."
+      - name: Confirm npm integrity and finalize Git refs
+        id: finalize
+        run: '"${RUNNER_TEMP}/release-tool/release-checks" release-finalize "${RUNNER_TEMP}/release"'
 
-      # Authenticated over OIDC — no NODE_AUTH_TOKEN, and no `--provenance`: npm
-      # attaches provenance by itself when it publishes a public package from a
-      # public repo through trusted publishing. The tarball is the one packed in the
-      # unprivileged job, so publishing runs no lifecycle script of this package either.
-      - name: Publish to npm (skip if version already exists)
+      - name: Create GitHub Release if missing
         env:
-          BASE_SHA: ${{ needs.build.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          TAG_OBJECT: ${{ steps.finalize.outputs.tag_object }}
+          LATEST: ${{ steps.finalize.outputs.latest }}
+          RELEASE_SHA: ${{ steps.finalize.outputs.release_sha }}
         run: |
-          VERSION="$(node -p "require('${RUNNER_TEMP}/release/release.json').version")"
-          TARBALL="${RUNNER_TEMP}/release/vitest-auto-spy-${VERSION}.tgz"
-
-          if [ ! -f "$TARBALL" ]; then
-            echo "::error::${TARBALL} is missing from the build artifact."
+          STATUS="$(curl --disable --silent --show-error --max-time 30 -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}")"
+          case "$STATUS" in
+            200) echo "Release ${TAG} already exists."; exit 0 ;;
+            404) ;;
+            *) echo "GitHub Release lookup returned HTTP ${STATUS}." >&2; exit 1 ;;
+          esac
+          REMOTE_TAG="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.sha')"
+          if [ "$REMOTE_TAG" != "$TAG_OBJECT" ]; then
+            echo "Remote tag ${TAG} changed since verification." >&2
             exit 1
           fi
-
-          if npm view "vitest-auto-spy@${VERSION}" version >/dev/null 2>&1; then
-            # A retry of a run that published and then failed to push is expected and safe. A
-            # version already on npm from a *different* commit is not: it means this run would tag
-            # something else with the same number.
-            PUBLISHED_SHA="$(npm view "vitest-auto-spy@${VERSION}" gitHead 2>/dev/null || true)"
-
-            if [ -n "$PUBLISHED_SHA" ] && [ "$PUBLISHED_SHA" != "$BASE_SHA" ]; then
-              echo "::error::vitest-auto-spy@${VERSION} is on npm from ${PUBLISHED_SHA}, this run is releasing ${BASE_SHA}. Refusing to tag a version whose tarball came from another commit."
-              exit 1
-            fi
-
-            echo "vitest-auto-spy@${VERSION} is already published — skipping."
-          else
-            npm publish "$TARBALL" --access public
+          MASTER="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/master" --jq '.object.sha')"
+          if [ "$MASTER" != "$RELEASE_SHA" ]; then
+            LATEST=false
           fi
-
-      # After the publish, never before it. The commits and the tag exist only in the artifact until
-      # this step, so a publish that fails leaves the remote exactly as it was and the next run
-      # recomputes the same bump and retries. Pushing first is what produced v1.13.0, v2.0.0, v2.0.1
-      # and v3.9.0 — tags on GitHub for versions npm never received. v3.9.0 also showed why that
-      # state is hard to leave: the bump is decided over `$(git describe --tags --abbrev=0)..HEAD`,
-      # so the pushed tag makes the range empty, every later step skips on `bump != 'none'`, and
-      # re-running the failed job publishes nothing. The inverse order can only fail the other way —
-      # npm ahead of the tag — which the "already published" guard above makes safe to retry.
-      - name: Push the release commit and its tag
-        id: push-release
-        env:
-          TAG: ${{ needs.build.outputs.version }}
-        run: |
-          git config user.name "Alexey Popov"
-          git config user.email "asdalexey@yandex.ru"
-          git am --3way "${RUNNER_TEMP}"/release/patches/*.patch
-          git tag -a "$TAG" -m "chore(release): ${TAG#v} [skip ci]"
-          git push --follow-tags origin HEAD:refs/heads/master
-          SHA="$(git rev-parse HEAD)"
-          printf 'sha=%s\n' "$SHA" >> "$GITHUB_OUTPUT"
-
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.build.outputs.version }}
-        run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release ${TAG} already exists — skipping."
-          else
-            # Notes come from CHANGELOG.md. `--generate-notes` cannot help here: this repository
-            # pushes straight to master, so there are no pull requests for GitHub to list and the
-            # generated body is a bare "Full Changelog" link. The script falls back to grouped
-            # Conventional Commits when the changelog has no section for this version yet.
-            node scripts/release-notes.mjs "$TAG" --out "${RUNNER_TEMP}/release-notes.md"
-            gh release create "$TAG" --title "$TAG" --notes-file "${RUNNER_TEMP}/release-notes.md" --latest
-          fi
+          gh release create "$TAG" --verify-tag --title "$TAG" \
+            --notes-file "${RUNNER_TEMP}/release/release-notes.md" --latest="$LATEST"
 
   deploy-docs:
     needs: publish
-    if: needs.publish.result == 'success' && needs.publish.outputs.release_sha != ''
+    if: needs.publish.outputs.pages_sha != ''
     permissions:
       contents: read
       pages: write
       id-token: write
     uses: ./.github/workflows/docs.yml
     with:
-      checkout_ref: ${{ needs.publish.outputs.release_sha }}
+      checkout_ref: ${{ needs.publish.outputs.pages_sha }}
 
   # The `vitest-auto-spies` alias is a second npm package, generated from this one — see
   # .github/workflows/publish-alias.yml. It goes out after the canonical package is on npm, because
