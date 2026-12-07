@@ -28,7 +28,11 @@ export default {
     h(DefaultTheme.Layout, null, {
       'home-hero-image': () => h('div', { class: 'vas-panel', innerHTML: HERO_PANEL }),
     }),
-  enhanceApp({ router }) {
+  enhanceApp({ app, router }) {
+    if (import.meta.env.SSR) {
+      // Vue otherwise logs render errors and VitePress can publish incomplete HTML.
+      app.config.throwUnhandledErrorInProduction = true;
+    }
     applyLocalePreference(router);
     // transformHtml gives the home layout its main landmark in the static HTML; this covers arriving by
     // client-side navigation, where the element is rendered fresh.
