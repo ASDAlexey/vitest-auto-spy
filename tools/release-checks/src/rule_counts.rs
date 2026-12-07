@@ -1,0 +1,574 @@
+use anyhow::{Context, Result};
+use regex::Regex;
+use std::{fs, path::Path, sync::LazyLock};
+
+const CORE_PATH: &str = "src/lib/eslint/rules.ts";
+const JASMINE_PATH: &str = "src/lib/eslint/jasmine-rules.ts";
+const PRESET_PATH: &str = "src/eslint-plugin.ts";
+const PLUGIN_EN: &str = "docs-site/utilities/eslint-plugin.md";
+const PLUGIN_RU: &str = "docs-site/ru/utilities/eslint-plugin.md";
+const AGENT_DOC: &str = "agent-docs/eslint.md";
+const NUMBER: &str = r"(\d+|[A-Za-zА-Яа-яЁё]+(?:[- ][A-Za-zА-Яа-яЁё]+)?)";
+
+static ENTRY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^ {2}(?:'([a-z-]+)'|\[`\$\{PLUGIN_NAME\}/([a-z-]+)`\]): *'?([a-zA-Z]+)'?,")
+        .expect("valid rule entry pattern")
+});
+static RULE_NAME: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"`([a-z]+(?:-[a-z]+)+)`").expect("valid rule name pattern"));
+static NUMBER_SEPARATOR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[-\s]+").expect("valid number separator pattern"));
+
+const EN_UNITS: &[&str] = &[
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+];
+const EN_TENS: &[&str] = &[
+    "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+];
+
+struct Counts {
+    total: usize,
+    core: usize,
+    error: usize,
+    warn: usize,
+}
+
+#[derive(Clone, Copy)]
+enum Expected {
+    Total,
+    Core,
+    Error,
+    Warn,
+    FileOnly(&'static str),
+    Syntactic,
+}
+use Expected::{Core, Error, FileOnly, Syntactic, Total, Warn};
+
+struct Claim(&'static str, &'static [Expected]);
+
+const SURFACES: &[(&str, &[Claim])] = &[
+    (
+        "README.md",
+        &[
+            Claim("has @N lint rules", &[Total]),
+            Claim(
+                "In `recommended`, @N rules are `error` and @N are `warn`",
+                &[Error, Warn],
+            ),
+        ],
+    ),
+    (
+        "docs-site/index.md",
+        &[Claim("<dt>Lint rules</dt><dd>@N</dd>", &[Total])],
+    ),
+    (
+        "docs-site/ru/index.md",
+        &[Claim("<dt>Правила линтера</dt><dd>@N</dd>", &[Total])],
+    ),
+    (
+        PLUGIN_EN,
+        &[
+            Claim(
+                "all @N rules: @N at `error`, @N at `warn`",
+                &[Total, Error, Warn],
+            ),
+            Claim("all @N rules at `error`", &[Total]),
+            Claim("The recommended preset treats @N rules as errors", &[Error]),
+            Claim(r"@N rules are `warn`\.", &[Warn]),
+            Claim("the @N core rules work", &[Core]),
+            Claim("all @N rules; set", &[Total]),
+            Claim("All @N rules apply", &[Total]),
+            Claim("The @N `warn` rules are already warnings", &[Warn]),
+            Claim("The @N `warn` rules are graded", &[Warn]),
+            Claim("of the @N rules rewrite", &[Total]),
+            Claim(
+                "@N rules read only the file itself",
+                &[FileOnly("@N rules read TypeScript types")],
+            ),
+        ],
+    ),
+    (
+        PLUGIN_RU,
+        &[
+            Claim(
+                "все @N правил[оа]?: @N на `error`, @N на `warn`",
+                &[Total, Error, Warn],
+            ),
+            Claim("все @N правил[оа]? на `error`", &[Total]),
+            Claim("В рекомендуемой конфигурации @N правил", &[Error]),
+            Claim("@N правил[оа]? стоят на `warn`", &[Warn]),
+            Claim("работают @N основных правил", &[Core]),
+            Claim("все @N правил[оа]?; поставьте", &[Total]),
+            Claim("Действует @N правил", &[Total]),
+            Claim("@N правил[оа]? на `warn` и так", &[Warn]),
+            Claim("@N правил[оа]? на `warn` выбраны", &[Warn]),
+            Claim("из @N правил[оа]? переписывают", &[Total]),
+            Claim(
+                "@N правил[оа]? читают только сам файл",
+                &[FileOnly("@N правил[оа]? читают типы TypeScript")],
+            ),
+        ],
+    ),
+    (
+        "docs-site/utilities/eslint-rules.md",
+        &[Claim("## The @N rules", &[Total])],
+    ),
+    (
+        "docs-site/ru/utilities/eslint-rules.md",
+        &[Claim(r"## @N правил[оа]? \{", &[Total])],
+    ),
+    (
+        "docs-site/comparison.md",
+        &[Claim(r"\[@N ESLint rules\]", &[Total])],
+    ),
+    (
+        "docs-site/ru/comparison.md",
+        &[Claim(r"\[@N правил[оа]? ESLint\]", &[Total])],
+    ),
+    (
+        AGENT_DOC,
+        &[
+            Claim(r"@N rules, \*\*every one an `error` except", &[Total]),
+            Claim("The @N `warn`s do not rank", &[Warn]),
+            Claim("@N are syntactic;", &[Syntactic]),
+        ],
+    ),
+    (
+        "skills/vitest-auto-spy/SKILL.md",
+        &[Claim("The @N rules in", &[Total])],
+    ),
+];
+
+const WARN_LISTS: &[(&str, &str, &str)] = &[
+    (PLUGIN_EN, r"rules are `warn`\.", "\n\nA rule"),
+    (PLUGIN_RU, r"правил[оа]? стоят на `warn`", "\n\nПравило,"),
+    (AGENT_DOC, "every one an `error` except", "**;"),
+];
+
+pub(crate) fn check(root: &Path) -> Result<bool> {
+    let core_source = read(root, CORE_PATH)?;
+    let core = object_entries(&core_source, CORE_PATH, "export const rules:")?.len();
+    let jasmine_source = read(root, JASMINE_PATH)?;
+    let jasmine =
+        object_entries(&jasmine_source, JASMINE_PATH, "export const jasmineRules:")?.len();
+    let preset_source = read(root, PRESET_PATH)?;
+    let recommended = object_entries(&preset_source, PRESET_PATH, "const recommendedRules:")?;
+    let warn_rules: Vec<_> = recommended
+        .iter()
+        .filter(|(_, value)| *value == "warn")
+        .map(|(name, _)| *name)
+        .collect();
+    let counts = Counts {
+        total: core + jasmine,
+        core,
+        error: recommended
+            .iter()
+            .filter(|(_, value)| *value == "error")
+            .count(),
+        warn: warn_rules.len(),
+    };
+
+    let mut problems = Vec::new();
+    for &(path, claims) in SURFACES {
+        let text = read(root, path)?;
+        for claim in claims {
+            check_claim(path, &text, claim, &counts, &mut problems)?;
+        }
+    }
+    for &(path, start, end) in WARN_LISTS {
+        let text = read(root, path)?;
+        check_warn_list(
+            path,
+            &named_between(&text, start, end)?,
+            &warn_rules,
+            &mut problems,
+        );
+    }
+
+    if problems.is_empty() {
+        println!(
+            "check-rule-counts: {} rules ({} core, {jasmine} jasmine), recommended {} error / {} warn",
+            counts.total, counts.core, counts.error, counts.warn
+        );
+        Ok(true)
+    } else {
+        for problem in problems {
+            eprintln!("check-rule-counts: {problem}");
+        }
+        Ok(false)
+    }
+}
+
+fn read(root: &Path, path: &str) -> Result<String> {
+    fs::read_to_string(root.join(path))
+        .with_context(|| format!("check-rule-counts: cannot read {path}"))
+}
+
+fn object_entries<'a>(
+    source: &'a str,
+    path: &str,
+    declaration: &str,
+) -> Result<Vec<(&'a str, &'a str)>> {
+    let start = source
+        .find(declaration)
+        .with_context(|| format!("check-rule-counts: {path} no longer declares `{declaration}`"))?;
+    let body = &source[start..];
+    // A missing terminator uses the same slice end as JavaScript's slice(start, -1).
+    let end = body.find("\n};").unwrap_or_else(|| {
+        body.char_indices()
+            .next_back()
+            .map_or(0, |(index, _)| index)
+    });
+    Ok(body[..end]
+        .split(['\n', '\r', '\u{2028}', '\u{2029}'])
+        .filter_map(|line| ENTRY.captures(line))
+        .map(|entry| {
+            let name = entry
+                .get(1)
+                .or_else(|| entry.get(2))
+                .expect("rule name capture");
+            (
+                name.as_str(),
+                entry.get(3).expect("rule value capture").as_str(),
+            )
+        })
+        .collect())
+}
+
+fn number_word(word: &str) -> Option<usize> {
+    let russian = match word {
+        "один" | "одно" | "одна" => 1,
+        "два" | "две" => 2,
+        "три" => 3,
+        "четыре" => 4,
+        "пять" => 5,
+        "шесть" => 6,
+        "семь" => 7,
+        "восемь" => 8,
+        "девять" => 9,
+        "десять" => 10,
+        "одиннадцать" => 11,
+        "двенадцать" => 12,
+        "тринадцать" => 13,
+        "четырнадцать" => 14,
+        "пятнадцать" => 15,
+        "шестнадцать" => 16,
+        "семнадцать" => 17,
+        "восемнадцать" => 18,
+        "девятнадцать" => 19,
+        "двадцать" => 20,
+        "тридцать" => 30,
+        "сорок" => 40,
+        "пятьдесят" => 50,
+        "шестьдесят" => 60,
+        "семьдесят" => 70,
+        "восемьдесят" => 80,
+        "девяносто" => 90,
+        _ => {
+            return EN_UNITS.iter().position(|&unit| unit == word).or_else(|| {
+                EN_TENS
+                    .iter()
+                    .position(|&ten| ten == word)
+                    .map(|index| (index + 2) * 10)
+            });
+        }
+    };
+    Some(russian)
+}
+
+fn to_number(text: &str) -> f64 {
+    NUMBER_SEPARATOR
+        .split(&text.trim().to_lowercase())
+        .try_fold(0.0, |sum, part| {
+            let value = if !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()) {
+                part.parse::<f64>().ok()?
+            } else {
+                number_word(part)? as f64
+            };
+            Some(sum + value)
+        })
+        .unwrap_or(f64::NAN)
+}
+
+fn named_between<'a>(text: &'a str, start: &str, end: &str) -> Result<Vec<&'a str>> {
+    let Some(start) = Regex::new(start)?.find(text) else {
+        return Ok(Vec::new());
+    };
+    let tail = &text[start.start()..];
+    let section = &tail[..tail.find(end).unwrap_or(tail.len())];
+    Ok(RULE_NAME
+        .captures_iter(section)
+        .map(|entry| entry.extract::<1>().1[0])
+        .collect())
+}
+
+fn claim_pattern(pattern: &str) -> Result<(String, Regex)> {
+    let source = pattern.replace("@N", NUMBER);
+    let regex = Regex::new(&source.replace(r"\d", "[0-9]"))?;
+    Ok((source, regex))
+}
+
+impl Expected {
+    fn resolve(self, counts: &Counts, text: &str) -> Result<f64> {
+        Ok(match self {
+            Total => counts.total as f64,
+            Core => counts.core as f64,
+            Error => counts.error as f64,
+            Warn => counts.warn as f64,
+            FileOnly(typed_pattern) => {
+                let (_, typed_pattern) = claim_pattern(typed_pattern)?;
+                let typed = typed_pattern
+                    .captures(text)
+                    .map_or(f64::NAN, |entry| to_number(&entry[1]));
+                counts.total as f64 - typed
+            }
+            Syntactic => {
+                counts.total as f64
+                    - named_between(text, "are syntactic;", "read types")?.len() as f64
+            }
+        })
+    }
+}
+
+fn check_claim(
+    path: &str,
+    text: &str,
+    claim: &Claim,
+    counts: &Counts,
+    problems: &mut Vec<String>,
+) -> Result<()> {
+    let (source, regex) = claim_pattern(claim.0)?;
+    let expected = claim
+        .1
+        .iter()
+        .map(|item| item.resolve(counts, text))
+        .collect::<Result<Vec<_>>>()?;
+    let mut matches = regex.captures_iter(text).peekable();
+    if matches.peek().is_none() {
+        problems.push(format!("{path}: no sentence matches /{source}/; the prose moved, so point this check at it again"));
+    }
+    for entry in matches {
+        let start = entry.get(0).expect("full claim match").start();
+        let line = 1 + text.as_bytes()[..start]
+            .iter()
+            .filter(|&&byte| byte == b'\n')
+            .count();
+        for (index, &want) in expected.iter().enumerate() {
+            let stated = &entry[index + 1];
+            if to_number(stated) != want {
+                let want = if want == f64::NEG_INFINITY {
+                    "-Infinity".to_owned()
+                } else {
+                    want.to_string()
+                };
+                problems.push(format!(
+                    "{path}:{line}: states \"{stated}\", the source gives {want}"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn check_warn_list(path: &str, listed: &[&str], warn_rules: &[&str], problems: &mut Vec<String>) {
+    let missing: Vec<_> = warn_rules
+        .iter()
+        .copied()
+        .filter(|name| !listed.contains(name))
+        .collect();
+    let extra: Vec<_> = listed
+        .iter()
+        .copied()
+        .filter(|name| !warn_rules.contains(name))
+        .collect();
+    if !missing.is_empty() {
+        problems.push(format!(
+            "{path}: the warn list leaves out {}",
+            missing.join(", ")
+        ));
+    }
+    if !extra.is_empty() {
+        problems.push(format!(
+            "{path}: the warn list names {}, which configs.recommended does not set to warn",
+            extra.join(", ")
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_registry_and_preset_entries_only_inside_the_object() -> Result<()> {
+        let text = "  'before-object': ignored,\nexport const rules: Rules = {\n  'core-rule': coreRule,\r\n  [`${PLUGIN_NAME}/warn-rule`]: 'warn',\u{2028}  [`${PLUGIN_NAME}/error-rule`]: 'error',\n   'wrong-indent': ignored,\n  'rule2': ignored,\n};\n  'after-object': ignored,\n";
+        assert_eq!(
+            object_entries(text, CORE_PATH, "export const rules:")?,
+            [
+                ("core-rule", "coreRule"),
+                ("warn-rule", "warn"),
+                ("error-rule", "error"),
+            ]
+        );
+        assert_eq!(
+            object_entries(
+                "const recommendedRules:\n  'first-rule': 'warn',\n  'last-rule': 'warn',",
+                PRESET_PATH,
+                "const recommendedRules:"
+            )?,
+            [("first-rule", "warn")]
+        );
+        assert_eq!(
+            object_entries(text, JASMINE_PATH, "export const jasmineRules:")
+                .expect_err("missing declaration")
+                .to_string(),
+            "check-rule-counts: src/lib/eslint/jasmine-rules.ts no longer declares `export const jasmineRules:`"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn parses_digits_and_english_and_russian_number_words() {
+        for (text, expected) in [
+            ("64", 64.0),
+            ("007", 7.0),
+            ("Zero", 0.0),
+            ("nineteen", 19.0),
+            ("Forty-six", 46.0),
+            ("ninety nine", 99.0),
+            ("ШЕСТЬДЕСЯТ ОДНА", 61.0),
+            ("сорок две", 42.0),
+            ("двадцать-одно", 21.0),
+            ("девяносто один", 91.0),
+        ] {
+            assert_eq!(to_number(text), expected, "{text}");
+        }
+        for text in ["", "unknown", "-three", "один unknown", "١", "ноль"] {
+            assert!(to_number(text).is_nan(), "{text}");
+        }
+    }
+
+    #[test]
+    fn checks_every_claim_match_and_reports_missing_prose() -> Result<()> {
+        let mut problems = Vec::new();
+        let counts = Counts {
+            total: 3,
+            core: 2,
+            error: 1,
+            warn: 2,
+        };
+        let text = "starts here\nall three rules: one at `error`, two at `warn`\nall 4 rules: two at `error`, two at `warn`\n";
+        check_claim(PLUGIN_EN, text, &SURFACES[3].1[0], &counts, &mut problems)?;
+        check_claim(
+            PLUGIN_EN,
+            text,
+            &Claim("missing @N counts", &[Total]),
+            &counts,
+            &mut problems,
+        )?;
+        assert_eq!(
+            problems,
+            [
+                format!("{PLUGIN_EN}:3: states \"4\", the source gives 3"),
+                format!("{PLUGIN_EN}:3: states \"two\", the source gives 1"),
+                format!(
+                    "{PLUGIN_EN}: no sentence matches /missing {NUMBER} counts/; the prose moved, so point this check at it again"
+                ),
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn resolves_typed_and_syntactic_counts_from_the_prose() -> Result<()> {
+        let counts = Counts {
+            total: 3,
+            core: 2,
+            error: 1,
+            warn: 2,
+        };
+        let claim = Claim(
+            "@N rules read only the file itself",
+            &[FileOnly("@N rules read TypeScript types")],
+        );
+        let mut problems = Vec::new();
+        check_claim(
+            PLUGIN_EN,
+            "two rules read only the file itself; one rules read TypeScript types; two rules read TypeScript types",
+            &claim,
+            &counts,
+            &mut problems,
+        )?;
+        check_claim(
+            AGENT_DOC,
+            "two are syntactic; `read-type` read types, `not-counted`",
+            &Claim("@N are syntactic;", &[Syntactic]),
+            &counts,
+            &mut problems,
+        )?;
+        assert!(problems.is_empty());
+        check_claim(
+            PLUGIN_EN,
+            "two rules read only the file itself",
+            &claim,
+            &counts,
+            &mut problems,
+        )?;
+        assert_eq!(
+            problems,
+            [format!(
+                "{PLUGIN_EN}:1: states \"two\", the source gives NaN"
+            )]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn reports_missing_and_extra_warn_names_in_original_order() -> Result<()> {
+        let text = "`before-start` rules are `warn`. `live-rule`, `extra-rule`, `extra-rule`, `word`\n\nA rule `after-end`";
+        let (path, start, end) = WARN_LISTS[0];
+        let names = named_between(text, start, end)?;
+        assert_eq!(names, ["live-rule", "extra-rule", "extra-rule"]);
+        assert!(named_between(text, "missing start", end)?.is_empty());
+        assert_eq!(
+            named_between(text, start, "missing end")?.last(),
+            Some(&"after-end")
+        );
+        let mut problems = Vec::new();
+        check_warn_list(
+            path,
+            &names,
+            &["second-rule", "live-rule", "first-rule"],
+            &mut problems,
+        );
+        assert_eq!(
+            problems,
+            [
+                format!("{path}: the warn list leaves out second-rule, first-rule"),
+                format!(
+                    "{path}: the warn list names extra-rule, extra-rule, which configs.recommended does not set to warn"
+                ),
+            ]
+        );
+        Ok(())
+    }
+}
