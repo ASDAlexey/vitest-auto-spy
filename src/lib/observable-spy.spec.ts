@@ -661,18 +661,20 @@ describe('nextWithValues in push mode', () => {
     });
   });
 
-  it('does not cancel a new push when a subject kept before reset closes', async () => {
+  it('keeps the current stream live when a subject kept before reset closes', async () => {
     await withFakeTimers(async () => {
       const items$ = createObservablePropSpy<number>();
       const previous = items$.returnSubject();
       resetAutoSpy(items$);
-      items$.nextWithValues([{ value: 1, delay: 10 }], { mode: 'push' });
-      const first = firstValueFrom(items$);
+      const seen: number[] = [];
+      const subscription = items$.subscribe((value) => seen.push(value));
+      items$.nextWithValues([{ value: 2, delay: 10 }], { mode: 'push' });
       previous.complete();
-      expect(vi.getTimerCount()).toBe(1);
+      items$.nextWith(1);
 
       await advanceTimers(10);
-      await expect(first).resolves.toBe(1);
+      subscription.unsubscribe();
+      expect(seen).toEqual([1, 2]);
     });
   });
 

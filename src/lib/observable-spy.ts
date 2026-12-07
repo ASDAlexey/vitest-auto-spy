@@ -535,9 +535,8 @@ class PropObservableTarget<T> extends ObservableTarget<T> {
   }
 
   override terminate(subject: ReplaySubject<T>): void {
-    super.terminate(subject);
-
     if (subject === this.subject) {
+      super.terminate(subject);
       this.#cancelPushes();
     }
   }
