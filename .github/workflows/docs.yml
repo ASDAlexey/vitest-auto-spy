@@ -13,12 +13,13 @@ on:
       - '.github/workflows/docs-build.yml'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      checkout_ref:
+        description: Exact commit SHA pushed by the release job
+        type: string
+        required: true
 
-# Per job, never workflow-wide: `pages: write` and `id-token: write` belong to the deploy, and the
-# build job runs `bun install` — the install scripts of the docs site's whole dependency tree — so
-# it gets the read access it needs and nothing that can publish anything.
-
-# Only one concurrent deployment; don't cancel an in-progress production deploy.
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -31,6 +32,7 @@ jobs:
     uses: ./.github/workflows/docs-build.yml
     with:
       upload_pages_artifact: true
+      checkout_ref: ${{ inputs.checkout_ref || github.sha }}
 
   deploy:
     needs: build
@@ -60,12 +62,9 @@ jobs:
     needs: deploy
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: read
+    permissions: {}
     continue-on-error: true
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
       - name: Submit every documented URL to IndexNow
         run: |
           KEY=2a4caaf62ad5485f432289e1b2496969
