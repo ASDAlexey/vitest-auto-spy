@@ -138,19 +138,36 @@ fn exact_npm_version_and_integrity_determine_recovery() -> Result<()> {
     let matching =
         r#"{"name":"vitest-auto-spy","version":"1.2.3","dist":{"integrity":"sha512-original"}}"#;
     let packument = r#"{"name":"vitest-auto-spy","versions":{"1.2.2":{}}}"#;
-    let missing = registry_missing(&release, "200", packument)?;
+    let missing = registry_packument(&release, "200", packument)?;
     let found = registry_response(&release, "200", matching)?;
+    let visible_in_packument =
+        format!(r#"{{"name":"vitest-auto-spy","versions":{{"1.2.3":{matching}}}}}"#);
+    assert_eq!(
+        registry_packument(&release, "200", &visible_in_packument)?,
+        Registry::Matching
+    );
+    let mismatch = registry_packument(
+        &release,
+        "200",
+        &visible_in_packument.replace("sha512-original", "sha512-other"),
+    )
+    .expect_err("the published tarball must match the original");
     assert!(
-        registry_missing(
+        mismatch
+            .to_string()
+            .contains("dist.integrity does not match")
+    );
+    assert!(
+        registry_packument(
             &release,
             "200",
             r#"{"name":"vitest-auto-spy","versions":{"1.2.3":{}}}"#
         )
         .is_err()
     );
-    assert!(registry_missing(&release, "200", r#"{"name":"other","versions":{}}"#).is_err());
-    assert!(registry_missing(&release, "200", r#"{"name":"vitest-auto-spy"}"#).is_err());
-    assert!(registry_missing(&release, "404", packument).is_err());
+    assert!(registry_packument(&release, "200", r#"{"name":"other","versions":{}}"#).is_err());
+    assert!(registry_packument(&release, "200", r#"{"name":"vitest-auto-spy"}"#).is_err());
+    assert!(registry_packument(&release, "404", packument).is_err());
     assert!(registry_response(&release, "404", matching).is_err());
     assert_eq!(next(Refs::Unstamped, missing)?, Next::Publish);
     assert_eq!(next(Refs::Unstamped, found)?, Next::Push);
@@ -194,6 +211,56 @@ fn exact_npm_version_and_integrity_determine_recovery() -> Result<()> {
         assert!(registry_response(&release, status, matching).is_err());
     }
     Ok(())
+}
+
+#[test]
+fn confirmation_waits_through_delayed_npm_visibility() -> Result<()> {
+    let mut checks = 0;
+    let mut delays = Vec::new();
+    confirm_registry(
+        "1.2.3",
+        || {
+            checks += 1;
+            Ok(if checks == 8 {
+                Registry::Matching
+            } else {
+                Registry::Missing
+            })
+        },
+        |delay| delays.push(delay.as_secs()),
+    )?;
+    assert_eq!(checks, 8);
+    assert_eq!(delays, [5, 10, 20, 30, 45, 60, 60]);
+    Ok(())
+}
+
+#[test]
+fn confirmation_stops_when_version_remains_missing() {
+    let mut checks = 0;
+    let mut elapsed = Duration::ZERO;
+    let error = confirm_registry(
+        "1.2.3",
+        || {
+            checks += 1;
+            Ok(Registry::Missing)
+        },
+        |delay| elapsed += delay,
+    )
+    .expect_err("an absent version must not finalize");
+    assert_eq!(checks, 8);
+    assert_eq!(elapsed, Duration::from_secs(230));
+    assert!(error.to_string().contains("vitest-auto-spy@1.2.3"));
+}
+
+#[test]
+fn confirmation_does_not_retry_a_lookup_error() {
+    let error = confirm_registry(
+        "1.2.3",
+        || bail!("integrity mismatch"),
+        |_| panic!("must not wait after a mismatch"),
+    )
+    .expect_err("a mismatched version must not finalize");
+    assert_eq!(error.to_string(), "integrity mismatch");
 }
 
 #[test]

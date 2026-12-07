@@ -18,6 +18,7 @@ use sha2::{Digest, Sha512};
 const PACKAGE: &str = "vitest-auto-spy";
 const MASTER: &str = "refs/heads/master";
 const PACKAGE_JSON: &str = "package.json";
+const CONFIRM_DELAYS_SECS: [u64; 7] = [5, 10, 20, 30, 45, 60, 60];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -88,16 +89,7 @@ pub(crate) fn plan(dir: &Path, expected_base: &OsStr) -> Result<bool> {
 pub(crate) fn finalize(dir: &Path) -> Result<bool> {
     let repo = env::current_dir()?;
     let release = validate_artifact(&repo, dir, OsStr::new(""))?;
-    for attempt in 1..=6 {
-        if registry(&release)? == Registry::Matching {
-            break;
-        }
-        ensure!(
-            attempt < 6,
-            "npm did not confirm the exact published version"
-        );
-        thread::sleep(Duration::from_secs(5));
-    }
+    confirm_registry(&release.version, || registry(&release), thread::sleep)?;
 
     let mut action = next(remote_refs(&repo, &release)?, Registry::Matching)?;
     if action == Next::Push {
@@ -113,6 +105,24 @@ pub(crate) fn finalize(dir: &Path) -> Result<bool> {
         release.commit, release.tag_object
     ))?;
     Ok(true)
+}
+
+fn confirm_registry(
+    version: &str,
+    mut lookup: impl FnMut() -> Result<Registry>,
+    mut wait: impl FnMut(Duration),
+) -> Result<()> {
+    for delay in CONFIRM_DELAYS_SECS {
+        if lookup()? == Registry::Matching {
+            return Ok(());
+        }
+        wait(Duration::from_secs(delay));
+    }
+    ensure!(
+        lookup()? == Registry::Matching,
+        "npm did not confirm {PACKAGE}@{version}; retry with the original release artifact once npm lists the version"
+    );
+    Ok(())
 }
 
 fn outputs(data: &str) -> Result<()> {
@@ -336,7 +346,7 @@ fn registry(release: &Release) -> Result<Registry> {
     if status == "404" {
         let package = format!("https://registry.npmjs.org/{PACKAGE}");
         let (status, body) = npm_get(&package, "application/vnd.npm.install-v1+json")?;
-        return registry_missing(release, &status, &body);
+        return registry_packument(release, &status, &body);
     }
     registry_response(release, &status, &body)
 }
@@ -369,7 +379,7 @@ fn npm_get(url: &str, accept: &str) -> Result<(String, String)> {
 }
 
 // The exact-version 404 body is not a stable contract (npm changed it in 2026-12); the packument is.
-fn registry_missing(release: &Release, status: &str, body: &str) -> Result<Registry> {
+fn registry_packument(release: &Release, status: &str, body: &str) -> Result<Registry> {
     ensure!(status == "200", "npm package lookup returned HTTP {status}");
     let packument: Value =
         serde_json::from_str(body).context("Invalid package response from npm")?;
@@ -377,12 +387,10 @@ fn registry_missing(release: &Release, status: &str, body: &str) -> Result<Regis
         packument["name"] == PACKAGE && packument["versions"].is_object(),
         "npm returned a different package or no version list"
     );
-    ensure!(
-        packument["versions"].get(&release.version).is_none(),
-        "npm lists {} although the exact-version lookup returned 404",
-        release.version
-    );
-    Ok(Registry::Missing)
+    match packument["versions"].get(&release.version) {
+        Some(metadata) => verify_npm_metadata(release, metadata),
+        None => Ok(Registry::Missing),
+    }
 }
 
 fn registry_response(release: &Release, status: &str, body: &str) -> Result<Registry> {
@@ -390,8 +398,11 @@ fn registry_response(release: &Release, status: &str, body: &str) -> Result<Regi
         status == "200",
         "Exact npm version lookup returned HTTP {status}"
     );
-    let metadata: Value =
-        serde_json::from_str(body).context("Invalid exact-version response from npm")?;
+    let metadata = serde_json::from_str(body).context("Invalid exact-version response from npm")?;
+    verify_npm_metadata(release, &metadata)
+}
+
+fn verify_npm_metadata(release: &Release, metadata: &Value) -> Result<Registry> {
     ensure!(
         metadata["name"] == PACKAGE && metadata["version"] == release.version,
         "npm returned a different package or version"
