@@ -199,7 +199,7 @@ function sameSpecialObject(expected: object, actual: object, context: Comparison
   }
 
   if (expected instanceof RegExp || actual instanceof RegExp) {
-    return expected instanceof RegExp && actual instanceof RegExp && String(expected) === String(actual);
+    return expected instanceof RegExp && actual instanceof RegExp && expected.source === actual.source && expected.flags === actual.flags;
   }
 
   if (expected instanceof URL || actual instanceof URL) {

@@ -108,6 +108,7 @@ describe('matchesStructurally', () => {
     expect(matchesStructurally({ at: new Date(1) }, { at: new Date(2) })).toBe(false);
     expect(matchesStructurally({ at: new Date(1) }, { at: { getTime: () => 1 } })).toBe(false);
     expect(matchesStructurally({ re: /a/g }, { re: /a/g })).toBe(true);
+    expect(matchesStructurally({ re: /a/g }, { re: /b/g })).toBe(false);
     expect(matchesStructurally({ re: /a/g }, { re: /a/i })).toBe(false);
     expect(matchesStructurally({ re: /a/ }, { re: 'a' })).toBe(false);
     expect(matchesStructurally({ error: new Error('a') }, { error: new Error('a') })).toBe(true);
@@ -115,6 +116,29 @@ describe('matchesStructurally', () => {
     expect(matchesStructurally({ error: new Error('a') }, { error: new TypeError('a') })).toBe(false);
     expect(matchesStructurally({ error: new Error('a') }, { error: { message: 'a' } })).toBe(false);
     expect(matchesStructurally({ error: Object.assign(new Error('a'), { status: 1 }) }, { error: new Error('a') })).toBe(false);
+  });
+
+  it('compares RegExp subclasses by pattern and flags, not display text', () => {
+    class DisplayPattern extends RegExp {
+      override toString(): string {
+        return '/preview/';
+      }
+    }
+
+    const pattern = new DisplayPattern('name', 'i');
+    const lookalike = Object.create(
+      { [Symbol.toStringTag]: 'RegExp' },
+      {
+        source: { value: 'name' },
+        flags: { value: 'i' },
+      },
+    ) as object;
+
+    expect(matchesStructurally(pattern, /name/i)).toBe(true);
+    expect(matchesStructurally(pattern, new DisplayPattern('other', 'i'))).toBe(false);
+    expect(matchesStructurally(pattern, new DisplayPattern('name', 'g'))).toBe(false);
+    expect(matchesStructurally(pattern, lookalike)).toBe(false);
+    expect(matchesStructurally(lookalike, pattern)).toBe(false);
   });
 
   it('compares a URL by its href, as the runner’s own equals does', () => {
@@ -242,6 +266,16 @@ describe('matchesStructurally', () => {
 });
 
 describe('sameExpectation', () => {
+  it('compares data instances by their own fields rather than their prototype', () => {
+    class Input {
+      constructor(readonly id: number) {}
+    }
+
+    class SavedInput extends Input {}
+
+    expect(sameExpectation(new Input(1), new SavedInput(1))).toBe(true);
+    expect(sameExpectation(new Input(1), new SavedInput(2))).toBe(false);
+  });
   it('holds two matchers of one class and one state to be the same config', () => {
     expect(sameExpectation(expect.anything(), expect.anything())).toBe(true);
     expect(sameExpectation(expect.objectContaining({ id: 1 }), expect.objectContaining({ id: 1 }))).toBe(true);
