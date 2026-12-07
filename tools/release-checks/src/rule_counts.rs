@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use regex::Regex;
-use std::{fs, path::Path, sync::LazyLock};
+use std::{collections::HashMap, fs, path::Path, sync::LazyLock};
 
 const CORE_PATH: &str = "src/lib/eslint/rules.ts";
 const JASMINE_PATH: &str = "src/lib/eslint/jasmine-rules.ts";
@@ -16,6 +16,10 @@ static ENTRY: LazyLock<Regex> = LazyLock::new(|| {
 });
 static RULE_NAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"`([a-z]+(?:-[a-z]+)+)`").expect("valid rule name pattern"));
+static RULE_IMPORT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^import \{ ([A-Za-z, ]+) \} from '\./([a-z-]+)';\r?$")
+        .expect("valid local rule import pattern")
+});
 static NUMBER_SEPARATOR: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[-\s]+").expect("valid number separator pattern"));
 
@@ -50,6 +54,7 @@ struct Counts {
     core: usize,
     error: usize,
     warn: usize,
+    typed: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -58,10 +63,10 @@ enum Expected {
     Core,
     Error,
     Warn,
-    FileOnly(&'static str),
-    Syntactic,
+    FileOnly,
+    Typed,
 }
-use Expected::{Core, Error, FileOnly, Syntactic, Total, Warn};
+use Expected::{Core, Error, FileOnly, Total, Typed, Warn};
 
 struct Claim(&'static str, &'static [Expected]);
 
@@ -100,10 +105,8 @@ const SURFACES: &[(&str, &[Claim])] = &[
             Claim("The @N `warn` rules are already warnings", &[Warn]),
             Claim("The @N `warn` rules are graded", &[Warn]),
             Claim("of the @N rules rewrite", &[Total]),
-            Claim(
-                "@N rules read only the file itself",
-                &[FileOnly("@N rules read TypeScript types")],
-            ),
+            Claim("@N rules read only the file itself", &[FileOnly]),
+            Claim("@N rules read TypeScript types", &[Typed]),
         ],
     ),
     (
@@ -122,10 +125,8 @@ const SURFACES: &[(&str, &[Claim])] = &[
             Claim("@N правил[оа]? на `warn` и так", &[Warn]),
             Claim("@N правил[оа]? на `warn` выбраны", &[Warn]),
             Claim("из @N правил[оа]? переписывают", &[Total]),
-            Claim(
-                "@N правил[оа]? читают только сам файл",
-                &[FileOnly("@N правил[оа]? читают типы TypeScript")],
-            ),
+            Claim("@N правил[оа]? читают только сам файл", &[FileOnly]),
+            Claim("@N правил[оа]? читают типы TypeScript", &[Typed]),
         ],
     ),
     (
@@ -149,7 +150,7 @@ const SURFACES: &[(&str, &[Claim])] = &[
         &[
             Claim(r"@N rules, \*\*every one an `error` except", &[Total]),
             Claim("The @N `warn`s do not rank", &[Warn]),
-            Claim("@N are syntactic;", &[Syntactic]),
+            Claim("@N are syntactic;", &[FileOnly]),
         ],
     ),
     (
@@ -166,7 +167,9 @@ const WARN_LISTS: &[(&str, &str, &str)] = &[
 
 pub(crate) fn check(root: &Path) -> Result<bool> {
     let core_source = read(root, CORE_PATH)?;
-    let core = object_entries(&core_source, CORE_PATH, "export const rules:")?.len();
+    let core_rules = object_entries(&core_source, CORE_PATH, "export const rules:")?;
+    let core = core_rules.len();
+    let typed_rules = typed_rule_names(root, &core_source, &core_rules)?;
     let jasmine_source = read(root, JASMINE_PATH)?;
     let jasmine =
         object_entries(&jasmine_source, JASMINE_PATH, "export const jasmineRules:")?.len();
@@ -185,6 +188,7 @@ pub(crate) fn check(root: &Path) -> Result<bool> {
             .filter(|(_, value)| *value == "error")
             .count(),
         warn: warn_rules.len(),
+        typed: typed_rules.len(),
     };
 
     let mut problems = Vec::new();
@@ -192,6 +196,17 @@ pub(crate) fn check(root: &Path) -> Result<bool> {
         let text = read(root, path)?;
         for claim in claims {
             check_claim(path, &text, claim, &counts, &mut problems)?;
+        }
+        if path == AGENT_DOC {
+            let listed = named_between(&text, "are syntactic;", "read types")?;
+            if listed.len() != typed_rules.len()
+                || !typed_rules.iter().all(|name| listed.contains(name))
+            {
+                problems.push(format!(
+                    "{path}: the type-aware rules are {}",
+                    typed_rules.join(", ")
+                ));
+            }
         }
     }
     for &(path, start, end) in WARN_LISTS {
@@ -252,6 +267,36 @@ fn object_entries<'a>(
             )
         })
         .collect())
+}
+
+fn typed_rule_names<'a>(
+    root: &Path,
+    registry: &str,
+    rules: &[(&'a str, &str)],
+) -> Result<Vec<&'a str>> {
+    let imports: HashMap<_, _> = RULE_IMPORT
+        .captures_iter(registry)
+        .flat_map(|entry| {
+            let (_, [bindings, module]) = entry.extract();
+            bindings.split(", ").map(move |binding| (binding, module))
+        })
+        .collect();
+    let mut typed = Vec::new();
+    for &(name, binding) in rules {
+        let module = imports.get(binding).with_context(|| {
+            format!("check-rule-counts: {CORE_PATH} no longer imports `{binding}` for `{name}`")
+        })?;
+        let source = read(root, &format!("src/lib/eslint/{module}.ts"))?;
+        // Inspect direct parser-service reads, not optional type checks behind imported helpers.
+        if source.lines().map(str::trim_start).any(|line| {
+            line.starts_with("const ")
+                && (line.ends_with(" = context.sourceCode.parserServices;")
+                    || line.contains(" = checkerServices<"))
+        }) {
+            typed.push(name);
+        }
+    }
+    Ok(typed)
 }
 
 fn number_word(word: &str) -> Option<usize> {
@@ -328,24 +373,15 @@ fn claim_pattern(pattern: &str) -> Result<(String, Regex)> {
 }
 
 impl Expected {
-    fn resolve(self, counts: &Counts, text: &str) -> Result<f64> {
-        Ok(match self {
-            Total => counts.total as f64,
-            Core => counts.core as f64,
-            Error => counts.error as f64,
-            Warn => counts.warn as f64,
-            FileOnly(typed_pattern) => {
-                let (_, typed_pattern) = claim_pattern(typed_pattern)?;
-                let typed = typed_pattern
-                    .captures(text)
-                    .map_or(f64::NAN, |entry| to_number(&entry[1]));
-                counts.total as f64 - typed
-            }
-            Syntactic => {
-                counts.total as f64
-                    - named_between(text, "are syntactic;", "read types")?.len() as f64
-            }
-        })
+    fn resolve(self, counts: &Counts) -> f64 {
+        (match self {
+            Total => counts.total,
+            Core => counts.core,
+            Error => counts.error,
+            Warn => counts.warn,
+            FileOnly => counts.total - counts.typed,
+            Typed => counts.typed,
+        }) as f64
     }
 }
 
@@ -360,8 +396,8 @@ fn check_claim(
     let expected = claim
         .1
         .iter()
-        .map(|item| item.resolve(counts, text))
-        .collect::<Result<Vec<_>>>()?;
+        .map(|item| item.resolve(counts))
+        .collect::<Vec<_>>();
     let mut matches = regex.captures_iter(text).peekable();
     if matches.peek().is_none() {
         problems.push(format!("{path}: no sentence matches /{source}/; the prose moved, so point this check at it again"));
@@ -475,6 +511,7 @@ mod tests {
             core: 2,
             error: 1,
             warn: 2,
+            typed: 1,
         };
         let text = "starts here\nall three rules: one at `error`, two at `warn`\nall 4 rules: two at `error`, two at `warn`\n";
         check_claim(PLUGIN_EN, text, &SURFACES[3].1[0], &counts, &mut problems)?;
@@ -499,45 +536,66 @@ mod tests {
     }
 
     #[test]
-    fn resolves_typed_and_syntactic_counts_from_the_prose() -> Result<()> {
-        let counts = Counts {
-            total: 3,
-            core: 2,
-            error: 1,
-            warn: 2,
-        };
-        let claim = Claim(
-            "@N rules read only the file itself",
-            &[FileOnly("@N rules read TypeScript types")],
+    fn reads_type_aware_rules_from_registered_source_modules() -> Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let source = read(&root, CORE_PATH)?;
+        let rules = object_entries(&source, CORE_PATH, "export const rules:")?;
+        assert_eq!(
+            typed_rule_names(&root, &source, &rules)?,
+            [
+                "no-private-member-access",
+                "prefer-to-have-signal-value",
+                "no-mistyped-use-value",
+                "no-unknown-use-value-key",
+            ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_consistent_but_wrong_type_aware_and_file_only_counts() -> Result<()> {
+        let counts = Counts {
+            total: 5,
+            core: 4,
+            error: 3,
+            warn: 2,
+            typed: 2,
+        };
         let mut problems = Vec::new();
-        check_claim(
-            PLUGIN_EN,
-            "two rules read only the file itself; one rules read TypeScript types; two rules read TypeScript types",
-            &claim,
-            &counts,
-            &mut problems,
-        )?;
-        check_claim(
-            AGENT_DOC,
-            "two are syntactic; `read-type` read types, `not-counted`",
-            &Claim("@N are syntactic;", &[Syntactic]),
-            &counts,
-            &mut problems,
-        )?;
-        assert!(problems.is_empty());
-        check_claim(
-            PLUGIN_EN,
-            "two rules read only the file itself",
-            &claim,
-            &counts,
-            &mut problems,
-        )?;
+        for (path, text) in [
+            (
+                PLUGIN_EN,
+                "two rules read only the file itself; three rules read TypeScript types",
+            ),
+            (
+                PLUGIN_RU,
+                "два правила читают только сам файл; три правила читают типы TypeScript",
+            ),
+            (
+                AGENT_DOC,
+                "two are syntactic; `read-type`, `other-type`, `extra-rule` read types",
+            ),
+        ] {
+            let (_, claims) = SURFACES
+                .iter()
+                .find(|&&(surface, _)| path == surface)
+                .expect("documented surface");
+            for claim in claims
+                .iter()
+                .filter(|claim| matches!(claim.1, [FileOnly] | [Typed]))
+            {
+                check_claim(path, text, claim, &counts, &mut problems)?;
+            }
+        }
         assert_eq!(
             problems,
-            [format!(
-                "{PLUGIN_EN}:1: states \"two\", the source gives NaN"
-            )]
+            [
+                format!("{PLUGIN_EN}:1: states \"two\", the source gives 3"),
+                format!("{PLUGIN_EN}:1: states \"three\", the source gives 2"),
+                format!("{PLUGIN_RU}:1: states \"два\", the source gives 3"),
+                format!("{PLUGIN_RU}:1: states \"три\", the source gives 2"),
+                format!("{AGENT_DOC}:1: states \"two\", the source gives 3"),
+            ]
         );
         Ok(())
     }
