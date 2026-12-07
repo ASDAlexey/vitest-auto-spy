@@ -11,6 +11,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 interface WorkflowStep {
+  if?: string;
   uses?: string;
   with?: Record<string, unknown>;
   run?: string;
@@ -273,13 +274,23 @@ describe('the release workflow', () => {
     const publish = release?.jobs?.['publish'];
 
     expect(publish?.permissions?.['id-token']).toBe('write');
-    expect((publish?.steps ?? []).some((step) => step.run?.includes('npm publish "$TARBALL"') === true)).toBe(true);
-    expect((publish?.steps ?? []).every((step) => step.run?.includes('npm ci') !== true)).toBe(true);
+    const jobSteps = publish?.steps ?? [];
+    const upload = jobSteps.find((step) => step.run?.includes('npm publish '));
+
+    expect(upload?.run).toContain('"${RUNNER_TEMP}/release/package.tgz" --ignore-scripts');
+    expect(jobSteps.some((step) => /\b(?:npm (?:ci|i|install)|cargo build)\b/.test(step.run ?? ''))).toBe(false);
+    expect(release?.jobs?.['release-tool']?.permissions?.['id-token']).toBeUndefined();
   });
 
-  it('refuses to publish when the branch moved under the build', () => {
-    const publish = release?.jobs?.['publish'];
+  it('validates the original artifact and remote state before publishing', () => {
+    const jobSteps = release?.jobs?.['publish']?.steps ?? [];
+    const preflight = jobSteps.findIndex((step) => step.run?.includes('release-plan'));
+    const upload = jobSteps.findIndex((step) => step.run?.includes('npm publish '));
+    const finalize = jobSteps.findIndex((step) => step.run?.includes('release-finalize'));
 
-    expect((publish?.steps ?? []).some((step) => step.run?.includes('git ls-remote origin') === true)).toBe(true);
+    expect(preflight).toBeGreaterThanOrEqual(0);
+    expect(upload).toBeGreaterThan(preflight);
+    expect(jobSteps[upload]?.if).toBe("steps.plan.outputs.publish == 'true'");
+    expect(finalize).toBeGreaterThan(upload);
   });
 });
