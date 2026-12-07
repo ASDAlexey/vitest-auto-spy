@@ -331,7 +331,17 @@ fn validate_changes(
 }
 
 fn registry(release: &Release) -> Result<Registry> {
-    let url = format!("https://registry.npmjs.org/{PACKAGE}/{}", release.version);
+    let exact = format!("https://registry.npmjs.org/{PACKAGE}/{}", release.version);
+    let (status, body) = npm_get(&exact, "application/json")?;
+    if status == "404" {
+        let package = format!("https://registry.npmjs.org/{PACKAGE}");
+        let (status, body) = npm_get(&package, "application/vnd.npm.install-v1+json")?;
+        return registry_missing(release, &status, &body);
+    }
+    registry_response(release, &status, &body)
+}
+
+fn npm_get(url: &str, accept: &str) -> Result<(String, String)> {
     let response = checked(
         Command::new("curl")
             .args([
@@ -341,41 +351,47 @@ fn registry(release: &Release) -> Result<Registry> {
                 "--max-time",
                 "30",
                 "--header",
-                "Accept: application/json",
+                &format!("Accept: {accept}"),
                 "--header",
                 "Cache-Control: no-cache",
                 "--write-out",
                 "\n%{http_code}",
-                &url,
+                url,
             ])
             .output()?,
-        "read exact npm version",
+        "read npm metadata",
     )?;
-    let response = std::str::from_utf8(&response)?;
+    let response = String::from_utf8(response)?;
     let (body, status) = response
         .rsplit_once('\n')
         .context("No HTTP status from npm")?;
-    registry_response(release, status, body)
+    Ok((status.to_owned(), body.to_owned()))
+}
+
+// The exact-version 404 body is not a stable contract (npm changed it in 2026-12); the packument is.
+fn registry_missing(release: &Release, status: &str, body: &str) -> Result<Registry> {
+    ensure!(status == "200", "npm package lookup returned HTTP {status}");
+    let packument: Value =
+        serde_json::from_str(body).context("Invalid package response from npm")?;
+    ensure!(
+        packument["name"] == PACKAGE && packument["versions"].is_object(),
+        "npm returned a different package or no version list"
+    );
+    ensure!(
+        packument["versions"].get(&release.version).is_none(),
+        "npm lists {} although the exact-version lookup returned 404",
+        release.version
+    );
+    Ok(Registry::Missing)
 }
 
 fn registry_response(release: &Release, status: &str, body: &str) -> Result<Registry> {
     ensure!(
-        matches!(status, "200" | "404"),
+        status == "200",
         "Exact npm version lookup returned HTTP {status}"
     );
     let metadata: Value =
         serde_json::from_str(body).context("Invalid exact-version response from npm")?;
-    if status == "404" {
-        ensure!(
-            metadata["error"]
-                .as_str()
-                .is_some_and(|error| error.eq_ignore_ascii_case("not found")
-                    || error == "version not found"
-                    || error.strip_prefix("version not found: ") == Some(&release.version)),
-            "Unrecognized npm not-found response"
-        );
-        return Ok(Registry::Missing);
-    }
     ensure!(
         metadata["name"] == PACKAGE && metadata["version"] == release.version,
         "npm returned a different package or version"

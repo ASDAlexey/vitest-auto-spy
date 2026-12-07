@@ -137,8 +137,21 @@ fn exact_npm_version_and_integrity_determine_recovery() -> Result<()> {
     };
     let matching =
         r#"{"name":"vitest-auto-spy","version":"1.2.3","dist":{"integrity":"sha512-original"}}"#;
-    let missing = registry_response(&release, "404", r#"{"error":"version not found: 1.2.3"}"#)?;
+    let packument = r#"{"name":"vitest-auto-spy","versions":{"1.2.2":{}}}"#;
+    let missing = registry_missing(&release, "200", packument)?;
     let found = registry_response(&release, "200", matching)?;
+    assert!(
+        registry_missing(
+            &release,
+            "200",
+            r#"{"name":"vitest-auto-spy","versions":{"1.2.3":{}}}"#
+        )
+        .is_err()
+    );
+    assert!(registry_missing(&release, "200", r#"{"name":"other","versions":{}}"#).is_err());
+    assert!(registry_missing(&release, "200", r#"{"name":"vitest-auto-spy"}"#).is_err());
+    assert!(registry_missing(&release, "404", packument).is_err());
+    assert!(registry_response(&release, "404", matching).is_err());
     assert_eq!(next(Refs::Unstamped, missing)?, Next::Publish);
     assert_eq!(next(Refs::Unstamped, found)?, Next::Push);
     let stamped = Refs::Stamped {
