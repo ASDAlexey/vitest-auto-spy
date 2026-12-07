@@ -12,6 +12,7 @@
  */
 import type { JasmineCallInfo } from './jasmine-namespaces';
 import type { Mock } from './mock-types';
+import type { ObservablePropertySpyMethods } from './observable-method-types';
 import type {
   AddObservableSpyMethods,
   AddPromiseSpyMethods,
@@ -19,7 +20,6 @@ import type {
   AnyReturnHelpers,
   Func,
   ObservableLike,
-  ObservablePropSpyMethods,
   SpyDisposable,
   ValueConfig,
   ValueConfigPerCall,
@@ -205,7 +205,7 @@ export type JasmineSpy<T> = JasmineAccessorSpies<T> &
     [K in keyof T]: Required<T>[K] extends Func
       ? JasmineMethodSpy<Required<T>[K]>
       : T[K] extends ObservableLike<infer O>
-        ? AddObservableSpyMethods<O, true> & ObservablePropSpyMethods & T[K]
+        ? ObservablePropertySpyMethods<O> & T[K]
         : T[K];
   };
 
