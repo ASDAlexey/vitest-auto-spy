@@ -1,11 +1,14 @@
 import type { Profile } from '../profile';
 import type { Finding } from '../report';
 import { type SourceGraph, type TextPass, codeOnly, inOnePass } from './graph';
-import { type Span, isInsideLiteral, literalSpans } from './literals';
+import type { Span } from './literals';
 import { installedVersionOf, isBelow, isKey, isRunnerConfig, runnerConfigKeys } from './vitest-5-facts';
 
-const DECORATOR = /@(Injectable|Service|Component)\s*\(/g;
-const CLASS_HEAD = /^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([$A-Z_a-z][\w$]*)[^{]*{/;
+const ANGULAR_DECORATORS = new Set(['Injectable', 'Service', 'Component']);
+const DECORATOR = /@\s*(?:([$A-Z_a-z][\w$]*)|(?=\())/y;
+const DECORATOR_SUFFIX = /\s*(?:(\??\.\s*#?[$A-Z_a-z][\w$]*)|(?:\?\.\s*)?([(<]))/y;
+const WHITESPACE = /\s*/y;
+const CLASS_HEAD = /(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([$A-Z_a-z][\w$]*)[^{]*{/y;
 const CONSTRUCTOR = /constructor\s*\(/y;
 const PARAMETER_DECORATOR = /\s*@([$A-Z_a-z][\w$]*(?:\s*\.\s*[$A-Z_a-z][\w$]*)*)\s*(\()?/y;
 const IMPORT_BINDINGS =
@@ -168,31 +171,126 @@ export function defaultedWithoutToken(parameter: string): boolean {
   return parameterFacts(parameter).defaultedWithoutToken;
 }
 
-/** The parameter list of the constructor declared directly in the body `[open, close]`, if any. */
-function constructorParameters(text: string, spans: readonly Span[], open: number, close: number): string | undefined {
-  let depth = 0;
+function tokenAtOrAfter(code: string, index: number): number {
+  WHITESPACE.lastIndex = index;
+  WHITESPACE.exec(code);
 
-  for (let index = open; index < close; index += 1) {
-    const span = spanAt(spans, index);
+  return WHITESPACE.lastIndex;
+}
 
-    if (span !== undefined) {
-      index = span.end - 1;
+function afterTypeArguments(code: string, start: number): number | undefined {
+  let depth = 1;
+
+  for (let index = start + 1; index < code.length; index += 1) {
+    const char = code.charAt(index);
+
+    if (char === '@') {
+      break;
+    }
+
+    if (OPENERS.has(char)) {
+      depth += 1;
+    } else if (CLOSERS.has(char) && code.charAt(index - 1) !== '=') {
+      depth -= 1;
+
+      if (depth === 0) {
+        return tokenAtOrAfter(code, index + 1);
+      }
+    }
+  }
+
+  return undefined;
+}
+
+function decoratorAt(code: string, start: number): { end: number; name: string } | undefined {
+  DECORATOR.lastIndex = start;
+  const head = DECORATOR.exec(code);
+
+  if (head === null) {
+    return undefined;
+  }
+
+  let end = DECORATOR.lastIndex;
+  const firstToken = tokenAtOrAfter(code, end);
+  let name = '';
+
+  for (;;) {
+    DECORATOR_SUFFIX.lastIndex = end;
+    const suffix = DECORATOR_SUFFIX.exec(code);
+
+    if (suffix === null) {
+      return { end, name };
+    }
+
+    const afterSuffix = DECORATOR_SUFFIX.lastIndex;
+
+    if (suffix[1] !== undefined) {
+      name = '';
+      end = afterSuffix;
 
       continue;
     }
 
-    const char = text.charAt(index);
+    const open = suffix[2] === '<' ? afterTypeArguments(code, afterSuffix - 1) : afterSuffix - 1;
+
+    if (open === undefined || code.charAt(open) !== '(') {
+      return undefined;
+    }
+
+    name = open === firstToken ? (head[1] ?? '') : '';
+    end = closingIndex(code, [], open) + 1;
+
+    if (end === 0) {
+      return undefined;
+    }
+  }
+}
+
+function* decoratedClassHeads(code: string): Generator<{ bodyOpen: number; name: string; decorators: string[] }> {
+  let offset = 0;
+
+  for (let start = code.indexOf('@', offset); start !== -1; start = code.indexOf('@', offset)) {
+    const decorators: string[] = [];
+
+    offset = start + 1;
+
+    for (let decorator = decoratorAt(code, start); decorator !== undefined; decorator = decoratorAt(code, offset)) {
+      const { name, end } = decorator;
+
+      if (ANGULAR_DECORATORS.has(name)) {
+        decorators.push(name);
+      }
+
+      offset = tokenAtOrAfter(code, end);
+    }
+
+    CLASS_HEAD.lastIndex = offset;
+    const head = decorators.length === 0 ? null : CLASS_HEAD.exec(code);
+
+    if (head !== null) {
+      offset = CLASS_HEAD.lastIndex;
+      yield { bodyOpen: offset - 1, name: String(head[1]), decorators };
+    }
+  }
+}
+
+/** The parameter list of the constructor declared directly in the body `[open, close]`, if any. */
+function constructorParameters(text: string, code: string, open: number, close: number): string | undefined {
+  let depth = 0;
+
+  for (let index = open; index < close; index += 1) {
+    const char = code.charAt(index);
 
     depth += char === '{' ? 1 : char === '}' ? -1 : 0;
 
     CONSTRUCTOR.lastIndex = index + 1;
 
-    const match = depth === 1 && /[\s;{}]/.test(char) ? CONSTRUCTOR.exec(text) : null;
+    const match = depth === 1 && /[\s;{}]/.test(char) ? CONSTRUCTOR.exec(code) : null;
 
     if (match !== null) {
       const paren = index + match[0].length;
 
-      return text.slice(paren + 1, closingIndex(text, spans, paren));
+      return text.slice(paren + 1, closingIndex(code, [], paren));
     }
   }
 
@@ -213,24 +311,16 @@ export function constructorInjectedClasses(
   text: string,
   breaks: (parameter: string, decorator: string, imports: ReadonlyMap<string, string>) => boolean = breaksBeforeCtorParameters,
 ): string[] {
-  if (!/@(?:Injectable|Service|Component)\b/.test(text)) {
+  if (!/\b(?:Injectable|Service|Component)\b/.test(text)) {
     return [];
   }
 
-  const spans = literalSpans(text);
+  const code = codeOnly(text);
   const found: string[] = [];
   let imports: ReadonlyMap<string, string> | undefined;
 
-  for (const match of text.matchAll(DECORATOR)) {
-    const argsEnd = closingIndex(text, spans, match.index + match[0].length - 1);
-    const head = argsEnd === -1 || isInsideLiteral(spans, match.index) ? null : CLASS_HEAD.exec(text.slice(argsEnd + 1));
-
-    if (head === null) {
-      continue;
-    }
-
-    const bodyOpen = argsEnd + head[0].length;
-    const parameters = constructorParameters(text, spans, bodyOpen, closingIndex(text, spans, bodyOpen));
+  for (const { bodyOpen, name, decorators } of decoratedClassHeads(code)) {
+    const parameters = constructorParameters(text, code, bodyOpen, closingIndex(code, [], bodyOpen));
 
     if (parameters === undefined) {
       continue;
@@ -238,8 +328,8 @@ export function constructorInjectedClasses(
 
     const names = (imports ??= importedNames(text));
 
-    if (splitParameters(parameters).some((parameter) => breaks(parameter, String(match[1]), names))) {
-      found.push(String(head[1]));
+    if (splitParameters(parameters).some((parameter) => decorators.some((decorator) => breaks(parameter, decorator, names)))) {
+      found.push(name);
     }
   }
 

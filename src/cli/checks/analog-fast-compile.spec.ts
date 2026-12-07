@@ -5,12 +5,14 @@ import type { Finding } from '../report';
 import { createTempRepo, removeTempRepos } from '../temp-repo';
 import {
   checkAnalogFastCompile,
+  closingIndex,
   constructorInjectedClasses,
   defaultedWithoutToken,
   needsTypeToken,
   splitParameters,
 } from './analog-fast-compile';
 import { buildGraph } from './graph';
+import { literalSpans } from './literals';
 
 afterEach(() => {
   removeTempRepos();
@@ -63,6 +65,95 @@ describe('constructorInjectedClasses', () => {
     expect(constructorInjectedClasses('export class Plain { constructor(tax: Tax) {} }')).toEqual([]);
   });
 
+  it('finds decorated classes through comments before the call, class, and constructor', () => {
+    const text = [
+      '@ /* framework decorator */ Injectable /* root scope */ ({ providedIn: "root" })',
+      '/** Reads the active account. */',
+      'export /* public API */ class AccountService {',
+      '  constructor /* receives the current session */ (session: Session) {}',
+      '}',
+    ].join('\n');
+
+    expect(constructorInjectedClasses(text)).toEqual(['AccountService']);
+  });
+
+  it('checks each recognized decorator in a stack and reports the class once', () => {
+    const text = [
+      '@Injectable()',
+      '@trace.enabled',
+      '@trace.withLabel /* format */ ({ label: "(})", match: /[})]/ })',
+      '@trace.forStore<Promise<(id: string) => Store>>()',
+      '@trace.onRead?. /* hook */ ()',
+      '@(trace.forScope("store")).enabled',
+      '@Component({ template: "" })',
+      'export default /* entry point */ abstract /* base */ class /* store */ Store<T> extends Base<T> {',
+      '  constructor(http: Http) { super(http); }',
+      '}',
+      '@Component({ template: "" })',
+      '@Injectable()',
+      'class Inbox { constructor(@Optional() mail: Mail | null = null) {} }',
+    ].join('\n');
+
+    expect(constructorInjectedClasses(text)).toEqual(['Store', 'Inbox']);
+  });
+
+  it('ignores decorators nested in factory arguments and does not carry them to other classes', () => {
+    const text = [
+      '@Trace(@Injectable() class Nested { constructor(http: Http) {} })',
+      'class Traced { constructor(http: Http) {} }',
+      '@Injectable() class WithDecoratedMethod { @Trace() method(http: Http) {} }',
+      'class Plain { constructor(http: Http) {} }',
+    ].join('\n');
+
+    expect(constructorInjectedClasses(text)).toEqual([]);
+  });
+
+  it('does not treat a custom decorator on a similarly named namespace as an Angular decorator', () => {
+    const text = [
+      "import * as Injectable from './tracing';",
+      '@Injectable.wrap("checkout") class Checkout { constructor(http: Http) {} }',
+    ].join('\n');
+
+    expect(constructorInjectedClasses(text)).toEqual([]);
+  });
+
+  it('does not read a nested constructor or a constructor call as the class constructor', () => {
+    const text = [
+      '@Injectable() class Factory { make() { return class Nested { constructor(http: Http) {} }; } }',
+      '@Injectable() class Cloner { copy = source.constructor(http); }',
+    ].join('\n');
+
+    expect(constructorInjectedClasses(text)).toEqual([]);
+  });
+
+  it('does not apply a partially typed decorator stack to the next class', () => {
+    const text = [
+      '@Injectable()',
+      '@Trace<Store',
+      '@trace.when(active > 0)()',
+      '@Component({ template: "" })',
+      'class Draft { constructor(http: Http) {} }',
+      '@Injectable() class Ready { constructor(http: Http) {} }',
+    ].join('\n');
+
+    expect(constructorInjectedClasses(text)).toEqual(['Ready']);
+  });
+
+  it('finds the next Angular decorator after type arguments with no factory call', () => {
+    const text = ['@Trace<Store>', '@Injectable() class Draft { constructor(http: Http) {} }'].join('\n');
+
+    expect(constructorInjectedClasses(text)).toEqual(['Draft']);
+  });
+
+  it('keeps separately declared classes with the same name', () => {
+    const text = [
+      'namespace Local { @Injectable() class Store { constructor(http: Http) {} } }',
+      'namespace Remote { @Injectable() class Store { constructor(http: Http) {} } }',
+    ].join('\n');
+
+    expect(constructorInjectedClasses(text)).toEqual(['Store', 'Store']);
+  });
+
   it('only treats @Optional in code as a decorator on a defaulted parameter', () => {
     const text = [
       '@Injectable() class BlockComment { constructor(/** Example, @Optional() */ label = "") {} }',
@@ -102,6 +193,11 @@ describe('constructorInjectedClasses', () => {
 });
 
 describe('parameter lists', () => {
+  it('skips strings and comments when finding the closing parenthesis in raw source', () => {
+    const text = '("Save (draft)", /* ) */ { label: "[Draft" })';
+
+    expect(closingIndex(text, literalSpans(text), 0)).toBe(text.length - 1);
+  });
   it('splits at top-level commas only, through type arguments and arrow types', () => {
     expect(splitParameters('a: Map<string, number>, b: (x: A, y: B) => void, c: { d: 1, e: 2 }, ')).toEqual([
       'a: Map<string, number>',
