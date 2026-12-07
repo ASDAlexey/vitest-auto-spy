@@ -10,6 +10,8 @@ The latest released version here must always match the one published on
 
 ## [Unreleased]
 
+## [5.74.0] - 2026-12-07
+
 ### Added
 
 - Docs: a migration guide from `vitest-mock-extended`, two short guides for common searches (mocking an Angular service in Vitest; the `jasmine.createSpyObj` equivalent), an end-to-end Pinia setup store recipe, NestJS test-level and database/config token recipes, a cached `perf --gate` CI job, and an animated codemod scene.
@@ -10689,7 +10691,8 @@ by hand there, in more than one place, by more than one person.
   `mockAccessorsProp`.
 - Dual ESM + CJS build with type declarations; 100% test coverage.
 
-[Unreleased]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.73.0...HEAD
+[Unreleased]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.74.0...HEAD
+[5.74.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.73.0...v5.74.0
 [5.73.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.72.0...v5.73.0
 [5.72.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.71.0...v5.72.0
 [5.71.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.70.3...v5.71.0

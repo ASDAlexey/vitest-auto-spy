@@ -116,51 +116,51 @@
     }
   },
   "released": {
-    "version": "5.73.0",
+    "version": "5.74.0",
     "entries": {
       ".": {
         "modules": 2,
-        "bytes": 217125
+        "bytes": 217523
       },
       "./angular": {
         "modules": 3,
-        "bytes": 293308
+        "bytes": 293706
       },
       "./angular-http": {
         "modules": 11,
-        "bytes": 35661
+        "bytes": 35983
       },
       "./angular-router": {
         "modules": 10,
-        "bytes": 102912
+        "bytes": 103300
       },
       "./angular/diagnostics": {
         "modules": 14,
-        "bytes": 174141
+        "bytes": 174529
       },
       "./angular/doubles": {
         "modules": 17,
-        "bytes": 199677
+        "bytes": 200065
       },
       "./angular/matchers": {
         "modules": 6,
-        "bytes": 26200
+        "bytes": 26522
       },
       "./bun": {
         "modules": 15,
-        "bytes": 212939
+        "bytes": 213433
       },
       "./bun-angular": {
         "modules": 20,
-        "bytes": 267778
+        "bytes": 268272
       },
       "./console": {
         "modules": 2,
-        "bytes": 94964
+        "bytes": 95127
       },
       "./diagnostics": {
         "modules": 2,
-        "bytes": 26002
+        "bytes": 26022
       },
       "./dom-stubs": {
         "modules": 2,
@@ -168,23 +168,23 @@
       },
       "./eslint-plugin": {
         "modules": 2,
-        "bytes": 203927
+        "bytes": 208280
       },
       "./jasmine": {
         "modules": 3,
-        "bytes": 239229
+        "bytes": 239627
       },
       "./jasmine-compat": {
         "modules": 4,
-        "bytes": 23410
+        "bytes": 23732
       },
       "./nestjs": {
         "modules": 2,
-        "bytes": 153484
+        "bytes": 154166
       },
       "./node": {
         "modules": 2,
-        "bytes": 201813
+        "bytes": 202210
       },
       "./observer-spy": {
         "modules": 4,
@@ -192,39 +192,39 @@
       },
       "./perf-reporter": {
         "modules": 1,
-        "bytes": 15517
+        "bytes": 15868
       },
       "./react": {
         "modules": 3,
-        "bytes": 218324
+        "bytes": 218722
       },
       "./rstest": {
         "modules": 15,
-        "bytes": 227080
+        "bytes": 227574
       },
       "./rxjs": {
         "modules": 6,
-        "bytes": 34716
+        "bytes": 36477
       },
       "./setup": {
         "modules": 2,
-        "bytes": 186798
+        "bytes": 186892
       },
       "./signal-forms": {
         "modules": 4,
-        "bytes": 14717
+        "bytes": 15039
       },
       "./svelte": {
         "modules": 3,
-        "bytes": 218325
+        "bytes": 218723
       },
       "./vue": {
         "modules": 3,
-        "bytes": 218540
+        "bytes": 218938
       },
       "./zone": {
         "modules": 3,
-        "bytes": 14619
+        "bytes": 14941
       }
     }
   }
