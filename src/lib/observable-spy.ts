@@ -22,7 +22,6 @@ import {
   switchMap,
   take,
   takeUntil,
-  takeWhile,
   throwError,
   timer,
 } from 'rxjs';
@@ -32,10 +31,11 @@ import * as DOCS_LINKS from './docs-links';
 import type { CalledWithObject, ReturnValueContainer } from './internal-types';
 import { withDocs } from './message-link';
 import { misconfigurationThrows, reportMisconfiguration } from './misconfiguration';
+import type { ObservablePropertySpyMethods } from './observable-method-types';
 import { type ObservableStream, type UnfedSubscriptionListener } from './observable-support';
 import { attachHelpers, decorate, detachedHelperError } from './spy-decoration';
 import { hooksOf, markAsStream } from './spy-mark';
-import type { AddObservableSpyMethods, ObservablePropSpyMethods, ValueConfig, ValueConfigPerCall } from './types';
+import type { ValueConfig, ValueConfigPerCall } from './types';
 import { isCompleteConfig, isErrorConfig, isNextValueConfig } from './value-config-guards';
 
 function createReplaySubject<T>(): ReplaySubject<T> {
@@ -56,33 +56,19 @@ function mergeOnce<T>(subject: ReplaySubject<T>, valuesConfigs: ValueConfig<T>[]
   const onCompleteSubject = new ReplaySubject<void>(REPLAY_BUFFER_SIZE);
 
   const results$ = from(valuesConfigs).pipe(
-    // Honor a delay on a completion entry before it stops the stream.
-    concatMap((config) =>
-      isCompleteConfig(config) && config.complete && config.delay ? of(config).pipe(delay(config.delay)) : of(config),
-    ),
-    // Stop (and signal completion) as soon as a `{ complete: true }` entry arrives.
-    takeWhile((config) => {
-      if (!isCompleteConfig(config)) {
-        return true;
-      }
-
-      if (config.complete) {
-        onCompleteSubject.next();
-
-        return false;
-      }
-
-      return true;
-    }),
-    // Map each remaining entry to its emission: a value, an error, or nothing.
-    //
-    // The guards test *presence* (`'value' in config`), and that is the whole check: an entry that
-    // carries the key is an emission whatever the value is. Adding `&& config.value` on top — which
-    // is what stood here — silently dropped `{ value: false }`, `{ value: 0 }`, `{ value: '' }` and
-    // `{ value: null }`, i.e. an ordinary boolean or counter stream. Nothing was emitted, nothing
-    // was reported, and the symptom arrived a test away as a timed-out `expectEmission` or as a
-    // component still holding its initial state.
     concatMap((config) => {
+      if (isCompleteConfig(config) && config.complete) {
+        const completion$: Observable<unknown> = config.delay ? timer(config.delay) : of(undefined);
+
+        return completion$.pipe(
+          switchMap(() => {
+            onCompleteSubject.next();
+
+            return EMPTY;
+          }),
+        );
+      }
+
       if (isNextValueConfig(config)) {
         return config.delay ? of(config.value).pipe(delay(config.delay)) : of(config.value);
       }
@@ -95,6 +81,7 @@ function mergeOnce<T>(subject: ReplaySubject<T>, valuesConfigs: ValueConfig<T>[]
 
       return EMPTY;
     }),
+    takeUntil(onCompleteSubject),
   );
 
   return merge(results$, subject.pipe(takeUntil(onCompleteSubject)));
@@ -125,6 +112,7 @@ abstract class ObservableTarget<T> {
   #warnedAboutStaleValue = false;
   /** The `nextWithValues` stream still built on the current subject, which `returnSubject()` must keep. */
   #configured: { over: ReplaySubject<T>; stream: Observable<T> } | undefined = undefined;
+  #pendingSubjects: Set<ReplaySubject<T>> | undefined;
 
   get(): ReplaySubject<T> {
     if (!this.subject || this.terminated) {
@@ -153,8 +141,15 @@ abstract class ObservableTarget<T> {
     return subject;
   }
 
-  terminate(_subject: ReplaySubject<T>): void {
-    this.terminated = true;
+  terminate(subject: ReplaySubject<T>): void {
+    if (subject === this.subject) {
+      this.terminated = true;
+      this.onTerminate();
+    }
+  }
+
+  protected onTerminate(): void {
+    // Only properties have pushes to cancel.
   }
 
   reset(): void {
@@ -164,14 +159,31 @@ abstract class ObservableTarget<T> {
     this.#configured = undefined;
   }
 
+  #hasSubscriber(subject: ReplaySubject<T>): boolean {
+    return subject.observed === true || this.#pendingSubjects?.has(subject) === true;
+  }
+
   publishValues(valuesConfigs: ValueConfig<T>[]): void {
-    // A buffered `nextWith` value nobody is on yet would be replayed after these values and win.
-    if (this.holdsValue && this.subject?.observed !== true) {
+    // A buffer with no current or pending subscriber would replay after the new cold values.
+    if (this.holdsValue && this.subject && !this.#hasSubscriber(this.subject)) {
       this.reset();
     }
 
     const over = this.get();
-    const stream = mergeSubjectWithDefaultValues(over, valuesConfigs);
+    const stream = new Observable<T>((subscriber) => {
+      // The cold branch emits before the subject branch attaches.
+      const pending = (this.#pendingSubjects ??= new Set());
+      const wasPending = pending.has(over);
+      pending.add(over);
+
+      try {
+        return mergeOnce(over, valuesConfigs).subscribe(subscriber);
+      } finally {
+        if (!wasPending) {
+          pending.delete(over);
+        }
+      }
+    });
 
     this.#configured = { over, stream };
     this.publish(stream);
@@ -195,7 +207,7 @@ abstract class ObservableTarget<T> {
    * "emit, then fail" — the next one is replayed the stale value ahead of the error.
    */
   failingOverStaleValue(): void {
-    if (!this.holdsValue || this.terminated || this.subject?.observed === true) {
+    if (!this.subject || !this.holdsValue || this.terminated || this.#hasSubscriber(this.subject)) {
       return;
     }
 
@@ -240,17 +252,12 @@ interface PerCallTarget {
 /** How a helper finds its target from `this` — a closure over one target, or a lookup through the spy's mark. */
 type Resolve<Self, Target> = (self: Self, helper: string) => Target;
 
-/**
- * Close the target's subject the way `close` says, then publish it.
- *
- * Closed for good, so the next configuration on this target has to start a new subject — otherwise
- * it pushes into a dead one and emits nothing, which is what used to happen.
- */
+/** Publish the terminal stream before notifying subscribers, which may configure a new one. */
 function closeAndPublish<T>(target: ObservableTarget<T>, close: (subject: ReplaySubject<T>) => void): void {
   const subject = target.get();
-  close(subject);
-  target.terminate(subject);
   target.publishSubject(subject);
+  target.terminate(subject);
+  close(subject);
 }
 
 /**
@@ -276,9 +283,9 @@ function observableHelpers<Self, T>(
     nextWith(this: Self, value: T): void {
       const target = resolve(this, 'nextWith');
       const subject = target.get();
-      subject.next(value);
       target.holdsValue = true;
       target.publishSubject(subject);
+      subject.next(value);
     },
     nextOneTimeWith(this: Self, value: T): void {
       closeAndPublish(resolve(this, 'nextOneTimeWith'), (subject) => {
@@ -338,9 +345,9 @@ function buildPerCallObservable<T>(replaySubject: ReplaySubject<T>, config: Valu
 /** `nextWithPerCall`, written against `this` like the six above — see {@link observableHelpers}. */
 function nextWithPerCallHelper<Self, T>(
   resolve: Resolve<Self, PerCallTarget>,
-): { nextWithPerCall(this: Self, valueConfigsPerCall: ValueConfigPerCall<T>[]): ReplaySubject<T>[] } {
+): { nextWithPerCall(this: Self, valueConfigsPerCall?: ValueConfigPerCall<T>[]): ReplaySubject<T>[] } {
   return {
-    nextWithPerCall(this: Self, valueConfigsPerCall: ValueConfigPerCall<T>[]): ReplaySubject<T>[] {
+    nextWithPerCall(this: Self, valueConfigsPerCall: ValueConfigPerCall<T>[] = []): ReplaySubject<T>[] {
       const returnedSubjects: ReplaySubject<T>[] = [];
 
       if (valueConfigsPerCall.length === 0) {
@@ -534,11 +541,8 @@ class PropObservableTarget<T> extends ObservableTarget<T> {
       .subscribe((emit) => emit());
   }
 
-  override terminate(subject: ReplaySubject<T>): void {
-    if (subject === this.subject) {
-      super.terminate(subject);
-      this.#cancelPushes();
-    }
+  protected override onTerminate(): void {
+    this.#cancelPushes();
   }
 
   #cancelPushes(): void {
@@ -593,12 +597,11 @@ class PropObservableTarget<T> extends ObservableTarget<T> {
 export function createObservablePropSpy<T>(
   onUnfedSubscription?: UnfedSubscriptionListener,
   name?: string,
-): AddObservableSpyMethods<T, true> & Observable<T> & ObservablePropSpyMethods {
+): Observable<T> & ObservablePropertySpyMethods<T> {
   const target = new PropObservableTarget<T>(name);
   const helpers = observableHelpers<Observable<T>, T>(() => target);
   let active = 0;
-  // Read back as the plain `Observable<T>` it is at the type level: a prop spy does not carry `nextWithPerCall`.
-  const observableSpy: Observable<T> = decorate(
+  const observableSpy = decorate(
     new Observable<T>((subscriber) => {
       if (onUnfedSubscription && !target.fed) {
         onUnfedSubscription(() => !target.fed);
@@ -628,9 +631,5 @@ export function createObservablePropSpy<T>(
 
   markAsStream(observableSpy, target);
 
-  // `observableHelpers` attaches the `AddObservableSpyMethods<T>` helpers onto the deferred
-  // observable at runtime, as methods that read `this`; the assertion restates them as the
-  // public interface, whose methods carry no `this` parameter.
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the helpers are assembled at runtime via `decorate`; their `this`-typed signatures cannot be stated as the public interface without an assertion.
-  return observableSpy as AddObservableSpyMethods<T, true> & Observable<T> & ObservablePropSpyMethods;
+  return observableSpy;
 }

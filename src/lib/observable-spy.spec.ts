@@ -5,7 +5,7 @@
  * publish, so the configuration written last is the one that answers — `rejectWith` used to win
  * forever, silently ignoring every `nextWith` after it.
  */
-import { type Observable, firstValueFrom, of } from 'rxjs';
+import { type Observable, firstValueFrom, of, take, tap } from 'rxjs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createAutoMock } from './auto-mock';
@@ -20,6 +20,7 @@ import {
   addObservableHelpersToFunctionSpy,
   createFunctionSpyStream,
   createObservablePropSpy,
+  createObservableWithValues,
 } from './observable-spy';
 import { registerObservableSupport } from './observable-support';
 import { mockValueProp } from './prop-mock';
@@ -76,6 +77,18 @@ describe('observable helpers, publishing over a previous configuration', () => {
     await expect(firstValueFrom(load())).resolves.toBe('fresh');
   });
 
+  it('keeps both a function and its calledWith chain configured when nextWithPerCall is called without arguments', async () => {
+    const load = createFunctionSpy<(id: number) => Observable<string>>('load');
+    const chain = load.calledWith(1);
+    load.nextWithPerCall([{ value: 'default' }]);
+    chain.nextWithPerCall([{ value: 'matching' }]);
+
+    expect(load.nextWithPerCall()).toEqual([]);
+    expect(chain.nextWithPerCall()).toEqual([]);
+    await expect(firstValueFrom(load(2))).resolves.toBe('default');
+    await expect(firstValueFrom(load(1))).resolves.toBe('matching');
+  });
+
   it('does the same on a calledWith chain, which reuses one container across its own helpers', async () => {
     const load = createMixedSpy();
     const chain = load.calledWith();
@@ -106,6 +119,64 @@ describe('the backing subject does not outlive the configuration that filled it'
 
     return seen;
   }
+
+  it.each(['completion', 'error'] as const)('keeps push configuration made from the %s callback', (terminal) => {
+    const items$ = createObservablePropSpy<string>();
+    const onTerminal = (): void => items$.nextWithValues([{ value: 'fresh' }], { mode: 'push' });
+    const original = items$.subscribe({ complete: onTerminal, error: onTerminal });
+
+    if (terminal === 'completion') {
+      items$.complete();
+    } else {
+      items$.throwWith(new Error('closed'));
+    }
+
+    expect(original.closed).toBe(true);
+    expect(record(items$)).toEqual({ values: ['fresh'], completed: false });
+  });
+
+  it('keeps a fresh configuration made from the one-shot value callback', () => {
+    const load = createSpyFromClass(AccountService).createTransition;
+    const source$ = load.returnSubject();
+    const original = record(source$);
+    source$.pipe(take(1)).subscribe(() => load.nextWith('fresh'));
+
+    load.nextOneTimeWith('last');
+
+    expect(original).toEqual({ values: ['last'], completed: true });
+    expect(record(load())).toEqual({ values: ['fresh'], completed: false });
+  });
+
+  it('keeps a cold configuration made from a nextWith callback', () => {
+    const load = createSpyFromClass(AccountService).createTransition;
+    load
+      .returnSubject()
+      .pipe(take(1))
+      .subscribe(() => load.nextWithValues([{ value: 'fresh' }]));
+
+    load.nextWith('old');
+    load.returnSubject();
+
+    expect(record(load()).values).toEqual(['fresh', 'old']);
+  });
+
+  it.each(['complete', 'error'] as const)('does not let a stale subject %s the current chain', (terminal) => {
+    const load = createSpyFromClass(AccountService).createTransition;
+    const chain = load.calledWith();
+    chain.nextWith('stale');
+    const stale = chain.returnSubject();
+    chain.nextWithValues([{ value: 'initial' }]);
+    const current = record(load());
+
+    if (terminal === 'complete') {
+      stale.complete();
+    } else {
+      stale.error(new Error('stale'));
+    }
+    chain.nextWith('live');
+
+    expect(current).toEqual({ values: ['initial', 'live'], completed: false });
+  });
 
   it('does not replay a previous configuration ahead of a `throwWith`', () => {
     // The quietest defect this library has had: the `ReplaySubject(1)` was created once per spy and
@@ -292,6 +363,33 @@ describe('throwWith over a value nextWith left in the buffer', () => {
     expect(warnings).toEqual([]);
     expect(values).toEqual(['a']);
     expect(error).toBe(failure);
+  });
+
+  it('lets a pending cold subscriber trigger a live value and an error in strict mode', () => {
+    const load = createSpyFromClass(AccountService, { strict: true }).createTransition;
+    const events: unknown[] = [];
+    const failure = new Error('later');
+    load.nextWithValues([{ value: 'cold' }]);
+    setMisconfigurationReaction('throw');
+
+    try {
+      load()
+        .pipe(
+          tap((value) => {
+            events.push(value);
+            if (value === 'cold') {
+              load.nextWith('live');
+              load.throwWith(failure);
+            }
+          }),
+        )
+        .subscribe({ error: (error: unknown) => events.push(error) });
+    } finally {
+      setMisconfigurationReaction(undefined);
+    }
+
+    expect(events).toEqual(['cold', 'live', failure]);
+    expect(events[2]).toBe(failure);
   });
 
   it('stays quiet after nextOneTimeWith, a reset, or a throwWith on a stream with no value', () => {
@@ -880,6 +978,63 @@ describe('configuration order across stream helpers', () => {
     expect(early).toEqual([1, 3]);
   });
 
+  it('keeps cold emissions ahead of pushes and keeps pushing to that subscription after reconfiguration', () => {
+    const load = createSpyFromClass(Catalog).load;
+    const seen: number[] = [];
+    load.nextWithValues([{ value: 1 }, { value: 2 }]);
+    const source$ = load();
+    const early = source$.subscribe((value) => {
+      seen.push(value);
+      if (value === 1) {
+        source$.pipe(take(1)).subscribe();
+        load.nextWith(3);
+        load.nextWithValues([{ value: 4 }]);
+      }
+    });
+
+    expect(seen).toEqual([1, 2, 3]);
+    const late = valuesOf(load());
+    load.nextWith(5);
+    early.unsubscribe();
+
+    expect(seen).toEqual([1, 2, 3, 5]);
+    expect(late).toEqual([4, 3, 5]);
+  });
+
+  it('does not treat a pending subscription to a stale subject as one to the current subject', () => {
+    const load = createSpyFromClass(Catalog).load;
+    load.nextWithValues([{ value: 1 }]);
+    const stale$ = load();
+
+    resetAutoSpy(load);
+    load.nextWith(2);
+    stale$.pipe(take(1)).subscribe(() => load.nextWithValues([{ value: 3 }]));
+
+    expect(valuesOf(load())).toEqual([3]);
+  });
+
+  it('lets reconfiguration discard the buffer after a synchronous subscription releases it', () => {
+    const load = createSpyFromClass(Catalog).load;
+    load.nextWithValues([{ value: 1 }]);
+    load()
+      .pipe(take(1))
+      .subscribe(() => load.nextWith(2));
+    load.nextWithValues([{ value: 3 }]);
+
+    expect(valuesOf(load())).toEqual([3]);
+  });
+
+  it('keeps an unbuffered subject handed out before cold configuration', () => {
+    const load = createSpyFromClass(Catalog).load;
+    const subject = load.returnSubject();
+
+    load.nextWithValues([{ value: 1 }]);
+    const seen = valuesOf(load());
+    subject.next(2);
+
+    expect(seen).toEqual([1, 2]);
+  });
+
   it('keeps the values nextWithValues configured when returnSubject() is called after it', () => {
     const catalog = createSpyFromClass(Catalog, { observablePropsToSpyOn: ['items$'] });
 
@@ -915,21 +1070,88 @@ describe('configuration order across stream helpers', () => {
     expect(seen).toEqual([7]);
   });
 
-  it('completes the subject branch on each subscriber own timeline', async () => {
+  it('keeps the subject open until a delayed cold value and its following completion', async () => {
     await withFakeTimers(async () => {
-      const catalog = createSpyFromClass(Catalog);
+      const load = createSpyFromClass(Catalog).load;
+      const seen: (number | string)[] = [];
+      load.nextWithValues([{ value: 1, delay: 10 }, { complete: true }, { value: 9 }]);
+      const subject = load.returnSubject();
+      const subscription = load().subscribe({ next: (value) => seen.push(value), complete: () => seen.push('done') });
 
-      catalog.load.nextWithValues([{ value: 1 }, { complete: true, delay: 100 }]);
-      const subject = catalog.load.returnSubject();
-      const first = valuesOf(catalog.load());
+      await advanceTimers(9);
+      load.nextWith(2);
+      expect(seen).toEqual([2]);
+      await advanceTimers(1);
+      subject.next(3);
+
+      expect(seen).toEqual([2, 1, 'done']);
+      expect(subscription.closed).toBe(true);
+    });
+  });
+
+  it('starts a delayed completion after preceding delayed cold values on each subscriber timeline', async () => {
+    await withFakeTimers(async () => {
+      const load = createSpyFromClass(Catalog).load;
+      load.nextWithValues([
+        { value: 1, delay: 10 },
+        { complete: true, delay: 100 },
+      ]);
+      const subject = load.returnSubject();
+      const first = valuesOf(load());
       await advanceTimers(60);
-      const second = valuesOf(catalog.load());
-      await advanceTimers(50);
+      const second = valuesOf(load());
+      await advanceTimers(45);
       subject.next(7);
 
-      expect(first).toEqual([1]);
+      expect(first).toEqual([1, 7]);
       expect(second).toEqual([1, 7]);
+
+      await advanceTimers(5);
+      subject.next(8);
+      expect(first).toEqual([1, 7]);
+      expect(second).toEqual([1, 7, 8]);
+      await advanceTimers(60);
     });
+  });
+
+  it('keeps live pushes until a delayed cold error beats later entries', async () => {
+    await withFakeTimers(async () => {
+      const load = createSpyFromClass(Catalog).load;
+      const seen: unknown[] = [];
+      const failure = new Error('cold failure');
+      load.nextWithValues([{ value: 1, delay: 10 }, { errorValue: failure, delay: 5 }, { complete: true }, { value: 9 }]);
+      const subject = load.returnSubject();
+      const subscription = load().subscribe({ next: (value) => seen.push(value), error: (error: unknown) => seen.push(error) });
+
+      await advanceTimers(14);
+      subject.next(2);
+      expect(seen).toEqual([1, 2]);
+      await advanceTimers(1);
+      subject.next(3);
+
+      expect(seen).toEqual([1, 2, failure]);
+      expect(subscription.closed).toBe(true);
+    });
+  });
+
+  it('does not wait on complete: false or end a cold stream without a terminal entry', () => {
+    const { values$, subject } = createObservableWithValues([{ complete: false, delay: 10 }, { value: 1 }], { returnSubject: true });
+    const seen: (number | string)[] = [];
+    const subscription = values$.subscribe({ next: (value) => seen.push(value), complete: () => seen.push('done') });
+    subject.next(2);
+    subscription.unsubscribe();
+
+    expect(seen).toEqual([1, 2]);
+  });
+
+  it('skips stale subject replay when an explicit completion is synchronous', () => {
+    const { values$, subject } = createObservableWithValues([{ value: 1 }, { complete: true }, { value: 9 }], { returnSubject: true });
+    const seen: (number | string)[] = [];
+    subject.next(2);
+    const subscription = values$.subscribe({ next: (value) => seen.push(value), complete: () => seen.push('done') });
+
+    expect(seen).toEqual([1, 'done']);
+    expect(subscription.closed).toBe(true);
   });
 });
 
