@@ -682,16 +682,16 @@ singular name: the alias is generated from it and only follows it.
 
 ## How CI checks the oldest versions
 
-The minimums are tested, not only declared. Besides the usual test matrix, CI packs the tarball and
-installs it into a fresh project against four runner and rxjs pairs:
+CI builds the npm tarball and installs it in a fresh project for each Vitest and rxjs pair:
 
-1. the declared floor of both: Vitest 2.1 with rxjs 7.2;
+1. the exact minimums: Vitest 2.1.0 and rxjs 7.2.0;
 2. Vitest 3 with rxjs 7.8;
 3. Vitest 4 with rxjs 7.8;
-4. the current release of both.
+4. the latest release of both.
 
-Each pair runs a spec against the published build and type-checks a probe file against the published
-types.
+Each pair runs a spec using the installed package and type-checks a small example against its
+bundled declarations. A separate project installs Rstest 0.11.0 with no Vitest and runs a test using
+`vitest-auto-spy/rstest`.
 
 ---
 
