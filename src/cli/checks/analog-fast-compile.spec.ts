@@ -50,6 +50,7 @@ describe('constructorInjectedClasses', () => {
     const text = [
       '@Injectable() export class Fields { readonly tax = inject(Tax); }',
       '@Injectable() export class Defaults { constructor(readonly tax = inject(Tax)) {} }',
+      '@Injectable() class Cached { constructor(entries = cached = <Map<Key, Entry>>result) {} }',
       '@Injectable() export class Empty { constructor() {} }',
       '@Injectable() export class Tokens { constructor(@Inject(Tax) tax: Tax, @Optional() @Inject(RATE) rate: number) {} }',
       '@Injectable() export class Nested { run() { this.constructor(1); } }',
@@ -112,6 +113,7 @@ describe('constructorInjectedClasses', () => {
     const text = [
       "import * as Injectable from './tracing';",
       '@Injectable.wrap("checkout") class Checkout { constructor(http: Http) {} }',
+      '@Injectable().wrapped class Wrapped { constructor(http: Http) {} }',
     ].join('\n');
 
     expect(constructorInjectedClasses(text)).toEqual([]);
@@ -126,6 +128,78 @@ describe('constructorInjectedClasses', () => {
     expect(constructorInjectedClasses(text)).toEqual([]);
   });
 
+  it('ignores static members and field calls named constructor without skipping the instance member', () => {
+    const text = [
+      '@Injectable() class Static { static constructor(value: Value) {} }',
+      '@Injectable() class ContinuedStatic { static\nconstructor(value: Value) {} }',
+      '@Injectable() class Call { copy = constructor(value); }',
+      '@Injectable() class ContinuedCall { copy =\nconstructor(value); }',
+      '@Injectable() class QualifiedCall { copy = source\n.constructor(value); }',
+      '@Injectable() class NewCall { copy = new\nconstructor(value); }',
+      '@Injectable() class RelationalCall { copy = first <\nconstructor(value); }',
+      '@Injectable() class GreaterThanCall { copy = first >\nconstructor(value); }',
+      '@Injectable() class NestedCall { copy = wrap(\nconstructor(value)\n); }',
+      '@Injectable() class FieldFunction { copy = function constructor(value) {}; }',
+      '@Injectable() class StaticThenInstance { static constructor() {} private constructor(value: Value) {} }',
+      '@Injectable() class FieldThenInstance { copy = constructor()\nprotected constructor(value: Value) {} }',
+      '@Injectable() class GenericFieldThenInstance { map!: Map<Key, Box<Value>>\npublic /* API */ constructor(value: Value) {} }',
+      '@Injectable() class TwoGenericFieldsThenInstance { map!: Map<Key, Value>\nkeys!: Set<Key>\nconstructor(value: Value) {} }',
+      '@Injectable() class ComparisonThenInstance { first = value < max\nconstructor(input: Input) {}\nlast = value > min }',
+      '@Injectable() class Comparisons { small = value < max\nlarge = value >\nconstructor(input); }',
+      '@Injectable() class MethodThenInstance { method<T>() {} constructor(value: Value) {} }',
+      '@Injectable() class CommentThenInstance { last = 1 /*\n*/ constructor(value: Value) {} }',
+    ].join('\n');
+
+    expect(constructorInjectedClasses(text)).toEqual([
+      'StaticThenInstance',
+      'FieldThenInstance',
+      'GenericFieldThenInstance',
+      'TwoGenericFieldsThenInstance',
+      'ComparisonThenInstance',
+      'MethodThenInstance',
+      'CommentThenInstance',
+    ]);
+  });
+
+  it('keeps a field comparison from consuming the next generic member', () => {
+    const text = [
+      '@Injectable() class Store {',
+      '  pending = count < max',
+      '  entries!: Map<Key, Entry>',
+      '  constructor(http: Http) {}',
+      '}',
+      'const ready = count > min;',
+    ].join('\n');
+
+    expect(constructorInjectedClasses(text)).toEqual(['Store']);
+  });
+
+  it.each([
+    'enabled = limit < maximum, storage: Storage',
+    '[enabled] = limit < maximum, storage: Storage',
+    'enabled = limit < maximum, storage  ?  : Storage, busy = pending > (0)',
+    'enabled = limit < maximum,storage : Storage,busy = pending > (0)',
+    'enabled = limit < maximum,storage?:Storage,busy=pending > (0)',
+    'enabled = limit < maximum, { storage }: Context, [busy] = pending > 0',
+  ])('finds the injectable parameter after a relational default in %s', (params) => {
+    const text = `@Injectable() class Store { constructor(${params}) {} }`;
+
+    expect(constructorInjectedClasses(text)).toEqual(['Store']);
+  });
+
+  it('recognizes a generic decorator with a tuple argument before a constructor overload', () => {
+    const text = [
+      '@Injectable()',
+      '@Trace<[Tax, Rate]>()',
+      'class Store {',
+      '  constructor(@Inject(TAX) tax: Tax, @Optional() region: Region);',
+      '  constructor(tax: Tax, region?: Region) {}',
+      '}',
+    ].join('\n');
+
+    expect(constructorInjectedClasses(text)).toEqual(['Store']);
+  });
+
   it('does not apply a partially typed decorator stack to the next class', () => {
     const text = [
       '@Injectable()',
@@ -137,6 +211,18 @@ describe('constructorInjectedClasses', () => {
     ].join('\n');
 
     expect(constructorInjectedClasses(text)).toEqual(['Ready']);
+  });
+
+  it.each(['@Other', ';', ')'])('does not close a decorator type argument across %s', (boundary) => {
+    const text = ['@Injectable()', `@Trace<Store${boundary}>()`, 'class Draft { constructor(http: Http) {} }'].join('\n');
+
+    expect(constructorInjectedClasses(text)).toEqual([]);
+  });
+
+  it('does not read through an unfinished tuple in a decorator type argument', () => {
+    const text = ['@Injectable()', '@Trace<[Store>', 'class Draft { constructor(http: Http) {} }'].join('\n');
+
+    expect(constructorInjectedClasses(text)).toEqual([]);
   });
 
   it('finds the next Angular decorator after type arguments with no factory call', () => {
@@ -197,6 +283,7 @@ describe('parameter lists', () => {
     const text = '("Save (draft)", /* ) */ { label: "[Draft" })';
 
     expect(closingIndex(text, literalSpans(text), 0)).toBe(text.length - 1);
+    expect(closingIndex('("last")', literalSpans('("last")'), 0)).toBe(7);
   });
   it('splits at top-level commas only, through type arguments and arrow types', () => {
     expect(splitParameters('a: Map<string, number>, b: (x: A, y: B) => void, c: { d: 1, e: 2 }, ')).toEqual([
@@ -204,6 +291,26 @@ describe('parameter lists', () => {
       'b: (x: A, y: B) => void',
       'c: { d: 1, e: 2 }',
     ]);
+  });
+
+  it('keeps generic default expressions and generic arrow types intact', () => {
+    const required = 'make: <Left = string, Right = number>() => [Left, Right]';
+    const parameters = [
+      'pair = makePair<Map<Key, Value>, Result>()',
+      required,
+      'callback = compose<Left, Box<()=>Right>>()',
+      'conditional = compose<Key extends Flags ? Left : Right, Result>()',
+      'composed = compose<<Left = string, Right = number>() => [Left, Right], Result>()',
+      'generic = <Left = string, Right = number>(input: Left): [Left, Right] => [input, fallback]',
+      'factory = build<Key, Value>',
+    ];
+
+    expect(splitParameters(parameters.join(', '))).toEqual(parameters);
+    expect(needsTypeToken(required)).toBe(true);
+  });
+
+  it('does not split the rest of an unfinished nested default', () => {
+    expect(splitParameters('first: First, rest = [1, 2')).toEqual(['first: First', 'rest = [1, 2']);
   });
 
   it.each([

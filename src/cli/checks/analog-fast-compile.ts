@@ -9,7 +9,11 @@ const DECORATOR = /@\s*(?:([$A-Z_a-z][\w$]*)|(?=\())/y;
 const DECORATOR_SUFFIX = /\s*(?:(\??\.\s*#?[$A-Z_a-z][\w$]*)|(?:\?\.\s*)?([(<]))/y;
 const WHITESPACE = /\s*/y;
 const CLASS_HEAD = /(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([$A-Z_a-z][\w$]*)[^{]*{/y;
-const CONSTRUCTOR = /constructor\s*\(/y;
+const CONSTRUCTOR = /(?:(?:public|protected|private)\s+)?constructor\s*\(/y;
+const MEMBER_CONTINUATION =
+  /(?:[!%&*+,./:<=>?^|~-]|[^\w#$.](?:static|declare|abstract|accessor|override|readonly|async|get|set|new|as|satisfies|instanceof|in|typeof|void|delete|await|yield))$/;
+const EXPRESSION_TYPE_ARGUMENTS_TAIL = /^[(),.[\]]?$/;
+const NEXT_PARAMETER = /\s*[$A-Z_a-z][\w$]*\s*\??\s*[:=]/y;
 const PARAMETER_DECORATOR = /\s*@([$A-Z_a-z][\w$]*(?:\s*\.\s*[$A-Z_a-z][\w$]*)*)\s*(\()?/y;
 const IMPORT_BINDINGS =
   /(?<![\w$.])import\b\s*(type\s+)?(?:([$A-Z_a-z][\w$]*)(?:\s*,\s*|(?=\s+from\b)))?(?:\*\s*as\s+([$A-Z_a-z][\w$]*)|{([^{}]*)})?\s*from\s*(" *"|' *')/g;
@@ -18,8 +22,9 @@ const SHOWN = 10;
 const ANALOG_PLUGIN = '@analogjs/vite-plugin-angular';
 const CTOR_PARAMETERS_FROM = [2, 9, 0];
 
-const OPENERS = new Set(['(', '[', '{', '<']);
-const CLOSERS = new Set([')', ']', '}', '>']);
+const OPENERS = new Set(['(', '[', '{']);
+const CLOSERS = new Set([')', ']', '}']);
+const NO_SPANS: readonly Span[] = [];
 
 function spanAt(spans: readonly Span[], index: number): Span | undefined {
   return spans.find((candidate) => candidate.start === index);
@@ -51,17 +56,32 @@ export function closingIndex(text: string, spans: readonly Span[], open: number)
 }
 
 function* topLevelSeparators(code: string, separator: ',' | '='): Generator<number> {
-  let depth = 0;
+  let operandStart: number | undefined;
 
   for (let index = 0; index < code.length; index += 1) {
     const char = code.charAt(index);
 
     if (OPENERS.has(char)) {
-      depth += 1;
-    } else if (CLOSERS.has(char) && code.charAt(index - 1) !== '=') {
-      depth -= 1;
-    } else if (depth === 0 && char === separator) {
-      yield index;
+      const end = closingIndex(code, NO_SPANS, index);
+
+      if (end === -1) {
+        return;
+      }
+
+      index = end;
+    } else if (char === '<') {
+      const inDefault = operandStart !== undefined && index !== operandStart;
+      const end = typeArgumentsEnd(code, index, inDefault);
+
+      if (end !== undefined && (!inDefault || EXPRESSION_TYPE_ARGUMENTS_TAIL.test(code.charAt(tokenAtOrAfter(code, end + 1))))) {
+        index = end;
+      }
+    } else if (char === ',' || (char === '=' && code.charAt(index + 1) !== '>')) {
+      operandStart = char === ',' ? undefined : tokenAtOrAfter(code, index + 1);
+
+      if (char === separator) {
+        yield index;
+      }
     }
   }
 }
@@ -82,13 +102,7 @@ export function splitParameters(list: string): string[] {
 }
 
 function hasDefaultValue(code: string): boolean {
-  for (const index of topLevelSeparators(code, '=')) {
-    if (code.charAt(index + 1) !== '>') {
-      return true;
-    }
-  }
-
-  return false;
+  return topLevelSeparators(code, '=').next().done === false;
 }
 
 function importedNames(text: string): ReadonlyMap<string, string> {
@@ -178,23 +192,39 @@ function tokenAtOrAfter(code: string, index: number): number {
   return WHITESPACE.lastIndex;
 }
 
-function afterTypeArguments(code: string, start: number): number | undefined {
+function typeArgumentsEnd(code: string, start: number, inDefault = false): number | undefined {
   let depth = 1;
 
   for (let index = start + 1; index < code.length; index += 1) {
     const char = code.charAt(index);
 
-    if (char === '@') {
+    if (char === '@' || char === ';' || CLOSERS.has(char)) {
       break;
     }
 
+    if (char === ',' && depth === 1 && inDefault) {
+      NEXT_PARAMETER.lastIndex = index + 1;
+
+      if (NEXT_PARAMETER.test(code)) {
+        break;
+      }
+    }
+
     if (OPENERS.has(char)) {
+      const end = closingIndex(code, NO_SPANS, index);
+
+      if (end === -1) {
+        break;
+      }
+
+      index = end;
+    } else if (char === '<') {
       depth += 1;
-    } else if (CLOSERS.has(char) && code.charAt(index - 1) !== '=') {
+    } else if (char === '>' && code.charAt(index - 1) !== '=') {
       depth -= 1;
 
       if (depth === 0) {
-        return tokenAtOrAfter(code, index + 1);
+        return index;
       }
     }
   }
@@ -202,7 +232,7 @@ function afterTypeArguments(code: string, start: number): number | undefined {
   return undefined;
 }
 
-function decoratorAt(code: string, start: number): { end: number; name: string } | undefined {
+function decoratorAt(code: string, start: number): { end: number; name: string | undefined } | undefined {
   DECORATOR.lastIndex = start;
   const head = DECORATOR.exec(code);
 
@@ -212,7 +242,7 @@ function decoratorAt(code: string, start: number): { end: number; name: string }
 
   let end = DECORATOR.lastIndex;
   const firstToken = tokenAtOrAfter(code, end);
-  let name = '';
+  let name: string | undefined;
 
   for (;;) {
     DECORATOR_SUFFIX.lastIndex = end;
@@ -225,20 +255,30 @@ function decoratorAt(code: string, start: number): { end: number; name: string }
     const afterSuffix = DECORATOR_SUFFIX.lastIndex;
 
     if (suffix[1] !== undefined) {
-      name = '';
+      name = undefined;
       end = afterSuffix;
 
       continue;
     }
 
-    const open = suffix[2] === '<' ? afterTypeArguments(code, afterSuffix - 1) : afterSuffix - 1;
+    let open = afterSuffix - 1;
 
-    if (open === undefined || code.charAt(open) !== '(') {
-      return undefined;
+    if (suffix[2] === '<') {
+      const typeEnd = typeArgumentsEnd(code, open);
+
+      if (typeEnd === undefined) {
+        return undefined;
+      }
+
+      open = tokenAtOrAfter(code, typeEnd + 1);
+
+      if (code.charAt(open) !== '(') {
+        return undefined;
+      }
     }
 
-    name = open === firstToken ? (head[1] ?? '') : '';
-    end = closingIndex(code, [], open) + 1;
+    name = open === firstToken ? head[1] : undefined;
+    end = closingIndex(code, NO_SPANS, open) + 1;
 
     if (end === 0) {
       return undefined;
@@ -257,7 +297,7 @@ function* decoratedClassHeads(code: string): Generator<{ bodyOpen: number; name:
     for (let decorator = decoratorAt(code, start); decorator !== undefined; decorator = decoratorAt(code, offset)) {
       const { name, end } = decorator;
 
-      if (ANGULAR_DECORATORS.has(name)) {
+      if (name !== undefined && ANGULAR_DECORATORS.has(name)) {
         decorators.push(name);
       }
 
@@ -274,24 +314,38 @@ function* decoratedClassHeads(code: string): Generator<{ bodyOpen: number; name:
   }
 }
 
+function startsClassMember(text: string, code: string, index: number, previous: number, typeEnd: number | undefined): boolean {
+  return (
+    /[;{}]/.test(code.charAt(previous)) ||
+    (/[\n\r\u2028\u2029]/.test(text.slice(previous + 1, index)) &&
+      (previous === typeEnd || !MEMBER_CONTINUATION.test(code.slice(0, previous + 1))))
+  );
+}
+
 /** The parameter list of the constructor declared directly in the body `[open, close]`, if any. */
 function constructorParameters(text: string, code: string, open: number, close: number): string | undefined {
-  let depth = 0;
+  let previous = open;
+  let typeEnd: number | undefined;
 
-  for (let index = open; index < close; index += 1) {
+  for (let index = tokenAtOrAfter(code, open + 1); index < close; index = tokenAtOrAfter(code, previous + 1)) {
+    CONSTRUCTOR.lastIndex = index;
+    const match = CONSTRUCTOR.exec(code);
+
+    if (match !== null && startsClassMember(text, code, index, previous, typeEnd)) {
+      const paren = CONSTRUCTOR.lastIndex - 1;
+
+      return text.slice(paren + 1, closingIndex(code, NO_SPANS, paren));
+    }
+
     const char = code.charAt(index);
 
-    depth += char === '{' ? 1 : char === '}' ? -1 : 0;
-
-    CONSTRUCTOR.lastIndex = index + 1;
-
-    const match = depth === 1 && /[\s;{}]/.test(char) ? CONSTRUCTOR.exec(code) : null;
-
-    if (match !== null) {
-      const paren = index + match[0].length;
-
-      return text.slice(paren + 1, closingIndex(code, [], paren));
+    if (char === '<' && (typeEnd === undefined || index > typeEnd)) {
+      typeEnd = typeArgumentsEnd(code, index);
+    } else if (char === '=') {
+      typeEnd = undefined;
     }
+
+    previous = OPENERS.has(char) ? closingIndex(code, NO_SPANS, index) : index;
   }
 
   return undefined;

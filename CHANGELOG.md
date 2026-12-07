@@ -43,8 +43,8 @@ The latest released version here must always match the one published on
 - Observable properties keep the stream configured inside a subscriber callback. A cold sequence keeps receiving pushes until its scheduled completion, and `throwWith()` can deliver a configured error from the first synchronous callback without a spurious warning.
 - Observable property types no longer advertise `nextWithPerCall`. On methods and their `calledWith` chains, calling it without arguments now returns an empty list instead of throwing.
 - An Observable property continues to receive new values when a subject retained from before `resetAutoSpy` closes.
-- After a successful canonical release, the docs rebuild from the exact version-stamped commit.
-- The Analog check in `doctor` finds constructors past comments and stacked class decorators. It ignores decorator names in comments and strings, accepts `@Attribute` as an explicit constructor token, and reads parameters after a continued string.
+- After a successful canonical release, the docs rebuild from the exact version-stamped commit. A failed release can resume from its original artifact without republishing the tarball or moving the tag.
+- The Analog check in `doctor` finds constructors past comments and stacked class decorators. It ignores static methods named `constructor` and calls in field initializers, and keeps checking parameters after a default value that uses `<`. It also ignores decorator names in comments and strings, accepts `@Attribute` as an explicit constructor token, and reads parameters after a continued string.
 - CLI file updates can replace files at the filesystem name limit and preserve the original error if temporary-file cleanup also fails.
 - Markdown downloads are no longer rendered as duplicate pages or listed in the sitemap.
 - The npm registry readme is the English `README.md` again. The Russian translation moved to `README-ru.md`, so npm no longer picks it at publish time.
