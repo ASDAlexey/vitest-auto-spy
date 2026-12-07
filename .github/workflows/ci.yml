@@ -144,8 +144,7 @@ jobs:
         if: matrix.lane == 'dist'
         run: npm run smoke:dist
 
-      # Both read `dist/`, so they can only run after the build. Deterministic counts — bundled
-      # bytes and module-graph size — so a shared runner cannot make them flap.
+      # These compare deterministic counts from the freshly built `dist/`.
       - name: Per-entry size baseline
         if: matrix.lane == 'dist'
         run: npm run size:entries:check
@@ -159,6 +158,10 @@ jobs:
       - name: Module-graph baseline
         if: matrix.lane == 'dist'
         run: npm run cold-import:check
+
+      - name: Docs bundle sizes match the build
+        if: matrix.lane == 'dist'
+        run: npm run perf-size-table:check
 
       # Only the coverage lane writes `coverage/`, and the HTML report in it is the fastest way to
       # see the hole a red run reported — it dies with the runner unless it is uploaded.
@@ -213,6 +216,10 @@ jobs:
       - name: Type-check
         if: matrix.half == 'types'
         run: npm run typecheck
+
+      - name: Type-check the other configurations
+        if: matrix.half == 'types'
+        run: npm run typecheck:configs
 
       # The public type surface, and the cost of instantiating it. Both are in `npm run check` and
       # neither was here, so a pull request could widen `Spy<T>` or blow the instantiation budget —
@@ -275,6 +282,10 @@ jobs:
       - name: Bundled skill is valid
         if: matrix.half == 'files'
         run: npm run skill:check
+
+      - name: Bundled skill triggers are valid
+        if: matrix.half == 'files'
+        run: npm run skill:triggers
 
       # The doctor's entry-point table is generated from this package's own `exports` map — a
       # hand-edited or stale copy would make `helper-from-wrong-entry` report the previous release.
@@ -607,17 +618,8 @@ jobs:
           JSON
           npx tsc -p tsconfig.json
 
-  # The peer ranges are a claim too, and the matrixes above install exactly one Vitest and one rxjs:
-  # whatever the lockfile resolves, which today is Vitest 5 and rxjs 7.8. `peerDependencies` promise
-  # `vitest >=2.1.0` and `rxjs >=7.2.0`, and the README promises one install spanning Vitest 2.1
-  # through 5.x — a promise that has so far held by luck. Vitest 5 already changed what
-  # `vi.clearAllMocks()` walks (`DIRTY_MOCK_STATES`, which a sweep empties), and the next change of
-  # that kind on 2.x or 3.x would reach consumers before it reached this repository.
-  #
-  # A real install of the packed tarball into a scratch consumer, so resolution is part of what is
-  # being tested, and one spec that touches the surface a version bump can move: the spy factories,
-  # `calledWith` / `resolveWith`, a getter spy, `settledResults`, the runner-wide sweeps and
-  # `setupAutoSpy()`.
+  # The source suites use the lockfile. An isolated install of the packed tarball also checks peer
+  # resolution and public behavior on the exact declared floors and later major versions.
   peer-floor:
     name: Peers (vitest ${{ matrix.vitest }}, rxjs ${{ matrix.rxjs }})
     runs-on: ubuntu-latest
@@ -629,8 +631,9 @@ jobs:
       matrix:
         include:
           # the declared floor of both peers, together
-          - vitest: '2.1'
-            rxjs: '7.2'
+          - vitest: '2.1.0'
+            rxjs: '7.2.0'
+            exact: true
           - vitest: '3'
             rxjs: '7.8'
           - vitest: '4'
@@ -678,6 +681,21 @@ jobs:
             typescript @types/node \
             ../vitest-auto-spy-*.tgz
           node -p "'vitest ' + require('vitest/package.json').version + ', rxjs ' + require('rxjs/package.json').version"
+
+      - name: Verify the exact peer floors
+        if: matrix.exact
+        working-directory: ${{ runner.temp }}/peers
+        env:
+          VITEST_VERSION: ${{ matrix.vitest }}
+          RXJS_VERSION: ${{ matrix.rxjs }}
+        run: |
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          const { createRequire } = require('node:module');
+          const fromPackage = createRequire(require.resolve('vitest-auto-spy/package.json'));
+          assert.equal(fromPackage('vitest/package.json').version, process.env.VITEST_VERSION);
+          assert.equal(fromPackage('rxjs/package.json').version, process.env.RXJS_VERSION);
+          JS
 
       - name: Require the CommonJS entries from the installed package
         working-directory: ${{ runner.temp }}/peers
@@ -732,6 +750,7 @@ jobs:
 
               expect(api.sum(1, 2)).toBe(7);
               expect(await api.load(1)).toBe('x');
+              expect(api.load.mock.settledResults).toEqual([{ type: 'fulfilled', value: 'x' }]);
               expect(api.token).toBe('fake');
               expect(api.sum).toHaveBeenCalledWith(1, 2);
             });
@@ -811,3 +830,77 @@ jobs:
           }
           JSON
           npx tsc -p tsconfig.json
+
+  rstest-floor:
+    name: Packed consumer (Rstest 0.11.0, no Vitest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Restore node_modules
+        id: node-modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            node_modules
+            !node_modules/.cache
+            !node_modules/.vite
+          key: node-modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ${{ steps.node-modules.outputs.cache-hit != 'true' && 'npm' || '' }}
+
+      - if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+
+      - name: Build
+        run: npm run build
+
+      - name: Pack
+        run: npm pack --pack-destination "$RUNNER_TEMP"
+
+      - name: Install and verify the Rstest-only consumer
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir rstest-consumer && cd rstest-consumer
+          npm init -y >/dev/null
+          npm i --no-audit --no-fund --save-exact @rstest/core@0.11.0 ../vitest-auto-spy-*.tgz
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          const { createRequire } = require('node:module');
+          const fromPackage = createRequire(require.resolve('vitest-auto-spy/rstest'));
+          assert.equal(fromPackage('@rstest/core/package.json').version, '0.11.0');
+          assert.throws(() => require.resolve('vitest'), { code: 'MODULE_NOT_FOUND' });
+          assert.throws(() => fromPackage.resolve('vitest'), { code: 'MODULE_NOT_FOUND' });
+          JS
+
+      - name: Run the installed Rstest adapter
+        working-directory: ${{ runner.temp }}/rstest-consumer
+        run: |
+          cat > compat.test.ts <<'TS'
+          import { expect, rstest, test } from '@rstest/core';
+          import { createSpyFromClass } from 'vitest-auto-spy/rstest';
+
+          class Api {
+            load(id: number): Promise<string> {
+              return Promise.resolve(String(id));
+            }
+          }
+
+          test('configures a promise spy and participates in Rstest sweeps', async () => {
+            const api = createSpyFromClass(Api);
+            api.load.calledWith(7).resolveWith('cached');
+
+            await expect(api.load(7)).resolves.toBe('cached');
+            expect(api.load).toHaveBeenCalledWith(7);
+
+            rstest.clearAllMocks();
+            expect(api.load).not.toHaveBeenCalled();
+          });
+          TS
+          npm exec --no -- rstest run
