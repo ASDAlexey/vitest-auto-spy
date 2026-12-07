@@ -143,6 +143,23 @@ describe('ArgsMap', () => {
     expect(map.get([second])).toBe('symbol');
   });
 
+  it('keys regular expressions by their pattern even when they override toString', () => {
+    const map = new ArgsMap();
+    class DisplayPattern extends RegExp {
+      override toString(): string {
+        return '[Function: handle]';
+      }
+    }
+
+    const handle = (): void => undefined;
+    map.set([new DisplayPattern('ready', 'i')], 'pattern');
+    map.set([handle], 'callback');
+
+    expect(map.get([handle])).toBe('callback');
+    expect(map.get([/ready/i])).toBe('pattern');
+    expect(map.get([/ready/g])).toBeUndefined();
+  });
+
   it('keeps two URLs apart on both the key and the matcher path', () => {
     const map = new ArgsMap();
     map.set([new URL('https://a.test/x')], 'key');
