@@ -451,6 +451,53 @@ jobs:
     with:
       checkout_ref: ${{ needs.publish.outputs.pages_sha }}
 
+  # Auto Release runs after CI, so its failure never turns the commit red on its own; 5.74.0
+  # silently did not ship that way. Mirror the outcome as a commit status and keep one open issue.
+  report:
+    needs: [build, release-tool, publish, deploy-docs]
+    if: >-
+      ${{ always()
+      && inputs.alias_ref == ''
+      && (needs.build.result != 'skipped' || needs.release-tool.result != 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+      issues: write
+    steps:
+      - name: Report the release outcome on the commit and in an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          VERSION: ${{ needs.build.outputs.version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          TITLE='Auto Release failed'
+          if [ "$FAILED" = true ]; then
+            STATE=failure
+            DESCRIPTION="Release ${VERSION:-run} failed; nothing may be published"
+          else
+            STATE=success
+            DESCRIPTION="${VERSION:-No release needed}"
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/statuses/${SHA}" -f state="$STATE" \
+            -f context='Auto Release' -f description="$DESCRIPTION" -f target_url="$RUN_URL" >/dev/null
+
+          OPEN="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"${TITLE}\" in:title" \
+            --json number,title --jq "map(select(.title == \"${TITLE}\"))[0].number // empty")"
+          if [ "$STATE" = failure ]; then
+            BODY="Commit ${SHA}: ${DESCRIPTION}. Run: ${RUN_URL}"
+            if [ -n "$OPEN" ]; then
+              gh issue comment "$OPEN" --repo "$GITHUB_REPOSITORY" --body "$BODY"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$BODY"
+            fi
+            echo "::error::${DESCRIPTION}. See ${RUN_URL}"
+          elif [ -n "$OPEN" ]; then
+            gh issue close "$OPEN" --repo "$GITHUB_REPOSITORY" --comment "Recovered on ${SHA}: ${DESCRIPTION}. Run: ${RUN_URL}"
+          fi
+
   # The `vitest-auto-spies` alias is a second npm package, generated from this one — see
   # .github/workflows/publish-alias.yml. It goes out after the canonical package is on npm, because
   # it depends on it by an exact caret range.
