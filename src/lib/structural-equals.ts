@@ -106,7 +106,7 @@ function reaches(value: unknown, hit: (value: unknown) => boolean, seen: Set<obj
     return true;
   }
 
-  if (typeof value !== 'object' || value === null || seen.has(value)) {
+  if (typeof value !== 'object' || value === null || value instanceof RegExp || seen.has(value)) {
     return false;
   }
 
@@ -192,14 +192,10 @@ function sameUnordered(expected: unknown[], actual: unknown[], context: Comparis
   return expected.every((_, item) => assign(item, new Set<number>()));
 }
 
-/** `Date`, `RegExp`, `URL` and `Error` carry their whole value outside their enumerable entries. */
+/** `Date`, `URL` and `Error` carry their whole value outside their enumerable entries. */
 function sameSpecialObject(expected: object, actual: object, context: Comparison, matchers: boolean): boolean | undefined {
   if (expected instanceof Date || actual instanceof Date) {
     return expected instanceof Date && actual instanceof Date && expected.getTime() === actual.getTime();
-  }
-
-  if (expected instanceof RegExp || actual instanceof RegExp) {
-    return expected instanceof RegExp && actual instanceof RegExp && expected.source === actual.source && expected.flags === actual.flags;
   }
 
   if (expected instanceof URL || actual instanceof URL) {
@@ -235,7 +231,12 @@ function sameCollection(expected: object, actual: object, context: Comparison, m
 }
 
 function compareContents(expected: object, actual: object, context: Comparison, matchers: boolean): boolean {
-  // The runner's first question: a typed array, a box or an `arguments` object is never a plain record.
+  // Like the serialized key, RegExp comparison ignores custom display tags.
+  if (expected instanceof RegExp || actual instanceof RegExp) {
+    return expected instanceof RegExp && actual instanceof RegExp && expected.source === actual.source && expected.flags === actual.flags;
+  }
+
+  // A typed array, a box or an `arguments` object is never a plain record.
   if (Object.prototype.toString.call(expected) !== Object.prototype.toString.call(actual)) {
     return false;
   }

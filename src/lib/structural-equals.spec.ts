@@ -57,6 +57,18 @@ describe('needsStructuralMatch', () => {
     expect(needsStructuralMatch(new Set(ID_PAIR))).toBe(false);
   });
 
+  it('treats a RegExp as a leaf unless it is itself an asymmetric matcher', () => {
+    const pattern = Object.assign(/ready/i, { toString: () => '/preview/' });
+    const matcher = Object.assign(
+      /ready/i,
+      handRolled((value) => value === 'ready'),
+    );
+
+    expect(needsStructuralMatch({ pattern })).toBe(false);
+    expect(needsStructuralMatch({ pattern: matcher })).toBe(true);
+    expect(matchesStructurally(matcher, 'ready')).toBe(true);
+  });
+
   it('answers on a cyclic value instead of recursing forever', () => {
     const cyclic: Record<string, unknown> = { id: 1 };
     cyclic['self'] = cyclic;
@@ -139,6 +151,16 @@ describe('matchesStructurally', () => {
     expect(matchesStructurally(pattern, new DisplayPattern('name', 'g'))).toBe(false);
     expect(matchesStructurally(pattern, lookalike)).toBe(false);
     expect(matchesStructurally(lookalike, pattern)).toBe(false);
+  });
+
+  it('ignores custom RegExp tags without accepting tagged lookalikes', () => {
+    const tagged = Object.assign(/ready/i, { [Symbol.toStringTag]: 'Pattern' });
+    const lookalike = { source: 'ready', flags: 'i', [Symbol.toStringTag]: 'Pattern' };
+
+    expect(matchesStructurally(tagged, /ready/i)).toBe(true);
+    expect(matchesStructurally(/ready/i, tagged)).toBe(true);
+    expect(matchesStructurally(tagged, lookalike)).toBe(false);
+    expect(matchesStructurally(lookalike, tagged)).toBe(false);
   });
 
   it('compares a URL by its href, as the runner’s own equals does', () => {
