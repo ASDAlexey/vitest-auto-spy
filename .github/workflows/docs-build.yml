@@ -1,0 +1,65 @@
+name: Build and check the docs
+
+on:
+  workflow_call:
+    inputs:
+      upload_pages_artifact:
+        type: boolean
+        required: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: read # `configure-pages` reads the site's settings; enabling it is the deploy job's business
+    defaults:
+      run:
+        working-directory: docs-site
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # needed for lastUpdated timestamps
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+
+      # Pinned, not `latest`: the docs are built by whatever `bun-version` resolves to, and a
+      # runtime that changes under the site is one more way a deploy goes red without a commit.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.0
+
+      # `setup-bun` caches only the Bun executable, not the packages `bun install` downloads — this
+      # is the docs tree's counterpart to the `cache: npm` every Node job in this fleet gets.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-docs-site-${{ hashFiles('docs-site/bun.lock') }}
+          restore-keys: bun-docs-site-
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Build VitePress site
+        run: bun run build
+
+      - name: Install accessibility check dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Check built docs accessibility
+        working-directory: .
+        run: npm run docs:a11y
+
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+        if: inputs.upload_pages_artifact
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: inputs.upload_pages_artifact
+        with:
+          path: docs-site/.vitepress/dist
