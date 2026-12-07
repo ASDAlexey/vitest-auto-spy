@@ -1,33 +1,42 @@
 ---
 title: Migrating from vitest-mock-extended
-description: Move tests from mock, mockDeep and calledWith in vitest-mock-extended to createAutoMock, mockDeep and calledWith here. See the mapping, the matcher replacements and the four differences that change a test.
+description: Move tests from mock, mockDeep and calledWith in vitest-mock-extended to autoMocked, mockDeep and calledWith here. See the mapping, the matcher replacements and the five differences that change a test.
 ---
 
 # Migrating from `vitest-mock-extended`
 
 Use this guide to move tests from [`vitest-mock-extended`](https://github.com/eratio08/vitest-mock-extended)
-(or from `jest-mock-extended` on your way to Vitest) to `vitest-auto-spy`. Both build a typed mock
-from an interface, and both give every method `calledWith`. Most specs change their imports and a
-few helper names:
+(or from `jest-mock-extended` on your way to Vitest) to `vitest-auto-spy`. Replace `mock<T>()`
+with `autoMocked<T>()` to keep passing the mock where `T` is expected. Keep `calledWith` as is.
+For a shared mock, replace `mockReset` with [`resetAutoSpy`](#resetting-between-tests) to remove
+`calledWith` answers between tests:
 
 ```ts
 // After
-import { autoMocked } from 'vitest-auto-spy';
+import { afterEach, expect, it } from 'vitest';
+import { autoMocked, resetAutoSpy } from 'vitest-auto-spy';
 
 const users = autoMocked<UserService>();
-users.getName.calledWith(1).mockReturnValue('Ada');
+afterEach(() => resetAutoSpy(users));
 
-expect(greet(users, 1)).toBe('Hello, Ada');
+it('returns the configured name', () => {
+  users.getName.calledWith(1).mockReturnValue('Ada');
+  expect(users.getName(1)).toBe('Ada');
+});
 ```
 
 ```ts
 // Before
-import { mock } from 'vitest-mock-extended';
+import { afterEach, expect, it } from 'vitest';
+import { mock, mockReset } from 'vitest-mock-extended';
 
 const users = mock<UserService>();
-users.getName.calledWith(1).mockReturnValue('Ada');
+afterEach(() => mockReset(users));
 
-expect(greet(users, 1)).toBe('Hello, Ada');
+it('returns the configured name', () => {
+  users.getName.calledWith(1).mockReturnValue('Ada');
+  expect(users.getName(1)).toBe('Ada');
+});
 ```
 
 The examples on this page use one interface:

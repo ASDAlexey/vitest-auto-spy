@@ -88,7 +88,7 @@ Preload:
   `declarations`.
 - `injectSpy(UserService)` возвращает спай, который внедряет `TestBed`. Настройте возвращаемые
   значения до вызова `createComponent`.
-- У `ProfileComponent` в примере есть `templateUrl`. Его шаблон выводит `Hello, {{ name }}!`.
+- У `ProfileComponent` в примере есть `templateUrl`. Его шаблон выводит <code v-pre>Hello, {{ name }}!</code>.
 
 Запустите тесты. Bun найдёт файлы `*.test.ts` и `*.spec.ts`:
 

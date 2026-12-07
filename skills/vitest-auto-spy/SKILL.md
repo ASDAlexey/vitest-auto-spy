@@ -1,6 +1,6 @@
 ---
 name: vitest-auto-spy
-description: Typed spies for Vitest, bun:test, node:test, Rstest and Angular. Use for createSpyFromClass, createAutoMock, mockDeep, provideAutoSpy, injectSpy, NestJS requireMethods, calledWith, observable helpers, createSubscriptionLog, createSpyClass statics, Angular HTTP and router testing, findDirective, DOM stubs, setupAutoSpy and migration from jasmine-auto-spies or jest-auto-spies. Use for failures such as "No mock adapter registered", "Observable spies require rxjs", "not a method of", "strict double has nothing configured", "the override did not apply", "is not a constructor", "Expected to be running in 'ProxyZone'", "jasmine is not defined", "no HttpTestingController", "localStorage.setItem is not a function" or "not assignable".
+description: Typed spies for Vitest, bun:test, node:test, Rstest and Angular. Use for createSpyFromClass, createAutoMock, mockDeep, provideAutoSpy, injectSpy, NestJS requireMethods, calledWith, observable helpers, createSubscriptionLog, createSpyClass statics, Angular HTTP and router testing, findDirective, DOM stubs, setupAutoSpy, vitest/require-hook allowlists (hookRegisteringHelpers, matcherRegisteringHelpers, installOnceHelpers) and migration from jasmine-auto-spies or jest-auto-spies. Use for failures such as "No mock adapter registered", "Observable spies require rxjs", "not a method of", "strict double has nothing configured", "the override did not apply", "is not a constructor", "Expected to be running in 'ProxyZone'", "jasmine is not defined", "no HttpTestingController", "localStorage.setItem is not a function" or "not assignable".
 ---
 
 # vitest-auto-spy
@@ -542,10 +542,36 @@ evidence that the types still hold. Where it cannot prove the rename it downgrad
 accept those together with the repair at the creation site, usually `createAutoMock<T>()` in place of
 an object literal.
 
-**`vitest/require-hook` reports a bare `useConsoleSpies();` or `setupFakeTimers();`** in a
-`describe` body. Do not wrap it in a hook or disable the line: spread
-`autoSpy.hookRegisteringHelpers` from `vitest-auto-spy/eslint-plugin` into the rule's
-`allowedFunctionCalls`.
+**If `vitest/require-hook` flags a setup call**, add the plugin's three helper lists to the
+rule's `allowedFunctionCalls` in your flat ESLint config:
+
+```js
+import vitest from '@vitest/eslint-plugin';
+import autoSpy from 'vitest-auto-spy/eslint-plugin';
+
+export default [
+  {
+    files: ['**/*.spec.ts'],
+    plugins: { vitest },
+    rules: {
+      'vitest/require-hook': [
+        'error',
+        {
+          allowedFunctionCalls: [...autoSpy.hookRegisteringHelpers, ...autoSpy.matcherRegisteringHelpers, ...autoSpy.installOnceHelpers],
+        },
+      ],
+    },
+  },
+];
+```
+
+- `hookRegisteringHelpers` covers calls that register hooks, such as `useConsoleSpies()` and `setupFakeTimers()`.
+- `matcherRegisteringHelpers` covers custom matcher registration, such as `registerSignalMatchers()`.
+- `installOnceHelpers` covers one-time setup, such as `registerAutoSpyDefaults()` and `trackStrayTimers()`.
+
+Keep any existing `allowedFunctionCalls` entries. Include your setup file in `files` if the rule
+applies there. Keep `blockNetwork()` and observer stubs such as `stubIntersectionObserver()` inside
+`beforeEach` or inside the test. Cleanup undoes those patches after each test.
 
 **`no-private-member-access`, `no-mistyped-use-value` and `no-unknown-use-value-key` are the three
 rules here that need type information.** The first reports

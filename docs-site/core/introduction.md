@@ -5,6 +5,7 @@ description: Install vitest-auto-spy and write your first Angular spec with a ty
 
 # Getting started
 
+This quickstart uses Angular with Vitest (`ng test`).
 Test that `UserService` requests the right user without sending an HTTP request.
 Replace `ApiService` with a spy that returns a preset response and records the requested URL.
 

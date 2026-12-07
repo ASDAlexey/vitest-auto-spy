@@ -8,6 +8,26 @@ reason.
 
 Shipped work is not here either — it is in `CHANGELOG.md` and in git history.
 
+## Keep the callable path and mock-state read, 2026-12-06
+
+- [~] **Remove the function check from `isSinglePrimitiveArgs`.** Not done as an equivalent
+  cleanup. In a primitive-only map, changing the lookup path also changes how a callable is
+  compared against serialized keys. Node and Bun probes reproduced a collision with a `RegExp`
+  subclass that printed the same string as a callback. The key now uses the pattern and flags
+  rather than `toString()`; the primitive fast path still excludes callables.
+- [~] **Remove `mock.calls` from the late `calledWith` check.** Not done. The getter applies
+  deferred reset state. In a probe with an adapter exposing a retained mock state, replacing the
+  getter with a plain array turned the next valid configuration into a dispatch-replaced error.
+
+## Keep prototype identity out of value matching, 2026-12-06
+
+- [~] **Treat data instances as different expectations just because their prototypes differ.** Not
+  done. The serialized key for an ordinary instance with enumerable fields uses those fields, not
+  the class. Structural matching and `sameExpectation` likewise use field values, so adding a
+  prototype check only on the structural path could make registration and lookup disagree.
+  Use `expect.any(MyClass)` when a call must match the class, not its fields. Branded matcher
+  configurations still compare by their own prototype and state.
+
 ## `countStrayTimers()` and the fake clock: real timers only, 2026-12-03
 
 - [~] **Counting what the fake clock holds.** Not done. Measured on Vitest 5.0.2 (jsdom and node): a
@@ -2749,8 +2769,8 @@ for the feature-by-feature tables. In short, **ng-mocks** wins on what this pack
 (mocking a whole declaration graph via `MockBuilder`, `MockInstance` reaching a dependency read in a
 field initializer of a nested child, `ngMocks.findInstance`) and loses on typing (`MockService<T>`
 returns `T`, not a spy type — their own e2e specs launder it with `vi.mocked(...)`), on
-type-only mocking, on **AOT** (it requires `aot: false`), on resources and on zoneless, where it has
-nothing. **`@testing-library/angular`** turns out to be a direct competitor rather than a
+type-only mocking, on resources and on zoneless helpers. The ng-mocks `e2e/vitest` fixture verifies
+Vitest integration, not AOT compatibility. **`@testing-library/angular`** turns out to be a direct competitor rather than a
 complementary one — `/vitest-utils` exports `createMock` / `provideMock` with the same eager
 prototype walk — and it is _worse_ in two ways (no getter handling at all, and the recursion has no
 `Object.prototype` guard, so `hasOwnProperty` and `toString` get mocked). It is the only third party

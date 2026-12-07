@@ -9,6 +9,12 @@ description: Replace a service's dependencies with typed spies in Test.createTes
 when you test one provider and want everything it injects to be a fake you control. A spy is a
 stand-in function that records its calls and returns what you tell it to.
 
+The example below calls a service directly. To check a guard's allow or deny decision, use the
+[guard unit test](#a-guard). To check that Nest actually runs the guard, keep it registered as in
+production and [send an HTTP request to the guarded route](#through-the-http-pipeline). The HTTP
+example shows the same approach with route validation. For TypeORM, Mongoose or `ConfigService`,
+see [Database and config tokens](#database-and-config-tokens).
+
 ```ts
 import { Test, type TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it } from 'vitest';

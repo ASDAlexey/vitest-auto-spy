@@ -87,7 +87,7 @@ Angular helpers from `vitest-auto-spy/bun-angular`, as in the complete spec abov
 - Put a standalone component in `imports`. Put a component declared in an NgModule in `declarations`.
 - `injectSpy(UserService)` returns the spy `TestBed` injects. Set its return values before
   `createComponent`.
-- In the example, `ProfileComponent` has a `templateUrl`. Its template displays `Hello, {{ name }}!`.
+- In the example, `ProfileComponent` has a `templateUrl`. Its template displays <code v-pre>Hello, {{ name }}!</code>.
 
 Run the specs. Bun finds both `*.test.ts` and `*.spec.ts` files:
 

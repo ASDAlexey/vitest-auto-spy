@@ -223,7 +223,7 @@ Use the middle rung when the spec reads something the template creates. Use `kee
 few children the spec needs resolved.
 
 ::: warning Before 5.4.0 this dropped the whole scope
-`keepTemplate: true` used to drop the template's pipes and directives too. A `{{ value | shout }}`
+`keepTemplate: true` used to drop the template's pipes and directives too. A <code v-pre>{{ value | shout }}</code>
 threw `NG0302`, and an attribute directive silently never applied. The spec stayed green over
 behaviour that never ran. The table above measures the fixed version. That is why it is slower
 than an older edition of this page.
@@ -1341,19 +1341,19 @@ nothing.
 
 ## Bundle size
 
-The badge says 32.7 kB min+gzip, and that is the whole core entry bundled together. Each subpath is
+The badge says 32.8 kB min+gzip, and that is the whole core entry bundled together. Each subpath is
 a separate entry, and a project pays only for the ones it imports:
 
 | Imported                                      |    min+gzip |
 | --------------------------------------------- | ----------: |
-| `.` — the core entry, what the badge measures | **32.7 kB** |
+| `.` — the core entry, what the badge measures | **32.8 kB** |
 | `vitest-auto-spy/angular` on its own          |     42.1 kB |
 | `vitest-auto-spy/angular/doubles`             |     27.0 kB |
 | `vitest-auto-spy/angular/diagnostics`         |      8.2 kB |
 | `vitest-auto-spy/angular/matchers`            |      3.2 kB |
 | `vitest-auto-spy/react` / `/vue` / `/svelte`  |     32.8 kB |
 | `vitest-auto-spy/setup`                       |     32.6 kB |
-| `vitest-auto-spy/node`                        |     32.0 kB |
+| `vitest-auto-spy/node`                        |     32.1 kB |
 | `vitest-auto-spy/dom-stubs`                   |     13.6 kB |
 | `vitest-auto-spy/rxjs`                        |      3.1 kB |
 | `vitest-auto-spy/angular-router`              |     12.7 kB |

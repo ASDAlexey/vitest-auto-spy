@@ -260,7 +260,7 @@ hand. The message says which transform declined it and why.
 ```
 $ npx vitest-auto-spy codemod --verify
 vitest-auto-spy codemod — /work/app
-1 files matched against 7 transform patterns.
+1 file matched against 7 transform patterns.
 
 error  residue/auto-spies-import src/app/service.spec.ts:1
        Still matches after the run: "from 'jest-auto-spies'"

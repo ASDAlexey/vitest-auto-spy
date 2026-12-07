@@ -14,7 +14,7 @@ Use `createSpyFromClass()` instead of writing a `vi.fn()` for each method. Set a
 [![downloads per month](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.npmjs.org%2Fdownloads%2Fpoint%2Flast-month%2Fvitest-auto-spy&query=%24.downloads&color=brightgreen&logo=npm&label=downloads%2Fmonth)](https://www.npmjs.com/package/vitest-auto-spy)
 [![downloads over 18 months](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.npmjs.org%2Fdownloads%2Fpoint%2F2026-06-21%3A2030-01-01%2Fvitest-auto-spy&query=%24.downloads&color=brightgreen&logo=npm&label=downloads%2F18mo)](https://www.npmjs.com/package/vitest-auto-spy)
 [![CI](https://github.com/ASDAlexey/vitest-auto-spy/actions/workflows/ci.yml/badge.svg)](https://github.com/ASDAlexey/vitest-auto-spy/actions/workflows/ci.yml)
-[![minzipped size](https://img.shields.io/badge/minzip-32.7%20kB-brightgreen)](#install)
+[![minzipped size](https://img.shields.io/badge/minzip-32.8%20kB-brightgreen)](#install)
 [![types](https://img.shields.io/npm/types/vitest-auto-spy?logo=typescript&logoColor=white)](https://www.npmjs.com/package/vitest-auto-spy)
 [![coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/ASDAlexey/vitest-auto-spy/actions/workflows/ci.yml)
 [![license](https://img.shields.io/npm/l/vitest-auto-spy?color=blue)](./LICENSE)
@@ -53,7 +53,8 @@ Use `createSpyFromClass()` instead of writing a `vi.fn()` for each method. Set a
 - **One API on every runner**: Vitest, Bun, `node:test` and Rstest; helpers for Angular, NestJS,
   React, Vue / Pinia and Svelte.
 - **Checks that catch silent failures**: strict mode, Observable assertions, cleanup between tests,
-  and [ESLint rules](#eslint-plugin).
+  and [ESLint rules](#eslint-plugin). Use the plugin’s `matcherRegisteringHelpers` and
+  `installOnceHelpers` lists to allow setup calls in `vitest/require-hook`.
 - **Zero runtime dependencies.**
 
 ## Contents
@@ -3673,10 +3674,13 @@ Full page: [Observer stubs](https://asdalexey.github.io/vitest-auto-spy/utilitie
 `vitest-auto-spy/eslint-plugin` has 61 lint rules that catch test code which passes but checks
 nothing, or drifts from the real class. Each message links to the fix.
 
-`no-mock-return-value-over-called-with` reports a plain return stub that bypasses a branch on the same spy.
-`prefer-typed-overrides` points to the declaration of an untyped overrides object. To configure
-`vitest/require-hook`, combine `hookRegisteringHelpers`, `matcherRegisteringHelpers`, and
-`installOnceHelpers` from the plugin object.
+`no-mock-return-value-over-called-with` reports a plain return stub that bypasses an argument-specific
+stub on the same spy. `prefer-typed-overrides` asks you to type a `provideAutoSpy` overrides object
+at its declaration so TypeScript catches mistakes there.
+
+If `vitest/require-hook` flags setup calls, spread `hookRegisteringHelpers`,
+`matcherRegisteringHelpers`, and `installOnceHelpers` into `allowedFunctionCalls`.
+See the [flat config example](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-plugin#alongside-vitest-require-hook).
 
 ```js
 // eslint.config.js

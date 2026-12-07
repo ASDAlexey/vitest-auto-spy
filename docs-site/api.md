@@ -411,14 +411,18 @@ Not included: the matchers, the diagnostics and the `mock*Prop` helpers.
 NestJS `Test.createTestingModule` helpers. Works on any runner: it uses the adapter your runner entry
 registered, and on Vitest builds one from `vi`. Does not re-export the core.
 
-| Export                                                    | What it does                                                                      | Docs                                                                      |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `provideAutoSpy(Class, methodsOrConfig?)`                 | A `{ provide, useValue }` provider with a spy                                     | [NestJS](/adapters/nestjs)                                                |
-| `injectSpy(moduleRef, token, options?)`                   | Gets a `Spy<T>`; `options.requireMethods` checks the listed methods               | same                                                                      |
-| `createNestUnit(Class, options?)`                         | Builds a provider from its DI metadata with every dependency spied                | [Building the unit](/adapters/nestjs#building-the-unit-from-its-metadata) |
-| `createHttpExecutionContext(options?)`                    | Supplies an HTTP context without starting Nest                                    | [HTTP context](/adapters/nestjs#createhttpexecutioncontext)               |
-| `invokeNestParamDecorator(Class, method, index, context)` | Runs a custom parameter factory with its recorded data; refuses pipes and schemas | [Parameter decorators](/adapters/nestjs#invokenestparamdecorator)         |
-| `trackInjections(tokens, options?)`                       | Records which collaborators the code asked DI for                                 | [Track injections](/utilities/track-injections)                           |
+| Export                                                    | What it does                                                                       | Docs                                                                      |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `provideAutoSpy(Class, methodsOrConfig?)`                 | A `{ provide, useValue }` provider with a spy                                      | [NestJS](/adapters/nestjs)                                                |
+| `injectSpy(moduleRef, token, options?)`                   | Returns the provider typed as `Spy<T>`; `requireMethods` checks the listed methods | same                                                                      |
+| `createNestUnit(Class, options?)`                         | Builds a provider from its DI metadata with every dependency spied                 | [Building the unit](/adapters/nestjs#building-the-unit-from-its-metadata) |
+| `createHttpExecutionContext(options?)`                    | Supplies an HTTP context without starting Nest                                     | [HTTP context](/adapters/nestjs#createhttpexecutioncontext)               |
+| `invokeNestParamDecorator(Class, method, index, context)` | Runs a custom parameter factory with its recorded data; refuses pipes and schemas  | [Parameter decorators](/adapters/nestjs#invokenestparamdecorator)         |
+| `trackInjections(tokens, options?)`                       | Records which collaborators the code asked DI for                                  | [Track injections](/utilities/track-injections)                           |
+
+With `requireMethods`, `injectSpy` throws if a listed method is missing or is not a vitest-auto-spy
+mock. A plain `vi.fn()` does not pass. Unlisted methods are not checked, so omitting `requireMethods`
+or passing `[]` returns the provider without validation.
 
 ## `vitest-auto-spy/setup`
 
@@ -508,6 +512,10 @@ Silent typed spies over the global `console`. See [Console spies](/utilities/con
 | `vitest-auto-spy/eslint-plugin`  | The flat-config lint plugin (default export)                                                                                                                                                    | [ESLint plugin](/utilities/eslint-plugin)                                    |
 | `vitest-auto-spy/perf-reporter`  | The Vitest reporter `npx vitest-auto-spy perf` uses (default export)                                                                                                                            | [CLI](/utilities/cli)                                                        |
 | `vitest-auto-spy/package.json`   | The manifest, for tools that read it (Storybook, Nx)                                                                                                                                            | —                                                                            |
+
+The default `/eslint-plugin` export includes `hookRegisteringHelpers`, `matcherRegisteringHelpers`,
+and `installOnceHelpers`. Spread these lists into `allowedFunctionCalls` for `vitest/require-hook`.
+See the [flat config example](/utilities/eslint-plugin#alongside-vitest-require-hook).
 
 After a partial install, run `npx vitest-auto-spy init --check --managed` to check existing managed blocks only. To require a specific file, use `init --check --only AGENTS.md`. [CLI reference](/utilities/cli).
 

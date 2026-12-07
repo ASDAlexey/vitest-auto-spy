@@ -252,21 +252,21 @@ smaller tool. Two packaging notes:
 
 ### Where it runs, and what it costs
 
-|                                   | vitest-auto-spy | jest-auto-spies | vitest-mock-extended | jest-mock-extended | @golevelup/ts-vitest | @suites/unit |   ng-mocks   | @testing-library/angular | @ngneat/spectator |   sinon    |
-| --------------------------------- | :-------------: | :-------------: | :------------------: | :----------------: | :------------------: | :----------: | :----------: | :----------------------: | :---------------: | :--------: |
-| Vitest                            |       ✅        |       ❌        |          ✅          |         ❌         |          ✅          |      ✅      |      ✅      |            ✅            |     partial¹      | own stubs³ |
-| Jest                              |    not yet²     |       ✅        |          ❌          |         ✅         |          ❌          |      ✅      |      ✅      |            ✅            |        ✅         | own stubs³ |
-| Bun (`bun:test`)                  |     **✅**      |       ❌        |          ❌          |         ❌         |          ❌          |      ❌      |      ❌      |            ❌            |        ❌         | own stubs³ |
-| `node:test`                       |     **✅**      |       ❌        |          ❌          |         ❌         |          ❌          |      ❌      |      ❌      |            ❌            |        ❌         | own stubs³ |
-| Angular `TestBed` helpers         |       ✅        |       ✅        |          ❌          |         ❌         |          ❌          |    **❌**    |      ✅      |            ✅            |        ✅         |     ❌     |
-| Angular **TestBed under `bun`**   |     **✅**      |       ❌        |          ❌          |         ❌         |          ❌          |      ❌      |      ❌      |            ❌            |        ❌         |     ❌     |
-| Angular **zoneless** helpers      |       ✅        |       ❌        |          ❌          |         ❌         |          ❌          |      ❌      |      ❌      |    ✅ (`./zoneless`)     |        ❌         |     ❌     |
-| `httpResource()` test helper      |     **✅**      |       ❌        |          ❌          |         ❌         |          ❌          |      ❌      |      ❌      |            ❌            |        ❌         |     ❌     |
-| Works with specs compiled **AOT** |       ✅        |        —        |          —           |         —          |          —           |      —       | `aot: false` |            —             |         —         |     —      |
-| NestJS recipe                     |       ✅        |       ❌        |          ❌          |         ❌         |          ✅          |      ✅      |      ❌      |            ❌            |        ❌         |     ❌     |
-| NestJS unit from DI metadata      |       ✅        |       ❌        |          ❌          |         ❌         |          ❌          |      ✅      |      ❌      |            ❌            |        ❌         |     ❌     |
-| React / Vue / Svelte recipes      |       ✅        |       ❌        |          ❌          |         ❌         |          ❌          |      ❌      |      ❌      |            ❌            |        ❌         |     ❌     |
-| Runtime dependencies              |      **0**      |        1        |          1           |         2          |          0           |      4       |      0       |            1             | 3 (incl. jQuery)  |     4      |
+|                                   | vitest-auto-spy | jest-auto-spies | vitest-mock-extended | jest-mock-extended | @golevelup/ts-vitest | @suites/unit |        ng-mocks         | @testing-library/angular | @ngneat/spectator |   sinon    |
+| --------------------------------- | :-------------: | :-------------: | :------------------: | :----------------: | :------------------: | :----------: | :---------------------: | :----------------------: | :---------------: | :--------: |
+| Vitest                            |       ✅        |       ❌        |          ✅          |         ❌         |          ✅          |      ✅      |           ✅            |            ✅            |     partial¹      | own stubs³ |
+| Jest                              |    not yet²     |       ✅        |          ❌          |         ✅         |          ❌          |      ✅      |           ✅            |            ✅            |        ✅         | own stubs³ |
+| Bun (`bun:test`)                  |     **✅**      |       ❌        |          ❌          |         ❌         |          ❌          |      ❌      |           ❌            |            ❌            |        ❌         | own stubs³ |
+| `node:test`                       |     **✅**      |       ❌        |          ❌          |         ❌         |          ❌          |      ❌      |           ❌            |            ❌            |        ❌         | own stubs³ |
+| Angular `TestBed` helpers         |       ✅        |       ✅        |          ❌          |         ❌         |          ❌          |    **❌**    |           ✅            |            ✅            |        ✅         |     ❌     |
+| Angular **TestBed under `bun`**   |     **✅**      |       ❌        |          ❌          |         ❌         |          ❌          |      ❌      |           ❌            |            ❌            |        ❌         |     ❌     |
+| Angular **zoneless** helpers      |       ✅        |       ❌        |          ❌          |         ❌         |          ❌          |      ❌      |           ❌            |    ✅ (`./zoneless`)     |        ❌         |     ❌     |
+| `httpResource()` test helper      |     **✅**      |       ❌        |          ❌          |         ❌         |          ❌          |      ❌      |           ❌            |            ❌            |        ❌         |     ❌     |
+| Works with specs compiled **AOT** |       ✅        |        —        |          —           |         —          |          —           |      —       | [Unverified](#ng-mocks) |            —             |         —         |     —      |
+| NestJS recipe                     |       ✅        |       ❌        |          ❌          |         ❌         |          ✅          |      ✅      |           ❌            |            ❌            |        ❌         |     ❌     |
+| NestJS unit from DI metadata      |       ✅        |       ❌        |          ❌          |         ❌         |          ❌          |      ✅      |           ❌            |            ❌            |        ❌         |     ❌     |
+| React / Vue / Svelte recipes      |       ✅        |       ❌        |          ❌          |         ❌         |          ❌          |      ❌      |           ❌            |            ❌            |        ❌         |     ❌     |
+| Runtime dependencies              |      **0**      |        1        |          1           |         2          |          0           |      4       |            0            |            1             | 3 (incl. jQuery)  |     4      |
 
 ¹ `@ngneat/spectator/vitest` is a real entry point, shipped since 19.2.0 (2024-12-17). The catch is
 elsewhere: its typings declare `namespace jasmine`, which pulls Jasmine's globals into a Vitest
@@ -485,14 +485,14 @@ It loses on:
 
 - typing: `MockService<T>` returns `T` (see [The double itself](#the-double-itself));
 - mocks from a type with no class;
-- **AOT** (ahead-of-time compilation, which type-checks templates): it requires `aot: false`, while
-  specs using `vitest-auto-spy` keep full AOT template checking;
 - [resources](/adapters/angular#resources-httpresource-and-resource);
 - zoneless, where it has nothing. _Zoneless_ means Angular without zone.js, with change detection
   driven by signals.
 
 Its Vitest support is real and current. `ngMocks.autoSpy('vitest')` landed in 14.17.0 (2026-08-10).
-A dedicated `e2e/vitest` project runs it against `@angular/build:unit-test` with `runner: vitest`.
+Its `e2e/vitest` fixture runs it with `@angular/build:unit-test` and `runner: vitest`. That verifies
+the Vitest integration, not whether specs using ng-mocks work with AOT template checking.
+
 Two caveats:
 
 - It declares no `vitest` peer dependency; it reads `vi` from the global at runtime.

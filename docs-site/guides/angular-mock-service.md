@@ -6,9 +6,9 @@ description: Replace an injected Angular service in a Vitest TestBed spec with p
 # Mock an Angular service in Vitest
 
 To mock an Angular service in a Vitest spec, add `provideAutoSpy(UserService)` to the `TestBed`
-providers and get the spy back with `injectSpy(UserService)`. Every method of the service becomes a
-`vi.fn()` spy typed against the class. The real service is never created, so its own dependencies
-(`HttpClient` here) need no providers.
+providers. Angular injects that spy into `GreetingService`; `injectSpy(UserService)` gives the
+test the same object, typed so you can configure and assert on its methods. The real `UserService`
+is never created, so you do not need to provide its `HttpClient` dependency.
 
 ```ts
 // greeting.service.spec.ts

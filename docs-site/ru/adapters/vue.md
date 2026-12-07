@@ -1,18 +1,14 @@
 ---
 title: Vue / Pinia
-description: provideAutoSpy собирает карту global.provide для @vue/test-utils, а createSpyFromClass превращает Pinia-стор, написанный классом, в спай.
+description: Подменяйте Vue-сервисы и Pinia-сторы типизированными спаями в тестах компонентов, в том числе setup-сторы на defineStore.
 ---
 
 # Vue / Pinia
 
-`vitest-auto-spy/vue` отдаёт смонтированному компоненту спай вместо настоящего сервиса. Спай —
-объект-заглушка: каждый его метод запоминает вызовы и возвращает то, что вы задали. Это нужно, когда
-компонент получает сервис-класс через `provide` / `inject` или работает с Pinia-стором, написанным
-классом.
-
-`vitest-auto-spy/vue` — точка входа, то есть путь импорта для Vue-спек. Кроме `provideAutoSpy`, она
-экспортирует API ядра библиотеки: `createSpyFromClass`, `createAutoMock`, тип `Spy<T>`,
-`asInstance`, `resetAutoSpy` и остальное.
+С `vitest-auto-spy/vue` можно подменить внедряемый сервис или Pinia-стор в тесте компонента.
+Для [Pinia setup-стора](#a-pinia-setup-store) замокайте `useCartStore`, чтобы он возвращал
+типизированную подмену от `createAutoMock`. Для [стора на классе](#a-class-based-pinia-store)
+или внедряемого сервиса, как в примере ниже, используйте `createSpyFromClass`.
 
 ```ts
 import { mount } from '@vue/test-utils';
@@ -72,7 +68,8 @@ const provide = { [UserServiceKey]: users, [CartKey]: cart };
 
 ## Pinia-стор, написанный классом {#a-class-based-pinia-store}
 
-Стор-класс — обычный класс, поэтому `createSpyFromClass` делает спаем каждый экшен и геттер:
+Для стора, написанного классом, используйте `createSpyFromClass`. Он подменяет методы вроде
+`checkout` и `itemCount` спаями:
 
 ```ts
 import { expect, it } from 'vitest';
@@ -93,6 +90,8 @@ it('drives the store the component talks to', async () => {
 ```
 
 Ненастроенный экшен запоминает вызов и возвращает `undefined`. Настоящий код стора не выполняется.
+Если компонент получает стор через `inject(CartKey)`, передайте спай в `mount` через
+`global: { provide: { [CartKey]: cart } }`.
 
 Методы становятся спаями автоматически, а настоящий `get`-аксессор (`get total() { … }`) — нет. Чтобы
 управлять им, перечислите его в `gettersToSpyOn` и задайте значение через `accessorSpies`:

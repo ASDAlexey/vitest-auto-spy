@@ -414,11 +414,15 @@ Angular `TestBed` под `bun test`. Реэкспортирует `/bun` (всё
 | Экспорт                                                   | Что делает                                                                                          | Где подробно                                                            |
 | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | `provideAutoSpy(Class, methodsOrConfig?)`                 | Провайдер `{ provide, useValue }` со спаем                                                          | [NestJS](/ru/adapters/nestjs)                                           |
-| `injectSpy(moduleRef, token, options?)`                   | Возвращает `Spy<T>`; `options.requireMethods` проверяет указанные методы                            | там же                                                                  |
+| `injectSpy(moduleRef, token, options?)`                   | Возвращает провайдер с типом `Spy<T>`; `requireMethods` проверяет перечисленные методы              | там же                                                                  |
 | `createNestUnit(Class, options?)`                         | Собирает провайдер по его DI-метаданным, подменяя спаями все зависимости                            | [Сборка юнита](/ru/adapters/nestjs#building-the-unit-from-its-metadata) |
 | `createHttpExecutionContext(options?)`                    | Создаёт HTTP-контекст без запуска Nest                                                              | [HTTP-контекст](/ru/adapters/nestjs#createhttpexecutioncontext)         |
 | `invokeNestParamDecorator(Class, method, index, context)` | Вызывает фабрику пользовательского параметра с сохранёнными данными; отказывает при pipes и schemas | [Декораторы параметров](/ru/adapters/nestjs#invokenestparamdecorator)   |
 | `trackInjections(tokens, options?)`                       | Записывает, какие зависимости код запросил у DI                                                     | [Отслеживание инъекций](/ru/utilities/track-injections)                 |
+
+С `requireMethods` вызов `injectSpy` бросает ошибку, если указанный метод отсутствует или не
+является моком vitest-auto-spy. Обычный `vi.fn()` не подходит. Проверяются только перечисленные
+методы, поэтому без `requireMethods` или с пустым списком `[]` провайдер возвращается без проверки.
 
 ## `vitest-auto-spy/setup` {#vitest-auto-spy-setup}
 
@@ -508,6 +512,10 @@ Angular `TestBed` под `bun test`. Реэкспортирует `/bun` (всё
 | `vitest-auto-spy/eslint-plugin`  | Плагин линтера для flat config (экспорт по умолчанию)                                                                                                                                                 | [Плагин ESLint](/ru/utilities/eslint-plugin)                                    |
 | `vitest-auto-spy/perf-reporter`  | Репортер Vitest, который использует `npx vitest-auto-spy perf` (экспорт по умолчанию)                                                                                                                 | [Командная строка](/ru/utilities/cli)                                           |
 | `vitest-auto-spy/package.json`   | Сам манифест, для инструментов, которые его читают (Storybook, Nx)                                                                                                                                    | —                                                                               |
+
+У экспорта `/eslint-plugin` по умолчанию есть списки `hookRegisteringHelpers`,
+`matcherRegisteringHelpers` и `installOnceHelpers`. Разверните их в `allowedFunctionCalls`
+для правила `vitest/require-hook`. См. [пример flat config](/ru/utilities/eslint-plugin#alongside-vitest-require-hook).
 
 После частичной установки запускайте `npx vitest-auto-spy init --check --managed`, чтобы проверить только существующие управляемые блоки. Чтобы проверка требовала конкретный файл, укажите `init --check --only AGENTS.md`. [Командная строка](/ru/utilities/cli).
 

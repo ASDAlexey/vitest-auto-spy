@@ -1,33 +1,42 @@
 ---
 title: Переход с vitest-mock-extended
-description: Как перенести тесты с mock, mockDeep и calledWith из vitest-mock-extended на createAutoMock, mockDeep и calledWith. Таблица соответствий, замена матчеров и пять отличий, которые меняют поведение теста.
+description: Как перенести тесты с mock, mockDeep и calledWith из vitest-mock-extended на autoMocked, mockDeep и calledWith. Таблица соответствий, замена матчеров и пять отличий, которые меняют поведение теста.
 ---
 
 # Переход с `vitest-mock-extended`
 
 Это руководство поможет перенести тесты с [`vitest-mock-extended`](https://github.com/eratio08/vitest-mock-extended)
-(или с `jest-mock-extended` при переезде на Vitest) на `vitest-auto-spy`. Обе библиотеки строят
-типизированный мок по интерфейсу, и в обеих у каждого метода есть `calledWith`. В большинстве спек
-меняются импорты и названия нескольких хелперов:
+(или с `jest-mock-extended` при переезде на Vitest) на `vitest-auto-spy`. Замените `mock<T>()`
+на `autoMocked<T>()`, чтобы по-прежнему передавать мок туда, где ожидается `T`. Вызовы `calledWith`
+не меняйте. Если несколько тестов используют один мок, замените `mockReset` на
+[`resetAutoSpy`](#resetting-between-tests), чтобы сбрасывать ответы `calledWith` между тестами:
 
 ```ts
 // After
-import { autoMocked } from 'vitest-auto-spy';
+import { afterEach, expect, it } from 'vitest';
+import { autoMocked, resetAutoSpy } from 'vitest-auto-spy';
 
 const users = autoMocked<UserService>();
-users.getName.calledWith(1).mockReturnValue('Ada');
+afterEach(() => resetAutoSpy(users));
 
-expect(greet(users, 1)).toBe('Hello, Ada');
+it('returns the configured name', () => {
+  users.getName.calledWith(1).mockReturnValue('Ada');
+  expect(users.getName(1)).toBe('Ada');
+});
 ```
 
 ```ts
 // Before
-import { mock } from 'vitest-mock-extended';
+import { afterEach, expect, it } from 'vitest';
+import { mock, mockReset } from 'vitest-mock-extended';
 
 const users = mock<UserService>();
-users.getName.calledWith(1).mockReturnValue('Ada');
+afterEach(() => mockReset(users));
 
-expect(greet(users, 1)).toBe('Hello, Ada');
+it('returns the configured name', () => {
+  users.getName.calledWith(1).mockReturnValue('Ada');
+  expect(users.getName(1)).toBe('Ada');
+});
 ```
 
 Во всех примерах на странице используется один интерфейс:

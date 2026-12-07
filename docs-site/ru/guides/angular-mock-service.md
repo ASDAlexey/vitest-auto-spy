@@ -6,9 +6,9 @@ description: Как подменить внедряемый сервис Angular
 # Мок сервиса Angular в Vitest
 
 Чтобы подменить сервис Angular в спеке Vitest, добавьте `provideAutoSpy(UserService)` в провайдеры
-`TestBed` и получите спай обратно через `injectSpy(UserService)`. Каждый метод сервиса становится
-спаем `vi.fn()`, типизированным по классу. Настоящий сервис не создаётся, поэтому его собственным
-зависимостям (здесь это `HttpClient`) провайдеры не нужны.
+`TestBed`. Angular внедрит этот спай в `GreetingService`, а `injectSpy(UserService)` вернёт тесту
+тот же объект с типизированными методами: их можно настроить и проверить. Настоящий `UserService`
+не создаётся, поэтому его зависимость `HttpClient` подключать не нужно.
 
 ```ts
 // greeting.service.spec.ts
