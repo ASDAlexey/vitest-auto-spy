@@ -8,11 +8,11 @@
   "entries": {
     ".": {
       "modules": 2,
-      "bytes": 217470
+      "bytes": 217523
     },
     "./angular": {
       "modules": 3,
-      "bytes": 293653
+      "bytes": 293706
     },
     "./angular-http": {
       "modules": 11,
@@ -20,15 +20,15 @@
     },
     "./angular-router": {
       "modules": 10,
-      "bytes": 103247
+      "bytes": 103300
     },
     "./angular/diagnostics": {
       "modules": 14,
-      "bytes": 174476
+      "bytes": 174529
     },
     "./angular/doubles": {
       "modules": 17,
-      "bytes": 200012
+      "bytes": 200065
     },
     "./angular/matchers": {
       "modules": 6,
@@ -36,19 +36,19 @@
     },
     "./bun": {
       "modules": 15,
-      "bytes": 213380
+      "bytes": 213433
     },
     "./bun-angular": {
       "modules": 20,
-      "bytes": 268219
+      "bytes": 268272
     },
     "./console": {
       "modules": 2,
-      "bytes": 95074
+      "bytes": 95127
     },
     "./diagnostics": {
       "modules": 2,
-      "bytes": 26002
+      "bytes": 26022
     },
     "./dom-stubs": {
       "modules": 2,
@@ -60,7 +60,7 @@
     },
     "./jasmine": {
       "modules": 3,
-      "bytes": 239574
+      "bytes": 239627
     },
     "./jasmine-compat": {
       "modules": 4,
@@ -68,11 +68,11 @@
     },
     "./nestjs": {
       "modules": 2,
-      "bytes": 154113
+      "bytes": 154166
     },
     "./node": {
       "modules": 2,
-      "bytes": 202157
+      "bytes": 202210
     },
     "./observer-spy": {
       "modules": 4,
@@ -84,15 +84,15 @@
     },
     "./react": {
       "modules": 3,
-      "bytes": 218669
+      "bytes": 218722
     },
     "./rstest": {
       "modules": 15,
-      "bytes": 227521
+      "bytes": 227574
     },
     "./rxjs": {
       "modules": 6,
-      "bytes": 36475
+      "bytes": 36477
     },
     "./setup": {
       "modules": 2,
@@ -104,11 +104,11 @@
     },
     "./svelte": {
       "modules": 3,
-      "bytes": 218670
+      "bytes": 218723
     },
     "./vue": {
       "modules": 3,
-      "bytes": 218885
+      "bytes": 218938
     },
     "./zone": {
       "modules": 3,
