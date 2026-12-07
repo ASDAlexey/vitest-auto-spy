@@ -160,6 +160,20 @@ describe('ArgsMap', () => {
     expect(map.get([/ready/g])).toBeUndefined();
   });
 
+  it('replaces an equivalent RegExp config with an own toString override', () => {
+    const map = new ArgsMap();
+    const pattern = Object.assign(/ready/i, { toString: () => '/preview/' });
+    map.set([expect.any(RegExp)], 'fallback');
+    map.set([/ready/i], 'first');
+    map.set([pattern], 'second');
+
+    expect(map.get([/ready/i])).toBe('second');
+    expect(map.configuredFor([/ready/i])).toBe('second');
+    expect(map.configured()).toHaveLength(2);
+    expect(map.get([/ready/g])).toBe('fallback');
+    expect(map.get([/pending/i])).toBe('fallback');
+  });
+
   it('keeps two URLs apart on both the key and the matcher path', () => {
     const map = new ArgsMap();
     map.set([new URL('https://a.test/x')], 'key');
@@ -475,6 +489,21 @@ describe('ArgsMap', () => {
       expect(map.get([{ id: 'x' }])).toBeUndefined();
       expect(map.get([['a']])).toBe('array');
       expect(map.get([[1]])).toBeUndefined();
+    });
+
+    it.each([
+      { tagged: 'config', config: Object.assign(/ready/i, { [Symbol.toStringTag]: 'Pattern' }), actual: /ready/i },
+      { tagged: 'call', config: /ready/i, actual: Object.assign(/ready/i, { [Symbol.toStringTag]: 'Pattern' }) },
+    ])('ignores the custom RegExp tag on the $tagged beside a nested matcher', ({ config, actual }) => {
+      const map = new ArgsMap();
+      map.set([{ pattern: config, id: 0 }], 'exact');
+      map.set([{ pattern: config, id: expect.any(Number) }], 'structural');
+
+      expect(map.get([{ pattern: actual, id: 0 }])).toBe('exact');
+      expect(map.get([{ pattern: actual, id: 1 }])).toBe('structural');
+      expect(map.get([{ pattern: /pending/i, id: 1 }])).toBeUndefined();
+      expect(map.get([{ pattern: /ready/g, id: 1 }])).toBeUndefined();
+      expect(map.get([{ pattern: actual, id: '1' }])).toBeUndefined();
     });
 
     it('matches a matcher nested inside a Map or a Set', () => {
