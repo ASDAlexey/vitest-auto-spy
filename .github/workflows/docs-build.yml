@@ -6,6 +6,8 @@ on:
       upload_pages_artifact:
         type: boolean
         required: true
+      checkout_ref:
+        type: string
 
 jobs:
   build:
@@ -20,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ inputs.checkout_ref }}
           fetch-depth: 0 # needed for lastUpdated timestamps
           persist-credentials: false
 
@@ -45,16 +48,12 @@ jobs:
       - name: Install dependencies
         run: bun install
 
-      - name: Build VitePress site
-        run: bun run build
-
       - name: Install accessibility check dependencies
         working-directory: .
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: Check built docs accessibility
-        working-directory: .
-        run: npm run docs:a11y
+      - name: Build and check VitePress site
+        run: bun run build
 
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
         if: inputs.upload_pages_artifact
