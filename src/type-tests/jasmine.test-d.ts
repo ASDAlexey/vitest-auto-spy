@@ -28,6 +28,7 @@ import type { JasmineWithArgsStrategies as CompatWithArgsStrategies } from '../j
 
 class AccountService {
   balance = 0;
+  updates$: Observable<string> = EMPTY;
 
   get owner(): string {
     return 'real';
@@ -57,6 +58,15 @@ describe('Spy<T> under the jasmine surface', () => {
     expectTypeOf(service.load).parameters.toEqualTypeOf<[number]>();
     expectTypeOf(service.load).returns.toEqualTypeOf<string>();
     expectTypeOf(service.save).returns.toEqualTypeOf<Promise<string>>();
+  });
+
+  it('limits per-call configuration to observable methods and their argument chains', () => {
+    const service = createSpyFromClass(AccountService, { observablePropsToSpyOn: ['updates$'] });
+
+    expectTypeOf(service.updates$).not.toHaveProperty('nextWithPerCall');
+    expectTypeOf(service.updates$.nextWithValues).toBeCallableWith([{ value: 'update' }], { mode: 'push' });
+    expectTypeOf(service.watch.and.nextWithPerCall).toBeCallableWith([{ value: 'update' }]);
+    expectTypeOf(service.watch.withArgs(1).and.nextWithPerCall).toBeCallableWith([{ value: 'update' }]);
   });
 
   it('leaves non-method members alone', () => {

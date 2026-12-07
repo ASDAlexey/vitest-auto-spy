@@ -63,6 +63,15 @@ describe('structural detection', () => {
     expectTypeOf(catalogue.save.resolveWith).parameter(0).toEqualTypeOf<undefined | void>();
   });
 
+  it('limits per-call configuration to observable methods and their argument chains', () => {
+    const catalogue = createAutoMock<Catalogue>();
+
+    expectTypeOf(catalogue.items$).not.toHaveProperty('nextWithPerCall');
+    expectTypeOf(catalogue.items$.nextWithValues).toBeCallableWith([{ value: ['item'] }], { mode: 'push' });
+    expectTypeOf(catalogue.load.nextWithPerCall([{ value: 'item' }])).toEqualTypeOf<SubjectLike<string>[]>();
+    expectTypeOf(catalogue.load.calledWith(1).nextWithPerCall([{ value: 'item' }])).toEqualTypeOf<SubjectLike<string>[]>();
+  });
+
   it('leaves a subscribe-only emitter alone', () => {
     const model = createAutoMock<NotAnObservable>();
 
