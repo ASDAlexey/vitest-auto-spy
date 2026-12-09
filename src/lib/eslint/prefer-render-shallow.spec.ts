@@ -67,6 +67,9 @@ describe('prefer-render-shallow', () => {
     ['an acronym-cased read', 'host.innerHTML;'],
     ['a plural at the end of the name', 'const rows = nativeElements(fixture);'],
     ['a snake_case helper', 'const text = read_text_content(fixture);'],
+    ['a helper named after querySelector', "const text = querySelectorText(fixture, '.row');"],
+    ['a helper named after getComputedStyle', 'const style = getComputedStyleOf(host);'],
+    ['the fixture elementRef', 'const text = readText(fixture.elementRef);'],
   ])('stays silent when the file reads the template through %s', (_label, read) => {
     expect(lint(`${stateOnly}\n${read}`)).toEqual([]);
   });

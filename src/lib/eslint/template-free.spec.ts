@@ -42,6 +42,30 @@ describe('prefer-render-shallow, { templates: "never" } on a whole spec', () => 
     expect(reads('layersApi.getAttributesLayer();\nconst textContentsByRow = 1;')).toEqual([]);
   });
 
+  it('allows Angular element references and named DOM doubles but reports actual reads', () => {
+    const code = [
+      "import { ElementRef } from '@angular/core';",
+      'const mockElementRef: ElementRef<HTMLElement> = new ElementRef(stub);',
+      'const bodyQuerySelector = createSpy();',
+      'const mockGetComputedStyle = createSpy();',
+      "const QUERY_SELECTOR_MESSAGE = 'Invalid selector';",
+      'setupMockElementRef(bodyQuerySelector, mockGetComputedStyle, QUERY_SELECTOR_MESSAGE);',
+      'mockElementRef.nativeElement;',
+      "mockElementRef['nativeElement'];",
+      "host.querySelector('.row');",
+      "host['querySelectorAll']('.row');",
+      'getComputedStyle(host);',
+    ].join('\n');
+
+    expect(reads(code)).toStrictEqual([
+      '`nativeElement`',
+      "`'nativeElement'`",
+      '`querySelector`',
+      "`'querySelectorAll'`",
+      '`getComputedStyle`',
+    ]);
+  });
+
   it('reports the document, however the spec reaches it', () => {
     expect(reads('document.body.append(host);')).toEqual(['`document`']);
     expect(reads('const doc = TestBed.inject(DOCUMENT);')).toEqual(['`DOCUMENT`']);

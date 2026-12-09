@@ -114,10 +114,12 @@ rule is `error` except fourteen.
   `configFlags`), [`no-compile-components`](#no-compile-components) (`builder`, `ignoreComponents`),
   [`no-relative-mock-under-builder`](#no-relative-mock-under-builder) (`builder`) and
   [`jasmine-namespace-without-entry`](#jasmine-namespace-without-entry) (`setupModules`).
-- **Four rules need type information:** [`no-private-member-access`](#no-private-member-access),
+- **Five rules use type information:** [`no-private-member-access`](#no-private-member-access),
   [`no-mistyped-use-value`](#no-mistyped-use-value),
-  [`no-unknown-use-value-key`](#no-unknown-use-value-key) and
-  [`prefer-to-have-signal-value`](#prefer-to-have-signal-value).
+  [`no-unknown-use-value-key`](#no-unknown-use-value-key),
+  [`prefer-provide-auto-spy`](#prefer-provide-auto-spy) and
+  [`prefer-to-have-signal-value`](#prefer-to-have-signal-value). Without it,
+  `prefer-provide-auto-spy` still runs its syntax checks.
 - **Two rules are also in `configs.typeErrors`,** because their findings do not compile:
   [`prefer-as-spy`](#prefer-as-spy) and [`no-mocked-for-spy`](#no-mocked-for-spy).
 
@@ -2992,7 +2994,7 @@ should have said.
 
 ## prefer-provide-auto-spy
 
-**`error`** · `--fix` · syntax only
+**`error`** · `--fix` · syntax only; types add one check
 
 Reports a provider that hands Angular DI a hand-written service double through `useValue`,
 `useFactory`, `useClass` or `useExisting`, in `providers` or in `TestBed.overrideProvider`. Such a
@@ -3516,9 +3518,12 @@ const { fixture } = renderShallow(CartPage); // ✅
 // inputs, signals, lifecycle hooks and DI all stay
 ```
 
-**Options.** Use `categories` with `templates: 'never'` to enforce different restrictions in different
-folders. In this example, omitting `categories` makes all three checks errors in `tests/unit/`.
-Only DOM reads produce warnings in `tests/legacy/`.
+**Options.** With `templates: 'never'`, the rule bans templates instead of reporting unused renders.
+`categories` picks which of three checks run: `'dom-access'` (DOM reads), `'template-rendering'` (real
+renders) and `'test-component'` (test components with markup). Each folder can have its own list. In the example below,
+every spec gets all three checks at `error` level, because `categories` is not set. The
+`tests/legacy/` block comes last and lists only `'dom-access'`, so specs there get only DOM-read
+warnings.
 
 ```js
 // eslint.config.mjs
@@ -3527,7 +3532,7 @@ import autoSpy from 'vitest-auto-spy/eslint-plugin';
 
 export default [
   {
-    files: ['tests/unit/**/*.spec.ts'],
+    files: ['**/*.spec.ts'],
     languageOptions: { parser: tsParser },
     plugins: { 'vitest-auto-spy': autoSpy },
     rules: {
@@ -3545,6 +3550,9 @@ export default [
 ];
 ```
 
+When globs overlap, as they do here, put the narrower block last. For a file both blocks match, ESLint takes the whole rule setting, severity and options, from the
+later block, so repeat `templates: 'never'` there.
+
 | Option       | Type                                        | Default              | Meaning                                                                                                                                                                       |
 | ------------ | ------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `templates`  | `'as-needed'` \| `'never'`                  | `'as-needed'`        | `'as-needed'` reports `TestBed.createComponent` if the spec never reads the template. `'never'` applies the selected restrictions whether or not the spec reads the template. |
@@ -3552,14 +3560,14 @@ export default [
 
 | Category               | What the rule reports                                                                                                                |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `'dom-access'`         | DOM reads (at most one report per statement).                                                                                        |
+| `'dom-access'`         | DOM reads, such as `nativeElement`, `By.*`, `querySelector`, `document` or `inject(DOCUMENT)`; at most one report per statement.     |
 | `'template-rendering'` | `TestBed.createComponent`, plus `template` and `keepTemplate: true` in inline options passed to `renderShallow` or `prepareShallow`. |
 | `'test-component'`     | A `@Component` with markup (`template` or `templateUrl`) declared in the spec.                                                       |
 
 ESLint validates `categories` in both modes and rejects duplicate or unknown entries. In `'as-needed'`
 mode, the list does not change what the rule reports, even when the list is empty.
 
-The shallow-render checks look at the options object written directly in the call. The rule skips
+For `'template-rendering'`, the rule reads only the options object written directly in the `renderShallow` or `prepareShallow` call. The rule skips
 literal empty templates, such as `{ template: '' }`, but does not evaluate expressions. Quoted keys
 like `{ 'keepTemplate': true }` count. For help fixing reports, see
 [Testing without the DOM](/guides/testing-without-the-dom).
@@ -3687,7 +3695,7 @@ accepted one call at a time, with the diff in front of you.
 the more it saves. Blanking the template alone is worth about **3.8×** on a component with 100
 children. The measurements are on the [Performance](/core/performance) page.
 
-**Severity.** `warn`, and pinned there. It is graded on the _kind_ of finding. Every other rule
+**Severity.** `warn` in `recommended`. You can raise it in your own config, as in the example above. It is graded on the _kind_ of finding. Every other rule
 names something wrong or dead; this one names a file that could render more cheaply, which is a
 choice your project makes, not a defect. At `error` the plugin would force that choice: **491
 findings across 398 of one project's 1759 spec files**, a first run everyone would answer with a

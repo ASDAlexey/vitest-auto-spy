@@ -30,18 +30,15 @@ import type { EsImportDeclaration, EsNode, RuleContext, RuleListener } from './r
 /**
  * Members and helpers that only mean something against a rendered template.
  *
- * Matched as whole camelCase words of an identifier, not resolved: a `querySelector` on a node pulled
+ * Matched as whole camelCase words of an identifier, not resolved: a `nativeElement` on a node pulled
  * out three helpers ago, a `nativeElementOf(fixture)` helper and a `textContent` read inside a matcher
  * all count. A substring match also counted `getAttributesLayer()` as `getAttribute`.
  */
 const TEMPLATE_READS = [
   'nativeElement',
   'debugElement',
-  'elementRef',
   'hostElement',
   'queryElement',
-  'querySelector',
-  'getComputedStyle',
   'triggerEventHandler',
   'innerHTML',
   'innerText',
@@ -56,7 +53,11 @@ function camelWords(name: string): string[] {
   return (name.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+/g) ?? []).map((word) => word.toLowerCase());
 }
 
+/** DOM APIs matched by exact name under `'never'`, so a double named `bodyQuerySelector` reads nothing. */
+const DOM_API_NAMES = new Set(['querySelector', 'querySelectorAll', 'getComputedStyle']);
 const TEMPLATE_READ_WORDS = TEMPLATE_READS.map(camelWords);
+/** `'as-needed'` must never call a read a non-read, so a helper named after a DOM API still counts there. */
+const HELPER_READ_WORDS = [...TEMPLATE_READ_WORDS, ...['elementRef', ...DOM_API_NAMES].map(camelWords)];
 
 /** Whether `words` holds `read` in a row; the last word may take a plural `s` when it ends the name. */
 function holdsRead(words: readonly string[], read: readonly string[]): boolean {
@@ -69,11 +70,15 @@ function holdsRead(words: readonly string[], read: readonly string[]): boolean {
   );
 }
 
-/** Whether a name spells one of {@link TEMPLATE_READS} as words of its own. */
-function namesTemplateRead(name: string): boolean {
+/** Whether a name is one of {@link DOM_API_NAMES} or spells one of `readWords` as words of its own. */
+function namesTemplateRead(name: string, readWords: readonly (readonly string[])[]): boolean {
+  if (DOM_API_NAMES.has(name)) {
+    return true;
+  }
+
   const words = camelWords(name);
 
-  return TEMPLATE_READ_WORDS.some((read) => holdsRead(words, read));
+  return readWords.some((read) => holdsRead(words, read));
 }
 
 /** The `By` predicates, whose own names are too common to count without the `By.` in front. */
@@ -218,7 +223,7 @@ function delegatesToDocument(name: string, member: EsNode): boolean {
 }
 
 /** Whether one node of the file reads the rendered template. */
-function readsTemplate(node: EsNode): boolean {
+function readsTemplate(node: EsNode, readWords = TEMPLATE_READ_WORDS): boolean {
   const name = spelledName(node);
 
   if (name === undefined) {
@@ -231,7 +236,7 @@ function readsTemplate(node: EsNode): boolean {
     return BY_PREDICATES.has(name);
   }
 
-  return namesTemplateRead(name) && !declaresMember(node) && !delegatesToDocument(name, parent);
+  return namesTemplateRead(name, readWords) && !declaresMember(node) && !delegatesToDocument(name, parent);
 }
 
 /**
@@ -244,7 +249,7 @@ function readsTemplate(node: EsNode): boolean {
  */
 export function rendersOnlyWhatIsRead(context: RuleContext): boolean {
   return templatePolicy(context) === 'as-needed'
-    ? anyInSubtree(context, context.sourceCode.ast, readsTemplate, true)
+    ? anyInSubtree(context, context.sourceCode.ast, (node) => readsTemplate(node, HELPER_READ_WORDS), true)
     : buildsDirectiveHarness(context);
 }
 

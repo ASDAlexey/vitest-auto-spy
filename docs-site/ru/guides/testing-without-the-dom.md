@@ -113,12 +113,11 @@ export default [
 Пока переводите существующие спеки, оставьте `'warn'`. Когда они станут чистыми, переключите на
 `'error'`, чтобы CI не пропускал новые чтения DOM.
 
-Без `categories` правило проверяет все три категории:
+Без опции `categories` правило проверяет все три категории:
 
 - `'dom-access'`: чтения DOM, например `nativeElement`, `By.*`, `document` или `inject(DOCUMENT)`;
 - `'template-rendering'`: `TestBed.createComponent`, а также `template` и `keepTemplate: true`,
-  если объект опций передан прямо в `renderShallow` или `prepareShallow`. Правило пропускает пустые
-  строковые литералы в `template` и учитывает ключи в кавычках, например `'keepTemplate': true`;
+  если объект опций передан прямо в `renderShallow` или `prepareShallow`;
 - `'test-component'`: `@Component` с разметкой, объявленный в спеке.
 
 Чтобы включить только часть проверок, передайте, например,
@@ -146,15 +145,36 @@ export default [
 
 ## Проверить директиву {#test-a-directive}
 
-Директива прикрепляется к элементу, поэтому элемент кто-то должен отрендерить.
-Чтобы отрендерить этот элемент, используйте
-[`createDirectiveHost({ template, scope })`](/ru/adapters/angular#a-host-for-a-directive-under-test).
+Директива прикрепляется к элементу, поэтому элемент кто-то должен отрендерить. `createDirectiveHost`
+строит для неё хост-компонент; в `scope` перечислено то, что импортирует шаблон хоста.
 
-Именованный импорт `createDirectiveHost` как значения из `vitest-auto-spy/angular` разрешает
-всему файлу читать DOM и рендерить хост. Импорт с псевдонимом тоже подходит, даже без вызова.
-Одноимённая локальная функция исключения не даёт.
-Если включена категория `'template-rendering'`, правило всё равно сообщает о `keepTemplate: true`,
-переданном прямо в опциях `renderShallow` или `prepareShallow`.
+В файле, который импортирует `createDirectiveHost` из `vitest-auto-spy/angular`, правило разрешает
+`TestBed.createComponent`, чтение DOM и тестовые компоненты с разметкой, поэтому можно проверить
+элемент, который меняет директива. Одноимённая локальная функция не считается. О `keepTemplate: true`
+прямо в опциях правило всё равно сообщает, если включена категория `'template-rendering'`.
+
+```ts
+import { TestBed } from '@angular/core/testing';
+import { createDirectiveHost, findDirective } from 'vitest-auto-spy/angular';
+
+import { HighlightDirective } from './highlight.directive';
+
+const Host = createDirectiveHost({
+  template: `<p [appHighlight]="color"></p>`,
+  scope: [HighlightDirective],
+  props: { color: 'yellow' },
+});
+
+TestBed.configureTestingModule({ imports: [Host] });
+
+const fixture = TestBed.createComponent(Host);
+fixture.detectChanges();
+
+expect(findDirective(fixture, HighlightDirective).appHighlight()).toBe('yellow');
+expect(fixture.nativeElement.querySelector('p').style.backgroundColor).toBe('yellow');
+```
+
+Остальные опции: [хост для директивы](/ru/adapters/angular#a-host-for-a-directive-under-test).
 
 ## Когда шаблон всё-таки нужен {#when-you-still-need-the-template}
 

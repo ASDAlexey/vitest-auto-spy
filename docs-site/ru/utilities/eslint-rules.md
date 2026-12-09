@@ -114,11 +114,13 @@ description: По разделу на каждое правило ESLint-пла�
   `configFlags`), [`no-compile-components`](#no-compile-components) (`builder`, `ignoreComponents`),
   [`no-relative-mock-under-builder`](#no-relative-mock-under-builder) (`builder`) и
   [`jasmine-namespace-without-entry`](#jasmine-namespace-without-entry) (`setupModules`).
-- **Четырём правилам нужна информация о типах:**
+- **Пять правил используют информацию о типах:**
   [`no-private-member-access`](#no-private-member-access),
   [`no-mistyped-use-value`](#no-mistyped-use-value),
-  [`no-unknown-use-value-key`](#no-unknown-use-value-key) и
-  [`prefer-to-have-signal-value`](#prefer-to-have-signal-value).
+  [`no-unknown-use-value-key`](#no-unknown-use-value-key),
+  [`prefer-provide-auto-spy`](#prefer-provide-auto-spy) и
+  [`prefer-to-have-signal-value`](#prefer-to-have-signal-value). Без неё
+  `prefer-provide-auto-spy` всё равно выполняет синтаксические проверки.
 - **Два правила входят ещё и в `configs.typeErrors`,** потому что их находки не компилируются:
   [`prefer-as-spy`](#prefer-as-spy) и [`no-mocked-for-spy`](#no-mocked-for-spy).
 
@@ -3007,7 +3009,7 @@ it('reports the failure', () => {
 
 ## prefer-provide-auto-spy {#prefer-provide-auto-spy}
 
-**`error`** · `--fix` · только синтаксис
+**`error`** · `--fix` · только синтаксис; с типами — ещё одна проверка
 
 Сообщает о провайдере, который отдаёт в DI Angular написанную руками подмену сервиса через
 `useValue`, `useFactory`, `useClass` или `useExisting` — в `providers` или в
@@ -3539,9 +3541,13 @@ const { fixture } = renderShallow(CartPage); // ✅
 // инпуты, сигналы, хуки жизненного цикла и DI остаются
 ```
 
-**Опции.** Если в разных папках нужны разные ограничения, передайте `categories` вместе с
-`templates: 'never'`. В `tests/unit/` список `categories` не задан, поэтому все три проверки
-дают ошибки. В `tests/legacy/` правило предупреждает только о чтении DOM.
+**Опции.** С `templates: 'never'` правило запрещает шаблоны, а не ищет лишний рендер. `categories`
+выбирает, какие из трёх проверок работают: `'dom-access'` (чтение DOM), `'template-rendering'`
+(настоящий рендер) и `'test-component'` (тестовые компоненты с разметкой). У каждой папки может быть
+свой список. В примере ниже
+каждая спека получает все три проверки с уровнем `error`, потому что `categories` не задан. Блок
+`tests/legacy/` стоит последним и указывает только `'dom-access'`, поэтому спеки там получают
+только предупреждения о чтении DOM.
 
 ```js
 // eslint.config.mjs
@@ -3550,7 +3556,7 @@ import autoSpy from 'vitest-auto-spy/eslint-plugin';
 
 export default [
   {
-    files: ['tests/unit/**/*.spec.ts'],
+    files: ['**/*.spec.ts'],
     languageOptions: { parser: tsParser },
     plugins: { 'vitest-auto-spy': autoSpy },
     rules: {
@@ -3568,6 +3574,9 @@ export default [
 ];
 ```
 
+Если маски пересекаются, как здесь, ставьте более узкий блок последним. Для файла, который подходит под оба блока, ESLint берёт настройку правила целиком,
+серьёзность и опции, из более позднего блока, поэтому повторите там `templates: 'never'`.
+
 | Опция        | Тип                                        | По умолчанию      | Смысл                                                                                                                                                                  |
 | ------------ | ------------------------------------------ | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `templates`  | `'as-needed'` \| `'never'`                 | `'as-needed'`     | `'as-needed'` сообщает о `TestBed.createComponent`, если спека не читает шаблон. `'never'` применяет выбранные ограничения независимо от того, читает ли спека шаблон. |
@@ -3575,14 +3584,14 @@ export default [
 
 | Категория              | О чём сообщает правило                                                                                                                        |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `'dom-access'`         | Чтения DOM (не более одного отчёта на инструкцию).                                                                                            |
+| `'dom-access'`         | Чтения DOM, например `nativeElement`, `By.*`, `querySelector`, `document` или `inject(DOCUMENT)`; не более одного отчёта на строку кода.      |
 | `'template-rendering'` | `TestBed.createComponent`, а также `template` и `keepTemplate: true`, если объект опций передан прямо в `renderShallow` или `prepareShallow`. |
 | `'test-component'`     | `@Component` с разметкой (`template` или `templateUrl`), объявленный в спеке.                                                                 |
 
 ESLint проверяет `categories` в обоих режимах и отклоняет повторы и неизвестные значения.
 В режиме `'as-needed'` список не влияет на сообщения правила, даже если он пуст.
 
-При поверхностном рендере правило проверяет опции только в объекте, переданном прямо в вызов. Оно
+Для `'template-rendering'` правило читает только объект опций, написанный прямо в вызове `renderShallow` или `prepareShallow`. Оно
 пропускает пустые строковые литералы, например `{ template: '' }`, но не вычисляет выражения.
 Ключи в кавычках тоже учитываются, например `{ 'keepTemplate': true }`. Если нужно исправить
 нарушения, см. руководство [Тестирование без DOM](/ru/guides/testing-without-the-dom).
@@ -3713,7 +3722,7 @@ when the test module has already been instantiated_. Кроме того, она
 дерево детей, тем больше экономия. Одно только опустошение шаблона даёт примерно **3,8×** на
 компоненте со 100 детьми. Замеры — на странице [Производительность](/ru/core/performance).
 
-**Серьёзность.** `warn`, и она закреплена. Она выбрана по _виду_ находки. Любое другое правило
+**Серьёзность.** `warn` в `recommended`. В своём конфиге её можно поднять, как в примере выше. Она выбрана по _виду_ находки. Любое другое правило
 называет что-то неверное или мёртвое. Это правило называет файл, который мог бы рендерить дешевле, а
 это выбор проекта, не дефект. При `error` плагин навязывал бы этот выбор: **491 находка в 398 из
 1759 файлов спек одного проекта**. На такой первый прогон каждый ответил бы собственным `warn`. `off`

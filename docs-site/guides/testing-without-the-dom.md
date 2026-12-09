@@ -112,12 +112,11 @@ export default [
 Start with `'warn'` while you migrate existing specs. Switch to `'error'` once they are clean, so CI
 blocks new DOM reads.
 
-Without `categories`, the rule checks all three categories:
+Without the `categories` option, the rule checks all three categories:
 
 - `'dom-access'`: DOM reads, such as `nativeElement`, `By.*`, `document`, or `inject(DOCUMENT)`.
 - `'template-rendering'`: `TestBed.createComponent`, or `template` and `keepTemplate: true` in
-  inline options passed to `renderShallow` or `prepareShallow`. The rule skips literal empty
-  templates and recognizes quoted keys such as `'keepTemplate': true`.
+  inline options passed to `renderShallow` or `prepareShallow`.
 - `'test-component'`: a `@Component` with markup declared in the spec.
 
 To enable only some checks, pass `{ templates: 'never', categories: ['dom-access'] }`, for example.
@@ -143,14 +142,36 @@ now; only a spec that renders the template, or an e2e test, covers them again.
 
 ## Test a directive
 
-A directive attaches to an element, so something has to render one.
-Use [`createDirectiveHost({ template, scope })`](/adapters/angular#a-host-for-a-directive-under-test)
-to render that element.
+A directive attaches to an element, so something has to render one. `createDirectiveHost` builds a
+host component for it; `scope` lists what the host template imports.
 
-A named value import of `createDirectiveHost` from `vitest-auto-spy/angular` lets the whole file
-read the DOM and render the host. An aliased import counts even without a call; a local helper with
-the same name does not. The rule still reports inline `keepTemplate: true` on `renderShallow` or
-`prepareShallow` if `'template-rendering'` is enabled.
+In a file that imports `createDirectiveHost` from `vitest-auto-spy/angular`, the rule allows
+`TestBed.createComponent`, DOM reads and test components with markup, so you can check the element
+the directive changes. A local helper with the same name does not count. Inline `keepTemplate: true`
+is still reported when `'template-rendering'` is on.
+
+```ts
+import { TestBed } from '@angular/core/testing';
+import { createDirectiveHost, findDirective } from 'vitest-auto-spy/angular';
+
+import { HighlightDirective } from './highlight.directive';
+
+const Host = createDirectiveHost({
+  template: `<p [appHighlight]="color"></p>`,
+  scope: [HighlightDirective],
+  props: { color: 'yellow' },
+});
+
+TestBed.configureTestingModule({ imports: [Host] });
+
+const fixture = TestBed.createComponent(Host);
+fixture.detectChanges();
+
+expect(findDirective(fixture, HighlightDirective).appHighlight()).toBe('yellow');
+expect(fixture.nativeElement.querySelector('p').style.backgroundColor).toBe('yellow');
+```
+
+More options: [a host for a directive](/adapters/angular#a-host-for-a-directive-under-test).
 
 ## When you still need the template
 
