@@ -14,6 +14,8 @@ import { stopGuardingConsole } from './stray-console';
 
 const failsWith = expectFailures();
 
+stopGuardingConsole();
+
 // Silenced before the guard wraps it, so the output the failing test forwards stays out of the log.
 const realError = console.error;
 
