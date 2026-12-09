@@ -25,7 +25,7 @@ import {
 import { filter, map, skip } from 'rxjs';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import '../angular';
+import { provideAutoSpy } from '../angular';
 import { provideActivatedRoute } from './angular-router';
 import { mockReadonlyProp } from './prop-mock';
 import { collectRouterEvents, createRouterDouble, injectRouterDouble, provideRouterDouble } from './router-double';
@@ -841,8 +841,8 @@ describe('injectRouterDouble — what it says when it cannot help', () => {
     expect(injectRouterDouble().router.url).toBe('/last');
   });
 
-  it('names a hand-written useValue', () => {
-    TestBed.configureTestingModule({ providers: [{ provide: Router, useValue: { url: '/' } }] });
+  it('distinguishes a generic Router spy from a router double', () => {
+    TestBed.configureTestingModule({ providers: [provideAutoSpy(Router)] });
 
     expect(() => injectRouterDouble()).toThrow(/is a value written by hand/);
   });
