@@ -17,6 +17,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 
 import * as DOCS_LINKS from './docs-links';
 import { withDocs } from './message-link';
+import { preserveFakeClockObservableErrors } from './stray-timers';
 import { forgetDateOnlyFakes, hasDateOnlyFakes, restoreTimerGlobals } from './timer-globals';
 
 /**
@@ -87,6 +88,7 @@ export function setupFakeTimers(config?: FakeTimersConfig, { betweenTests = fals
 
   const uninstall = (): void => {
     if (vi.isFakeTimers()) {
+      preserveFakeClockObservableErrors();
       vi.useRealTimers();
     }
 
@@ -184,6 +186,7 @@ export function withFakeTimers<R>(fn: () => R, config?: FakeTimersConfig): R {
   }
 
   const uninstall = (): void => {
+    preserveFakeClockObservableErrors();
     vi.useRealTimers();
     restoreTimerGlobals();
   };
