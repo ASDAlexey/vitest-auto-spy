@@ -45,6 +45,7 @@ import {
   type StrayTimer,
   type StrayTimersOptions,
   type UnhandledObservableError,
+  beginPreservingObservableErrors,
   cancelStrayTimers,
   describeStrayTimers,
   detectsAsyncLeaks,
@@ -802,6 +803,7 @@ export function setupAutoSpy(input: SetupAutoSpyOptions = {}): void {
 
   // Ahead of the restores: `restoreTimerGlobals` and `globalFakeTimers` drop a fake clock's pending rethrow.
   if (options.strayTimers !== undefined && options.strayTimers !== false) {
+    registry.open.push(beginPreservingObservableErrors);
     registry.teardown.push(() => reportUnhandledObservableErrors(flushUnhandledObservableErrors()));
   }
 
