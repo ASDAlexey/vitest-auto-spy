@@ -83,7 +83,7 @@ rule is `error` except fourteen.
 | [`prefer-inject-spy`](#prefer-inject-spy)                                         | `error` | `vi.spyOn` over the instance `TestBed.inject` handed back                                                                                                  |
 | [`no-unregistered-inject-spy`](#no-unregistered-inject-spy)                       | `error` | `injectSpy(X)` for a token this file never registered as an auto-spy                                                                                       |
 | [`no-real-component-provider`](#no-real-component-provider)                       | `error` | a component's own provider read from the fixture while nothing in the file replaced it                                                                     |
-| [`prefer-render-shallow`](#prefer-render-shallow)                                 | `warn`  | `TestBed.createComponent` in a file that never reads the rendered template; under `{ templates: 'never' }`, any DOM read or template in the spec           |
+| [`prefer-render-shallow`](#prefer-render-shallow)                                 | `warn`  | `TestBed.createComponent` in a file that never reads the rendered template; with `templates: 'never'`, violations in the selected categories               |
 | [`prefer-set-inputs`](#prefer-set-inputs)                                         | `warn`  | a run of `fixture.componentRef.setInput(…)` — a name Angular checks against nothing                                                                        |
 | [`no-overridden-provider`](#no-overridden-provider)                               | `error` | a provider a later one, or a `TestBed.overrideProvider`, replaces                                                                                          |
 | [`no-inject-before-override`](#no-inject-before-override)                         | `error` | an injection in a hook, in a suite that still calls `TestBed.override*` or `overrideComponentProvider`; an `injectSpy` above an override in `beforeCreate` |
@@ -107,7 +107,7 @@ rule is `error` except fourteen.
 
 - **Ten rules take options:** [`prefer-create-spy-from-class`](#prefer-create-spy-from-class),
   [`no-stub-class-double`](#no-stub-class-double) and [`no-structural-double`](#no-structural-double)
-  (`minRunnerFns`), [`prefer-render-shallow`](#prefer-render-shallow) (`templates`),
+  (`minRunnerFns`), [`prefer-render-shallow`](#prefer-render-shallow) (`templates`, `categories`),
   [`prefer-inject-spy`](#prefer-inject-spy) (`ignoreTokens`),
   [`no-real-component-provider`](#no-real-component-provider) (`ignoreTokens`, `childInjectors`),
   [`no-redundant-mock-reset`](#no-redundant-mock-reset) (the runner's reset flags, `configFile`,
@@ -3495,9 +3495,9 @@ wrong.
 
 ## prefer-render-shallow
 
-**`warn`** · suggestion · syntax only · option `templates`
+**`warn`** · suggestion · syntax only · options `templates` and `categories`
 
-Reports `TestBed.createComponent` in a spec file that never reads the rendered template.
+By default, the rule reports `TestBed.createComponent` if the spec never reads the rendered template.
 `createComponent` compiles the template and builds every child component, once per test. A spec that
 only sets inputs and checks state pays for that and uses none of it. `renderShallow(X)` gives you the
 same `TestBed` and the same real `ComponentFixture`, with the children dropped and the template blank.
@@ -3516,21 +3516,53 @@ const { fixture } = renderShallow(CartPage); // ✅
 // inputs, signals, lifecycle hooks and DI all stay
 ```
 
-**Options.**
-
-| Option      | Type                       | Default       | Meaning                                                                                  |
-| ----------- | -------------------------- | ------------- | ---------------------------------------------------------------------------------------- |
-| `templates` | `'as-needed'` \| `'never'` | `'as-needed'` | `'as-needed'` reports a render nobody reads; `'never'` bans real templates in unit specs |
-
-Under `'never'` the rule reports every `TestBed.createComponent` (whether or not the file reads the
-DOM), every `keepTemplate: true`, every DOM read in the spec (once per statement), a `@Component`
-declared in the spec with a `template` or `templateUrl`, and a `template:` passed to `renderShallow` /
-`prepareShallow`. Each of these messages links to
-[Testing without the DOM](/guides/testing-without-the-dom). The array form sets the severity too:
+**Options.** Use `categories` with `templates: 'never'` to enforce different restrictions in different
+folders. In this example, omitting `categories` makes all three checks errors in `tests/unit/`.
+Only DOM reads produce warnings in `tests/legacy/`.
 
 ```js
-'vitest-auto-spy/prefer-render-shallow': ['warn', { templates: 'never' }], // or 'error' to enforce it
+// eslint.config.mjs
+import tsParser from '@typescript-eslint/parser';
+import autoSpy from 'vitest-auto-spy/eslint-plugin';
+
+export default [
+  {
+    files: ['tests/unit/**/*.spec.ts'],
+    languageOptions: { parser: tsParser },
+    plugins: { 'vitest-auto-spy': autoSpy },
+    rules: {
+      'vitest-auto-spy/prefer-render-shallow': ['error', { templates: 'never' }],
+    },
+  },
+  {
+    files: ['tests/legacy/**/*.spec.ts'],
+    languageOptions: { parser: tsParser },
+    plugins: { 'vitest-auto-spy': autoSpy },
+    rules: {
+      'vitest-auto-spy/prefer-render-shallow': ['warn', { templates: 'never', categories: ['dom-access'] }],
+    },
+  },
+];
 ```
+
+| Option       | Type                                        | Default              | Meaning                                                                                                                                                                       |
+| ------------ | ------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `templates`  | `'as-needed'` \| `'never'`                  | `'as-needed'`        | `'as-needed'` reports `TestBed.createComponent` if the spec never reads the template. `'never'` applies the selected restrictions whether or not the spec reads the template. |
+| `categories` | Array of unique values from the table below | All three categories | Applies only with `templates: 'never'`. An empty array `[]` produces no reports in this mode.                                                                                 |
+
+| Category               | What the rule reports                                                                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `'dom-access'`         | DOM reads (at most one report per statement).                                                                                        |
+| `'template-rendering'` | `TestBed.createComponent`, plus `template` and `keepTemplate: true` in inline options passed to `renderShallow` or `prepareShallow`. |
+| `'test-component'`     | A `@Component` with markup (`template` or `templateUrl`) declared in the spec.                                                       |
+
+ESLint validates `categories` in both modes and rejects duplicate or unknown entries. In `'as-needed'`
+mode, the list does not change what the rule reports, even when the list is empty.
+
+The shallow-render checks look at the options object written directly in the call. The rule skips
+literal empty templates, such as `{ template: '' }`, but does not evaluate expressions. Quoted keys
+like `{ 'keepTemplate': true }` count. For help fixing reports, see
+[Testing without the DOM](/guides/testing-without-the-dom).
 
 **How to fix.** Replace the render with `renderShallow(X)` from `vitest-auto-spy/angular`. Before you
 apply it across a project that gates on branch coverage, note that a shallow render moves the
@@ -3603,7 +3635,8 @@ at the fixture the call returned. The words are `nativeElement`, `debugElement`,
 `innerHTML`, `innerText`, `textContent`, `getAttribute`, `classList` and `shadowRoot`, matched as
 whole camelCase words of an identifier or member name (a `nativeElementOf()` helper counts too, and
 so does a plural at the end, `debugElements`), plus `By.css` and `By.directive`. A longer word that
-only contains one, such as `getAttributesLayer()`, is not a read. One read anywhere silences the file.
+only contains one, such as `getAttributesLayer()`, is not a read. In `'as-needed'` mode, one read
+anywhere silences the rule for the file.
 
 Only code counts. A comment, a string or template literal, and a member the spec **declares** rather
 than reads (the key of `{ getAttribute: 'nope' }`, a field or method of a fake class, an interface
@@ -3623,16 +3656,15 @@ shape is dropped, and only where the two names match: that is a delegation and n
 `document.querySelector('.row')` still counts, because that is how a fixture attached to the document
 is read.
 
-**Under `{ templates: 'never' }`** the read scan does not run. The only exemption is a file whose code
-calls or imports `createDirectiveHost`. A directive attaches to an element, so something has to render
-that element. The host's template is the harness, not the markup under test, and banning it would ban
-directive tests, including the way this package recommends. The exemption covers the host component
-and the DOM reads: a directive test reads the element it attached to.
+**Under `{ templates: 'never' }`**, reading the DOM does not suppress rendering reports. A named value
+import of `createDirectiveHost` from `vitest-auto-spy/angular` triggers a file-wide exemption. For
+example, `import { createDirectiveHost as createHost } from 'vitest-auto-spy/angular'` counts even
+without a call. A type-only import, a local helper, or an import of the same name from another
+package does not count.
 
-The message differs between the two settings. Under `'as-needed'` the rule found no template read,
-and the message says so. Under `'never'` the rule does not look for reads at all. There, the file
-reported most is usually the one that reads the template most, so the message states the policy
-instead of a claim about the file.
+The exemption skips DOM reads, `TestBed.createComponent`, local `@Component` markup, and the inline
+`template` option. The rule still reports inline `keepTemplate: true` on `renderShallow` or
+`prepareShallow` when `'template-rendering'` is enabled.
 
 **Know the cost of `'never'`.** On one project, `'never'` turned **18 of 40** tests in a component
 spec red, and coverage fell from **100 % to 95.7 %**. Nothing was excluded from the report: with

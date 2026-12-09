@@ -113,16 +113,18 @@ export default [
 Пока переводите существующие спеки, оставьте `'warn'`. Когда они станут чистыми, переключите на
 `'error'`, чтобы CI не пропускал новые чтения DOM.
 
-С этой опцией [`prefer-render-shallow`](/ru/utilities/eslint-rules#prefer-render-shallow) сообщает о:
+Без `categories` правило проверяет все три категории:
 
-- каждом `TestBed.createComponent`;
-- каждом `keepTemplate: true`;
-- каждом чтении DOM: `nativeElement`, `debugElement`, `By.*`, `querySelector*`, `classList`,
-  `getComputedStyle`, `textContent`, `document`, `inject(DOCUMENT)` и подобных;
-- `@Component` с разметкой (`template` или `templateUrl`), объявленном прямо в спеке;
-- `template:`, переданном в `renderShallow`.
+- `'dom-access'`: чтения DOM, например `nativeElement`, `By.*`, `document` или `inject(DOCUMENT)`;
+- `'template-rendering'`: `TestBed.createComponent`, а также `template` и `keepTemplate: true`,
+  если объект опций передан прямо в `renderShallow` или `prepareShallow`. Правило пропускает пустые
+  строковые литералы в `template` и учитывает ключи в кавычках, например `'keepTemplate': true`;
+- `'test-component'`: `@Component` с разметкой, объявленный в спеке.
 
-Каждое такое сообщение ведёт на эту страницу.
+Чтобы включить только часть проверок, передайте, например,
+`{ templates: 'never', categories: ['dom-access'] }`. Так правило будет сообщать только о чтениях DOM.
+Чтобы задать разные списки для разных папок, используйте
+[пример flat config](/ru/utilities/eslint-rules#prefer-render-shallow).
 
 **Часть тестов придётся переписать.** В одном проекте переписали 18 из 40 тестов в спеке
 компонента, а покрытие упало со 100 % до 95,7 %. Код, до которого доходил только шаблон, больше не
@@ -145,11 +147,14 @@ export default [
 ## Проверить директиву {#test-a-directive}
 
 Директива прикрепляется к элементу, поэтому элемент кто-то должен отрендерить.
-[`createDirectiveHost({ template, scope })`](/ru/adapters/angular#a-host-for-a-directive-under-test) —
-единственный хост, который разрешает правило.
+Чтобы отрендерить этот элемент, используйте
+[`createDirectiveHost({ template, scope })`](/ru/adapters/angular#a-host-for-a-directive-under-test).
 
-В файле, который вызывает `createDirectiveHost`, правило не сообщает о чтении DOM, разметке
-`@Component` и `template:`. Поэтому спека может читать элемент, к которому прикреплена директива.
+Именованный импорт `createDirectiveHost` как значения из `vitest-auto-spy/angular` разрешает
+всему файлу читать DOM и рендерить хост. Импорт с псевдонимом тоже подходит, даже без вызова.
+Одноимённая локальная функция исключения не даёт.
+Если включена категория `'template-rendering'`, правило всё равно сообщает о `keepTemplate: true`,
+переданном прямо в опциях `renderShallow` или `prepareShallow`.
 
 ## Когда шаблон всё-таки нужен {#when-you-still-need-the-template}
 

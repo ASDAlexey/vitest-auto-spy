@@ -30,7 +30,7 @@ import { count as plural } from '../message-text';
 import { PACKAGE, angularEntryOf, bindingState, dropNamedImport, findBinding, importNamed, importSpecifierOf } from './bindings';
 import { isDeclarableProvider } from './declarable-provider';
 import { defineRule } from './define-rule';
-import { handRolledProvider, providesToken } from './hand-rolled-doubles';
+import { handRolledProvider, providedDouble, providesToken } from './hand-rolled-doubles';
 import { argumentList, excerpt, excerptOr } from './message-data';
 import { OVERRIDE_PROVIDER_CALL, overrideDescriptor } from './provider-override';
 import { namesActivatedRoute } from './route-double';
@@ -43,14 +43,167 @@ import {
   type EsProperty,
   type RuleContext,
   type RuleModule,
+  type TsNode,
   findProperty,
   isCallExpression,
   isIdentifier,
   isObjectExpression,
+  memberName,
   propertyName,
   propertyValue,
 } from './rule-types';
 import { stubClassProvider } from './stub-class';
+import { askChecker, checkerServices } from './use-value-types';
+
+interface ProviderDeclaration extends TsNode {
+  readonly modifiers?: readonly { getText(): string; readonly expression?: { readonly expression?: TsNode } }[];
+  readonly name?: { readonly escapedText?: string };
+  readonly parent?: ProviderDeclaration;
+  readonly questionToken?: unknown;
+  getSourceFile(): { readonly fileName: string };
+}
+
+interface ProviderSymbol {
+  readonly declarations?: readonly ProviderDeclaration[];
+  getName(): string;
+}
+
+interface ProviderType {
+  getSymbol(): ProviderSymbol | undefined;
+  getProperty(name: string): ProviderSymbol | undefined;
+  getProperties(): readonly ProviderSymbol[];
+  getConstructSignatures(): readonly { getReturnType(): ProviderType }[];
+  getCallSignatures(): readonly unknown[];
+}
+
+interface ProviderChecker {
+  getTypeAtLocation(node: TsNode): ProviderType;
+  getResolvedSignature(node: TsNode): { readonly declaration?: ProviderDeclaration } | undefined;
+}
+
+const PROVIDER_CHECKER_METHODS = ['getTypeAtLocation', 'getResolvedSignature'];
+const ANGULAR_CORE_PATH = /(?:^|[/\\])@angular[/\\]core[/\\]/;
+
+function fromAngular(declaration: ProviderDeclaration): boolean {
+  return ANGULAR_CORE_PATH.test(declaration.getSourceFile().fileName);
+}
+
+function angularServiceInstance(checker: ProviderChecker, token: ProviderType): ProviderType | undefined {
+  const instance = token.getConstructSignatures()[0]?.getReturnType();
+  const declarations = token.getSymbol()?.declarations;
+
+  if (!instance || !declarations) {
+    return undefined;
+  }
+
+  const injectable = token.getProperty('ɵprov');
+
+  if (injectable?.declarations?.some(({ parent }) => parent && declarations.includes(parent))) {
+    return instance;
+  }
+
+  const decorated = declarations.some((declaration) =>
+    declaration.modifiers?.some((modifier) => {
+      const callee = modifier.expression?.expression;
+
+      if (!callee) {
+        return false;
+      }
+
+      const decorator = checker.getTypeAtLocation(callee).getSymbol();
+      const name = decorator?.getName();
+
+      return (name === 'InjectableDecorator' || name === 'ServiceDecorator') && decorator?.declarations?.some(fromAngular);
+    }),
+  );
+
+  return decorated ? instance : undefined;
+}
+
+function testingModuleCall(descriptor: EsObjectExpression): EsCallExpression | undefined {
+  const array = descriptor.parent;
+
+  if (array.type !== 'ArrayExpression' || propertyName(array.parent) !== 'providers' || propertyValue(array.parent) !== array) {
+    return undefined;
+  }
+
+  const metadata = array.parent.parent;
+  const call = metadata.parent;
+
+  return isCallExpression(call) && call.arguments[0] === metadata && memberName(call.callee) === 'configureTestingModule'
+    ? call
+    : undefined;
+}
+
+function partialServiceValue(
+  context: RuleContext,
+  descriptor: EsObjectExpression,
+  target: { token: EsNode; override?: EsCallExpression },
+): EsProperty | undefined {
+  const useValue = findProperty(descriptor, 'useValue');
+
+  if (!useValue || descriptor.properties.length !== (target.override ? 1 : 2)) {
+    return undefined;
+  }
+
+  const literal = providedDouble(context, useValue.value);
+  const call = target.override ?? testingModuleCall(descriptor);
+
+  if (!call || !literal?.properties.length) {
+    return undefined;
+  }
+
+  const services = checkerServices<ProviderChecker>(context, PROVIDER_CHECKER_METHODS);
+
+  return (
+    services &&
+    askChecker(() => {
+      const { checker, toTs } = services;
+      const declaration = checker.getResolvedSignature(toTs.get(call))?.declaration;
+
+      if (!declaration || !fromAngular(declaration)) {
+        return undefined;
+      }
+
+      const instance = angularServiceInstance(checker, checker.getTypeAtLocation(toTs.get(target.token)));
+
+      if (!instance) {
+        return undefined;
+      }
+
+      const keys = new Set<string>();
+
+      for (const property of literal.properties) {
+        const key = propertyName(property);
+
+        if (
+          key === undefined ||
+          !instance.getProperty(key) ||
+          checker.getTypeAtLocation(toTs.get(propertyValue(property))).getCallSignatures().length > 0
+        ) {
+          return undefined;
+        }
+
+        keys.add(key);
+      }
+
+      const incomplete = instance
+        .getProperties()
+        .some((member) => !keys.has(member.getName()) && member.declarations?.some(isRequiredPublicMember));
+
+      return incomplete ? useValue : undefined;
+    })
+  );
+}
+
+function isRequiredPublicMember(declaration: ProviderDeclaration): boolean {
+  return (
+    !declaration.questionToken &&
+    declaration.name?.escapedText !== undefined &&
+    !String(declaration.name.escapedText).startsWith('#') &&
+    !declaration.modifiers?.some((modifier) => ['private', 'protected'].includes(modifier.getText()))
+  );
+}
 
 /** The factory the long form calls, and the one that replaces the whole literal. */
 const SPY_FROM_CLASS = 'createSpyFromClass';
@@ -239,25 +392,36 @@ export const preferProvideAutoSpy: RuleModule = defineRule({
      * object literal, so neither spelling can reach `handRolledProvider` at all. Whichever answers
      * owns the message.
      */
-    const handedOver = (descriptor: EsObjectExpression): { reported: EsProperty; stubClass: boolean } | undefined => {
+    const handedOver = (
+      descriptor: EsObjectExpression,
+      target: { token: EsNode; override?: EsCallExpression },
+    ): { reported: EsProperty; kind: 'class-value' | 'hand-rolled' | 'stub-class' } | undefined => {
       const stubClass = stubClassProvider(context, descriptor);
-      const reported = stubClass ?? handRolledProvider(context, descriptor);
 
-      return reported ? { reported, stubClass: stubClass !== undefined } : undefined;
+      if (stubClass) {
+        return { reported: stubClass, kind: 'stub-class' };
+      }
+
+      const handRolled = handRolledProvider(context, descriptor);
+
+      if (handRolled) {
+        return { reported: handRolled, kind: 'hand-rolled' };
+      }
+
+      const partial = partialServiceValue(context, descriptor, target);
+
+      return partial ? { reported: partial, kind: 'class-value' } : undefined;
     };
 
     return {
       ObjectExpression: (node: EsObjectExpression): void => {
         const provide = findProperty(node, 'provide');
-        const handed = handedOver(node);
-
-        // A `multi: true` registration has no `provideAutoSpy` form — the factory builds one double
-        // for a token and takes no registration mode — so the replacement this rule asks for would
-        // silently turn an accumulating provider into an overriding one. Nothing to recommend, so
-        // nothing said.
+        // A multi registration accumulates values, which provideAutoSpy cannot preserve.
         if (!provide || findProperty(node, 'multi') || isDeclarableProvider(context, propertyValue(provide))) {
           return;
         }
+
+        const handed = handedOver(node, { token: provide.value });
 
         if (namesActivatedRoute(propertyValue(provide))) {
           reportRouteToken(context, node, handed?.reported);
@@ -271,11 +435,12 @@ export const preferProvideAutoSpy: RuleModule = defineRule({
           return;
         }
 
-        const messageId = handed.stubClass
-          ? 'preferProvideAutoSpyOverStubClass'
-          : providesToken(context, provide.value)
-            ? 'preferProvideAutoSpyForToken'
-            : 'preferProvideAutoSpy';
+        const messageId =
+          handed.kind === 'stub-class'
+            ? 'preferProvideAutoSpyOverStubClass'
+            : handed.kind === 'hand-rolled' && providesToken(context, provide.value)
+              ? 'preferProvideAutoSpyForToken'
+              : 'preferProvideAutoSpy';
 
         context.report({ node: handed.reported, messageId, data: doubleData(context, provide.value, handed.reported) });
       },
@@ -284,15 +449,13 @@ export const preferProvideAutoSpy: RuleModule = defineRule({
       // replacement goes, and that paragraph is the same whichever slot the double arrived in.
       [OVERRIDE_PROVIDER_CALL]: (node: EsCallExpression): void => {
         const descriptor = overrideDescriptor(node);
-        const handed = descriptor && handedOver(descriptor);
+        const [token] = node.arguments;
+        const handed = token && descriptor && handedOver(descriptor, { token, override: node });
 
-        if (handed && !isDeclarableProvider(context, node.arguments[0])) {
-          const [token] = node.arguments;
+        if (handed && !isDeclarableProvider(context, token)) {
           const messageId = namesActivatedRoute(token) ? 'preferProvideActivatedRoute' : 'preferProvideAutoSpyInOverride';
 
-          const factory = node.arguments.slice(0, 1).some((first) => providesToken(context, first))
-            ? 'provideAutoSpyForToken'
-            : PROVIDE_AUTO_SPY;
+          const factory = handed.kind !== 'class-value' && providesToken(context, token) ? 'provideAutoSpyForToken' : PROVIDE_AUTO_SPY;
 
           context.report({ node: handed.reported, messageId, data: { ...doubleData(context, token, handed.reported), factory } });
         }

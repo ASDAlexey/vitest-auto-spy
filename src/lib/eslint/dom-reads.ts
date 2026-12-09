@@ -13,17 +13,19 @@
  * each of them used to silence every `createComponent` in the file.
  */
 import { DOCS } from '../message-link';
-import { findBinding } from './bindings';
+import { PACKAGE, findBinding } from './bindings';
 import {
   anyInSubtree,
   isCallExpression,
   isFunctionNode,
   isIdentifier,
   isMemberExpression,
+  isNamedImportSpecifier,
+  memberName,
   propertyName,
   propertyValue,
 } from './rule-types';
-import type { EsNode, RuleContext, RuleListener } from './rule-types';
+import type { EsImportDeclaration, EsNode, RuleContext, RuleListener } from './rule-types';
 
 /**
  * Members and helpers that only mean something against a rendered template.
@@ -112,21 +114,51 @@ export const RENDER_MESSAGES = {
     '`TestBed.createComponent({{component}})` compiles the template and builds every child, and nothing in this file reads the DOM. Render it with `renderShallow({{component}})`, which keeps inputs, signals, hooks and DI and drops the children; add `{ keepTemplate: true }` if the component reads its own template through `viewChild`.',
 };
 
-/**
- * Whether the file builds a directive harness, and is therefore exempt from `{ templates: 'never' }`.
- *
- * `createDirectiveHost({ template, scope })` exists because a directive has no other way to be
- * reached: it attaches to an element, so something must render that element. That template is the
- * harness, not the markup under test, and banning it would ban testing directives at all — including
- * the way this package's own documentation recommends.
- *
- * Asked of the file for the same reason a template read is: the host reaches
- * `TestBed.createComponent` through a `hostOf(component)` helper as often as it arrives inline, and
- * an exemption that only recognised the inline form would send every directive suite to a
- * per-line disable.
- */
+const DIRECTIVE_HOST_ENTRIES = new Set([`${PACKAGE}/angular`, 'vitest-auto-spies/angular']);
+const DIRECTIVE_HOST = 'createDirectiveHost';
+
+function isDirectiveHostEntry(declaration: EsImportDeclaration): boolean {
+  return declaration.importKind !== 'type' && DIRECTIVE_HOST_ENTRIES.has(String(declaration.source.value));
+}
+
+function importsDirectiveHost(node: EsNode): boolean {
+  if (!isNamedImportSpecifier(node) || !isDirectiveHostEntry(node.parent) || Reflect.get(node, 'importKind') === 'type') {
+    return false;
+  }
+
+  const name: unknown = isIdentifier(node.imported) ? node.imported.name : Reflect.get(node.imported, 'value');
+
+  return name === DIRECTIVE_HOST;
+}
+
+function isNamespaceSpecifier(node: EsNode): node is EsNode & { parent: EsImportDeclaration } {
+  return node.type === 'ImportNamespaceSpecifier';
+}
+
+function callsNamespaceDirectiveHost(context: RuleContext, node: EsNode): boolean {
+  if (!isCallExpression(node) || !isMemberExpression(node.callee) || memberName(node.callee) !== DIRECTIVE_HOST) {
+    return false;
+  }
+
+  const { object } = node.callee;
+
+  if (!isIdentifier(object)) {
+    return false;
+  }
+
+  const specifier = findBinding(context.sourceCode.getScope(object), object.name)?.defs[0]?.node;
+
+  return specifier !== undefined && isNamespaceSpecifier(specifier) && isDirectiveHostEntry(specifier.parent);
+}
+
 function buildsDirectiveHarness(context: RuleContext): boolean {
-  return anyInSubtree(context, context.sourceCode.ast, (node) => isIdentifier(node) && node.name === 'createDirectiveHost', true);
+  // The named value import alone has always been enough to exempt the whole file.
+  return anyInSubtree(
+    context,
+    context.sourceCode.ast,
+    (node) => importsDirectiveHost(node) || callsNamespaceDirectiveHost(context, node),
+    true,
+  );
 }
 
 /** The name a node spells in code — an identifier, or the string of `el['textContent']`. */
@@ -295,12 +327,13 @@ function isComponentMetadata(property: EsNode): boolean {
   return isCallExpression(call) && call.parent.type === 'Decorator' && isIdentifier(call.callee) && call.callee.name === 'Component';
 }
 
-/**
- * The `{ templates: 'never' }` half that is about the whole spec rather than one render: every DOM
- * read, a `@Component` with markup of its own, and a shallow render handed a `template:`. A directive
- * harness file is exempt from all of it, for the reason `buildsDirectiveHarness` gives.
- */
-export function templateFreeListeners(context: RuleContext): RuleListener {
+/** Directive harnesses are exempt from DOM and markup checks, but still cannot keep the real template. */
+export function templateFreeListeners(
+  context: RuleContext,
+  domAccess: boolean,
+  templateRendering: boolean,
+  testComponent: boolean,
+): RuleListener {
   let exempt: boolean | undefined;
   const reported = new Set<EsNode>();
 
@@ -319,22 +352,32 @@ export function templateFreeListeners(context: RuleContext): RuleListener {
     }
   };
 
+  const templateOf = (node: EsNode): void => {
+    const name = propertyName(node);
+
+    if (name === 'keepTemplate') {
+      if (templateRendering && Reflect.get(propertyValue(node), 'value') === true && isShallowOption(node)) {
+        context.report({ node, messageId: 'keepTemplate' });
+      }
+
+      return;
+    }
+
+    const markup = name === 'templateUrl' || (name === 'template' && rendersMarkup(propertyValue(node)));
+
+    if (!markup || exempted()) {
+      return;
+    }
+
+    if (testComponent && isComponentMetadata(node)) {
+      context.report({ node, messageId: 'templateInSpec' });
+    } else if (templateRendering && name === 'template' && isShallowOption(node)) {
+      context.report({ node, messageId: 'shallowTemplate' });
+    }
+  };
+
   return {
-    Identifier: readOf,
-    'MemberExpression > Literal.property': readOf,
-    Property: (node: EsNode): void => {
-      const name = propertyName(node);
-      const markup = name === 'templateUrl' || (name === 'template' && rendersMarkup(propertyValue(node)));
-
-      if (!markup || exempted()) {
-        return;
-      }
-
-      if (isComponentMetadata(node)) {
-        context.report({ node, messageId: 'templateInSpec' });
-      } else if (name === 'template' && isShallowOption(node)) {
-        context.report({ node, messageId: 'shallowTemplate' });
-      }
-    },
+    ...(domAccess ? { Identifier: readOf, 'MemberExpression > Literal.property': readOf } : {}),
+    ...(templateRendering || testComponent ? { Property: templateOf } : {}),
   };
 }

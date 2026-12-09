@@ -324,7 +324,7 @@ describe('prefer-render-shallow, { templates: "never" }', () => {
       "const Host = createDirectiveHost({ template: '<div appX></div>' });\nconst hostOf = (c) => TestBed.createComponent(c);",
     ],
   ])('leaves a directive harness alone, built %s', (_label, code) => {
-    expect(lintWith(code, NEVER)).toEqual([]);
+    expect(lintWith(`import { createDirectiveHost } from 'vitest-auto-spy/angular';\n${code}`, NEVER)).toEqual([]);
   });
 
   it('still reports a component spec that only mentions a harness in a comment', () => {

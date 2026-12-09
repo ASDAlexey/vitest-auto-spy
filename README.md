@@ -55,6 +55,8 @@ Use `createSpyFromClass()` instead of writing a `vi.fn()` for each method. Set a
 - **Checks that catch silent failures**: strict mode, Observable assertions, cleanup between tests,
   and [ESLint rules](#eslint-plugin). Use the plugin’s `matcherRegisteringHelpers` and
   `installOnceHelpers` lists to allow setup calls in `vitest/require-hook`.
+- **Angular template linting by folder**: choose which `prefer-render-shallow` checks each set of
+  specs runs. See the [ESLint plugin](#eslint-plugin).
 - **Zero runtime dependencies.**
 
 ## Contents
@@ -3698,6 +3700,8 @@ export default [{ files: ['**/*.spec.ts'], ...autoSpy.configs.recommended }];
 - `autoSpy.configs.typeErrors` holds the rules whose findings are compile errors (`prefer-as-spy`,
   `no-mocked-for-spy`). Spread it after a blanket downgrade so they keep their severity.
 - Eight rules fix with `--fix`; twenty-one offer editor suggestions.
+- Set `templates: 'never'` with `categories` to choose which Angular template checks run for each file glob.
+  See the [`prefer-render-shallow` flat config example](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-render-shallow).
 
 **Common mistake:** adding a bare `rules` key next to the spread config to change one severity. It
 replaces the whole rule map. Spread the rules too:

@@ -140,6 +140,10 @@ describe('TaskService', () => {
 - **Components.** `await stable(fixture)` before asserting zoneless state. `renderShallow` for
   components: `prefer-render-shallow` reports a `TestBed.createComponent` in a file that reads no
   markup back (a suggestion, not a `--fix`, because `renderShallow` configures the module itself).
+  With `templates: 'never'`, set `categories` to select `'dom-access'`, `'template-rendering'`, or
+  `'test-component'` per file glob. Omit `categories` for all three or pass `[]` for none. ESLint
+  validates the list and rejects duplicates in both modes; it does not change reports in `'as-needed'`.
+  See the [rule options and flat config example](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-render-shallow).
   When every test repeats one options object, `prepareShallow(Component, opts)` binds it once and each
   test calls `.create({ inputs: { … } })`; an override replaces its key outright.
 - **`httpResource()`.** `await expectRequest(url).flush(body)` from `vitest-auto-spy/angular-http` is

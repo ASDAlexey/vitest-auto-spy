@@ -112,16 +112,17 @@ export default [
 Start with `'warn'` while you migrate existing specs. Switch to `'error'` once they are clean, so CI
 blocks new DOM reads.
 
-With this option, [`prefer-render-shallow`](/utilities/eslint-rules#prefer-render-shallow) reports:
+Without `categories`, the rule checks all three categories:
 
-- every `TestBed.createComponent`;
-- every `keepTemplate: true`;
-- every DOM read: `nativeElement`, `debugElement`, `By.*`, `querySelector*`, `classList`,
-  `getComputedStyle`, `textContent`, `document`, `inject(DOCUMENT)` and similar;
-- a `@Component` with markup (`template` or `templateUrl`) declared in the spec;
-- a `template:` passed to `renderShallow`.
+- `'dom-access'`: DOM reads, such as `nativeElement`, `By.*`, `document`, or `inject(DOCUMENT)`.
+- `'template-rendering'`: `TestBed.createComponent`, or `template` and `keepTemplate: true` in
+  inline options passed to `renderShallow` or `prepareShallow`. The rule skips literal empty
+  templates and recognizes quoted keys such as `'keepTemplate': true`.
+- `'test-component'`: a `@Component` with markup declared in the spec.
 
-Every one of these messages links to this page.
+To enable only some checks, pass `{ templates: 'never', categories: ['dom-access'] }`, for example.
+This setting reports only DOM reads. To set different lists for different folders, use the
+[flat config example](/utilities/eslint-rules#prefer-render-shallow).
 
 **Expect to rewrite some tests.** One project rewrote 18 of 40 tests in a component spec, and its
 coverage fell from 100 % to 95.7 %. Code that only the template reached no longer runs. For example,
@@ -143,11 +144,13 @@ now; only a spec that renders the template, or an e2e test, covers them again.
 ## Test a directive
 
 A directive attaches to an element, so something has to render one.
-[`createDirectiveHost({ template, scope })`](/adapters/angular#a-host-for-a-directive-under-test) is
-the one host the policy allows.
+Use [`createDirectiveHost({ template, scope })`](/adapters/angular#a-host-for-a-directive-under-test)
+to render that element.
 
-In a file that calls `createDirectiveHost`, the rule does not report DOM reads, `@Component` markup
-or `template:`. So the spec may read the element the directive is on.
+A named value import of `createDirectiveHost` from `vitest-auto-spy/angular` lets the whole file
+read the DOM and render the host. An aliased import counts even without a call; a local helper with
+the same name does not. The rule still reports inline `keepTemplate: true` on `renderShallow` or
+`prepareShallow` if `'template-rendering'` is enabled.
 
 ## When you still need the template
 

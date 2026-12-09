@@ -54,7 +54,7 @@ features:
     details: 'Use passthrough: "unmatched" to call the original when no calledWith rule matches and no default answer is set.'
     link: /core/passthrough
   - title: Lint rules and a codemod
-    details: 'Flag mockReturnValue bypassing calledWith and untyped Angular overrides; allow setup calls in vitest/require-hook with matcherRegisteringHelpers and installOnceHelpers, and preview jest-auto-spies migrations with the codemod.'
+    details: 'Flag unsafe stubs, choose Angular template checks by folder, allow setup calls in vitest/require-hook, and preview jest-auto-spies migrations.'
     link: /utilities/eslint-plugin
   - title: Leaks fail the test that left them
     details: 'setupAutoSpy catches what one test leaves behind for the next - unrestored globals, stray timers, console output, real network requests. Each report names the test, the file and the fix.'

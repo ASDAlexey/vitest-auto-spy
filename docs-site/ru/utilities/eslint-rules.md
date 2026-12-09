@@ -83,7 +83,7 @@ description: По разделу на каждое правило ESLint-пла�
 | [`prefer-inject-spy`](#prefer-inject-spy)                                         | `error`      | `vi.spyOn` поверх инстанса, который выдал `TestBed.inject`                                                                                                                 |
 | [`no-unregistered-inject-spy`](#no-unregistered-inject-spy)                       | `error`      | `injectSpy(X)` для токена, который этот файл не регистрировал как автоспай                                                                                                 |
 | [`no-real-component-provider`](#no-real-component-provider)                       | `error`      | собственный провайдер компонента, прочитанный из фикстуры, когда файл его ничем не подменил                                                                                |
-| [`prefer-render-shallow`](#prefer-render-shallow)                                 | `warn`       | `TestBed.createComponent` в файле, который ни разу не читает отрендеренный шаблон; под `{ templates: 'never' }` — любое чтение DOM или шаблон в спеке                      |
+| [`prefer-render-shallow`](#prefer-render-shallow)                                 | `warn`       | `TestBed.createComponent` в файле, который ни разу не читает отрендеренный шаблон; при `templates: 'never'` — выбранные категории нарушений                                |
 | [`prefer-set-inputs`](#prefer-set-inputs)                                         | `warn`       | серию `fixture.componentRef.setInput(…)` — имя, которое Angular ничем не проверяет                                                                                         |
 | [`no-overridden-provider`](#no-overridden-provider)                               | `error`      | провайдер, которого заменяет более поздний или `TestBed.overrideProvider`                                                                                                  |
 | [`no-inject-before-override`](#no-inject-before-override)                         | `error`      | вызов, создающий модуль, в хуке набора тестов, который ещё вызывает `TestBed.override*` или `overrideComponentProvider`; `injectSpy` выше переопределения в `beforeCreate` |
@@ -107,7 +107,7 @@ description: По разделу на каждое правило ESLint-пла�
 
 - **Опции есть у десяти правил:** [`prefer-create-spy-from-class`](#prefer-create-spy-from-class),
   [`no-stub-class-double`](#no-stub-class-double) и [`no-structural-double`](#no-structural-double)
-  (`minRunnerFns`), [`prefer-render-shallow`](#prefer-render-shallow) (`templates`),
+  (`minRunnerFns`), [`prefer-render-shallow`](#prefer-render-shallow) (`templates`, `categories`),
   [`prefer-inject-spy`](#prefer-inject-spy) (`ignoreTokens`),
   [`no-real-component-provider`](#no-real-component-provider) (`ignoreTokens`, `childInjectors`),
   [`no-redundant-mock-reset`](#no-redundant-mock-reset) (флаги сброса раннера, `configFile`,
@@ -3517,9 +3517,9 @@ expect(counter.total).toHaveSignalValue(3, { strict: true }); // ✅
 
 ## prefer-render-shallow {#prefer-render-shallow}
 
-**`warn`** · подсказка · только синтаксис · опция `templates`
+**`warn`** · подсказка · только синтаксис · опции `templates` и `categories`
 
-Сообщает о `TestBed.createComponent` в файле спеки, который ни разу не читает отрендеренный шаблон.
+По умолчанию правило сообщает о `TestBed.createComponent`, если спека не читает отрендеренный шаблон.
 `createComponent` компилирует шаблон и строит все дочерние компоненты, и так в каждом тесте. Спека,
 которая только выставляет инпуты и проверяет состояние, платит за это и ничем не пользуется.
 `renderShallow(X)` даёт тот же `TestBed` и тот же настоящий `ComponentFixture`, но без детей и с
@@ -3539,21 +3539,53 @@ const { fixture } = renderShallow(CartPage); // ✅
 // инпуты, сигналы, хуки жизненного цикла и DI остаются
 ```
 
-**Опции.**
-
-| Опция       | Тип                        | По умолчанию  | Смысл                                                                                                          |
-| ----------- | -------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------- |
-| `templates` | `'as-needed'` \| `'never'` | `'as-needed'` | `'as-needed'` сообщает о рендере, который никто не читает; `'never'` запрещает настоящие шаблоны в юнит-спеках |
-
-При `'never'` правило сообщает о каждом `TestBed.createComponent` (читает файл DOM или нет), о каждом
-`keepTemplate: true` и о каждом чтении DOM в спеке (по разу на инструкцию). Ещё оно сообщает об
-`@Component`, объявленном в спеке с `template` или `templateUrl`, и о `template:`, переданном в
-`renderShallow` / `prepareShallow`. Каждое из этих сообщений ведёт на
-[Тестирование без DOM](/ru/guides/testing-without-the-dom). Форма с массивом задаёт и серьёзность:
+**Опции.** Если в разных папках нужны разные ограничения, передайте `categories` вместе с
+`templates: 'never'`. В `tests/unit/` список `categories` не задан, поэтому все три проверки
+дают ошибки. В `tests/legacy/` правило предупреждает только о чтении DOM.
 
 ```js
-'vitest-auto-spy/prefer-render-shallow': ['warn', { templates: 'never' }], // или 'error', чтобы требовать
+// eslint.config.mjs
+import tsParser from '@typescript-eslint/parser';
+import autoSpy from 'vitest-auto-spy/eslint-plugin';
+
+export default [
+  {
+    files: ['tests/unit/**/*.spec.ts'],
+    languageOptions: { parser: tsParser },
+    plugins: { 'vitest-auto-spy': autoSpy },
+    rules: {
+      'vitest-auto-spy/prefer-render-shallow': ['error', { templates: 'never' }],
+    },
+  },
+  {
+    files: ['tests/legacy/**/*.spec.ts'],
+    languageOptions: { parser: tsParser },
+    plugins: { 'vitest-auto-spy': autoSpy },
+    rules: {
+      'vitest-auto-spy/prefer-render-shallow': ['warn', { templates: 'never', categories: ['dom-access'] }],
+    },
+  },
+];
 ```
+
+| Опция        | Тип                                        | По умолчанию      | Смысл                                                                                                                                                                  |
+| ------------ | ------------------------------------------ | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `templates`  | `'as-needed'` \| `'never'`                 | `'as-needed'`     | `'as-needed'` сообщает о `TestBed.createComponent`, если спека не читает шаблон. `'never'` применяет выбранные ограничения независимо от того, читает ли спека шаблон. |
+| `categories` | Массив уникальных значений из таблицы ниже | Все три категории | Действует только при `templates: 'never'`. Пустой массив `[]` отключает все отчёты правила в этом режиме.                                                              |
+
+| Категория              | О чём сообщает правило                                                                                                                        |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `'dom-access'`         | Чтения DOM (не более одного отчёта на инструкцию).                                                                                            |
+| `'template-rendering'` | `TestBed.createComponent`, а также `template` и `keepTemplate: true`, если объект опций передан прямо в `renderShallow` или `prepareShallow`. |
+| `'test-component'`     | `@Component` с разметкой (`template` или `templateUrl`), объявленный в спеке.                                                                 |
+
+ESLint проверяет `categories` в обоих режимах и отклоняет повторы и неизвестные значения.
+В режиме `'as-needed'` список не влияет на сообщения правила, даже если он пуст.
+
+При поверхностном рендере правило проверяет опции только в объекте, переданном прямо в вызов. Оно
+пропускает пустые строковые литералы, например `{ template: '' }`, но не вычисляет выражения.
+Ключи в кавычках тоже учитываются, например `{ 'keepTemplate': true }`. Если нужно исправить
+нарушения, см. руководство [Тестирование без DOM](/ru/guides/testing-without-the-dom).
 
 **Как исправить.** Замените рендер на `renderShallow(X)` из `vitest-auto-spy/angular`. Если проект
 проверяет покрытие веток, учтите одно перед массовой заменой. Поверхностный рендер выводит
@@ -3628,7 +3660,8 @@ api = injectSpy(Api);
 как целые camelCase-слова внутри имени идентификатора или члена (хелпер `nativeElementOf()` тоже
 считается, как и множественное число в конце имени, `debugElements`). Более длинное слово, которое
 лишь содержит одно из них, например `getAttributesLayer()`, чтением не считается. К ним добавляются
-`By.css` и `By.directive`. Одно чтение где угодно глушит файл.
+`By.css` и `By.directive`. В режиме `'as-needed'` достаточно одного чтения, чтобы правило ничего
+не сообщало по всему файлу.
 
 Считается только код. Комментарий, строковый или шаблонный литерал ничего не читают. Член, который
 спека **объявляет**, а не читает, тоже ничего не читает: ключ `{ getAttribute: 'nope' }`, поле или
@@ -3648,16 +3681,16 @@ api = injectSpy(Api);
 `document.querySelector('.row')` по-прежнему считается. Так читают фикстуру, прикреплённую к
 документу.
 
-**При `{ templates: 'never' }`** поиск чтений не выполняется. Единственное исключение — файл, чей код
-вызывает или импортирует `createDirectiveHost`. Директива навешивается на элемент, значит, кто-то
-должен этот элемент отрендерить. Шаблон хоста — это обвязка теста, а не проверяемая разметка. Запрет
-на него запретил бы тесты директив, в том числе тем способом, который советует этот пакет. Исключение
-снимает отчёты и о хост-компоненте, и о чтениях DOM: тест директивы читает элемент, на который она
-навесилась.
+**При `{ templates: 'never' }`** чтение DOM не отменяет сообщения о рендере. Исключение для всего
+файла даёт именованный импорт `createDirectiveHost` как значения из `vitest-auto-spy/angular`.
+Например, `import { createDirectiveHost as createHost } from 'vitest-auto-spy/angular'` подходит,
+даже если хелпер не вызывается. Импорт только типа, одноимённый локальный хелпер и импорт из другого
+пакета исключения не дают.
 
-Сообщения при двух значениях разные. При `'as-needed'` правило не нашло чтения шаблона, и сообщение
-так и говорит. При `'never'` правило вообще не ищет чтения. Там чаще всего срабатывает файл, который
-больше всех читает шаблон, поэтому сообщение называет политику, а не утверждает что-то о файле.
+Исключение снимает сообщения о чтениях DOM, `TestBed.createComponent`, разметке локального
+`@Component` и опции `template`, переданной прямо в вызов. Если включена категория
+`'template-rendering'`, правило всё равно сообщает о `keepTemplate: true`, переданном прямо
+в опциях `renderShallow` или `prepareShallow`.
 
 **Знайте цену `'never'`.** На одном проекте `'never'` сделал красными **18 из 40** тестов в спеке
 компонента. Покрытие упало со **100 % до 95,7 %**. Из отчёта ничего не исключалось: при

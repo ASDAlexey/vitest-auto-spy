@@ -20,6 +20,13 @@ describe('the eslint-plugin default export', () => {
     expectTypeOf({ files: ['**/*.spec.ts'], ...autoSpy.configs.recommended }).toExtend<ConfigObject>();
     expectTypeOf(autoSpy.configs.strict).toExtend<ConfigObject>();
     expectTypeOf(autoSpy.configs.typeErrors).toExtend<ConfigObject>();
+    expectTypeOf({
+      files: ['**/*.spec.ts'],
+      plugins: { 'vitest-auto-spy': autoSpy },
+      rules: {
+        'vitest-auto-spy/prefer-render-shallow': ['error', { templates: 'never', categories: ['dom-access'] }],
+      },
+    } satisfies ConfigObject).toExtend<ConfigObject>();
   });
 
   it('publishes readonly helper lists that can be spread into allowedFunctionCalls', () => {

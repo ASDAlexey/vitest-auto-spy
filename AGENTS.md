@@ -562,6 +562,7 @@ calls a custom parameter factory by index with its recorded data. Both come from
 In [`agent-docs/eslint.md`](./agent-docs/eslint.md). Read it when configuring `vitest-auto-spy/eslint-plugin` or fixing one of its reports. For `vitest/require-hook`, spread `autoSpy.hookRegisteringHelpers`, `autoSpy.matcherRegisteringHelpers` and
 `autoSpy.installOnceHelpers` into `allowedFunctionCalls`. See `no-mock-return-value-over-called-with`
 for conflicting default and argument-based answers, and `prefer-typed-overrides` for Angular overrides.
+Use `prefer-render-shallow` with `templates: 'never'` and `categories` to choose template checks by file glob.
 
 <!-- agents-outline: agent-docs/eslint.md -->
 <!-- /agents-outline -->

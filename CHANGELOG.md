@@ -10,6 +10,16 @@ The latest released version here must always match the one published on
 
 ## [Unreleased]
 
+### Added
+
+- ESLint: `prefer-render-shallow` with `templates: 'never'` accepts an optional `categories` list. Select `'dom-access'`, `'template-rendering'`, or `'test-component'` to set different restrictions by file glob. Omit the list to keep all checks, or pass `[]` for none. ESLint validates the list in both modes and rejects duplicate entries. The list does not change reports in `templates: 'as-needed'`.
+- ESLint: with a TypeScript program, `prefer-provide-auto-spy` also reports partial `useValue` objects with plain values for verified Angular service classes in inline TestBed providers and `overrideProvider` calls. Move the values to `provideAutoSpy(Service, { overrides: { … } })` by hand. Existing reports and fixes are unchanged.
+
+### Fixed
+
+- ESLint: under `templates: 'never'`, `prefer-render-shallow` grants the directive-host exemption for named value imports of `createDirectiveHost` from `vitest-auto-spy/angular`, including aliased imports. An unrelated symbol with the same name no longer exempts the file.
+- ESLint: under `templates: 'never'`, `prefer-render-shallow` reports `keepTemplate: true` only in inline options passed to `renderShallow` or `prepareShallow`. Quoted keys such as `'keepTemplate'` count; unrelated objects no longer do.
+
 ## [5.74.0] - 2026-12-07
 
 ### Added

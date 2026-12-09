@@ -1,6 +1,8 @@
-import { type LintMessage } from 'eslint';
+import * as tsParser from '@typescript-eslint/parser';
+import { type LintMessage, Linter } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
+import plugin from '../../eslint-plugin';
 import { runRule } from './run-rule';
 
 const RULE = 'prefer-render-shallow';
@@ -8,6 +10,10 @@ const NEVER = { templates: 'never' };
 
 function verify(code: string): LintMessage[] {
   return runRule(RULE, code, { options: NEVER });
+}
+
+function findings(messages: (LintMessage & { messageId?: string })[]): [number, string | undefined][] {
+  return messages.map(({ line, messageId }) => [line, messageId]);
 }
 
 function reads(code: string): string[] {
@@ -82,8 +88,26 @@ describe('prefer-render-shallow, { templates: "never" } on a whole spec', () => 
     expect(verify(code)).toEqual([]);
   });
 
+  it('reports keepTemplate only in inline shallow-render options', () => {
+    const code = [
+      'const config = { keepTemplate: true };',
+      'configure(Card, { keepTemplate: true });',
+      'renderShallow(Card, { keepTemplate: false });',
+      "renderShallow(Card, { 'keepTemplate': true });",
+      'prepareShallow(Card, { keepTemplate: true });',
+      'prepareShallow(Card, { keepTemplate: enabled });',
+      'renderShallow(Card, { nested: { keepTemplate: true } });',
+    ].join('\n');
+
+    expect(findings(verify(code))).toStrictEqual([
+      [4, 'keepTemplate'],
+      [5, 'keepTemplate'],
+    ]);
+  });
+
   it('keeps a directive harness file legal, DOM reads included', () => {
     const code = [
+      "import { createDirectiveHost } from 'vitest-auto-spy/angular';",
       "const { fixture } = createDirectiveHost({ template: '<div appTooltip></div>', scope: [TooltipDirective] });",
       "expect(fixture.nativeElement.querySelector('div').classList).toContain('open');",
       "@Component({ template: '<div appTooltip></div>' }) class Host {}",
@@ -92,7 +116,123 @@ describe('prefer-render-shallow, { templates: "never" } on a whole spec', () => 
     expect(verify(code)).toEqual([]);
   });
 
+  it.each([
+    "import { 'createDirectiveHost' as makeHost } from 'vitest-auto-spies/angular';",
+    "import * as angular from 'vitest-auto-spy/angular'; function build() { angular.createDirectiveHost(); }",
+  ])('recognizes a library harness: %s', (harness) => {
+    expect(verify(`${harness}\nTestBed.createComponent(Card);\ndocument.body;`)).toStrictEqual([]);
+  });
+
+  it.each([
+    'const createDirectiveHost = 0;',
+    "import { createDirectiveHost } from './test-helpers'; createDirectiveHost();",
+    "import { createDirectiveHost } from 'vitest-auto-spy';",
+    "import { renderShallow as createDirectiveHost } from 'vitest-auto-spy/angular';",
+    "import type { createDirectiveHost } from 'vitest-auto-spy/angular';",
+    "import { type createDirectiveHost } from 'vitest-auto-spy/angular';",
+    'angular.createDirectiveHost();',
+    'Object.createDirectiveHost();',
+    'factory().createDirectiveHost();',
+    "import * as angular from './test-helpers'; angular.createDirectiveHost();",
+    "import * as angular from 'vitest-auto-spy/angular'; angular.renderShallow(Card);",
+    "import * as angular from 'vitest-auto-spy/angular'; function build(angular: Angular) { angular.createDirectiveHost(); }",
+  ])('does not exempt a spec without a library harness: %s', (prefix) => {
+    const code = `${prefix}\nTestBed.createComponent(Card);\ndocument.body;`;
+
+    expect(findings(verify(code))).toStrictEqual([
+      [2, 'templatesNever'],
+      [3, 'domAccess'],
+    ]);
+  });
+
   it('adds nothing under the default policy', () => {
     expect(runRule(RULE, "document.body;\n@Component({ template: '<p></p>' }) class Host {}")).toEqual([]);
+  });
+});
+
+describe('prefer-render-shallow categories', () => {
+  const MANUAL_RENDER = 'const fixture = TestBed.createComponent(CardComponent);';
+  const MIXED_SPEC = [
+    MANUAL_RENDER,
+    'fixture.nativeElement.textContent;',
+    "renderShallow(CardComponent, { template: '<p>Card</p>' });",
+    'prepareShallow(CardComponent, { template: `<p>Card</p>` });',
+    'renderShallow(CardComponent, { keepTemplate: true });',
+    "@Component({ template: '<p>Host</p>' }) class Host {}",
+    "@Component({ templateUrl: './host.html' }) class ExternalHost {}",
+  ].join('\n');
+
+  const DOM_FINDINGS = [[2, 'domAccess']];
+  const RENDER_FINDINGS = [
+    [1, 'templatesNever'],
+    [3, 'shallowTemplate'],
+    [4, 'shallowTemplate'],
+    [5, 'keepTemplate'],
+  ];
+  const COMPONENT_FINDINGS = [
+    [6, 'templateInSpec'],
+    [7, 'templateInSpec'],
+  ];
+
+  it('reports all categories when the option is omitted', () => {
+    expect(findings(verify(MIXED_SPEC))).toStrictEqual([
+      [1, 'templatesNever'],
+      [2, 'domAccess'],
+      [3, 'shallowTemplate'],
+      [4, 'shallowTemplate'],
+      [5, 'keepTemplate'],
+      [6, 'templateInSpec'],
+      [7, 'templateInSpec'],
+    ]);
+  });
+
+  it.each([
+    { categories: ['dom-access'], expected: DOM_FINDINGS },
+    { categories: ['template-rendering'], expected: RENDER_FINDINGS },
+    { categories: ['test-component'], expected: COMPONENT_FINDINGS },
+    { categories: ['test-component', 'template-rendering'], expected: [...RENDER_FINDINGS, ...COMPONENT_FINDINGS] },
+    { categories: [], expected: [] },
+  ])('reports only the selected categories: $categories', ({ categories, expected }) => {
+    expect(findings(runRule(RULE, MIXED_SPEC, { options: { ...NEVER, categories } }))).toStrictEqual(expected);
+  });
+
+  it.each([
+    { templates: 'as-needed', categories: ['dom-access', 'template-rendering', 'test-component'] },
+    { templates: 'as-needed', categories: [] },
+    { categories: ['dom-access'] },
+  ])('ignores categories under as-needed: %j', (options) => {
+    expect(findings(runRule(RULE, MIXED_SPEC, { options }))).toStrictEqual([]);
+    expect(findings(runRule(RULE, MANUAL_RENDER, { options }))).toStrictEqual([[1, 'preferRenderShallow']]);
+  });
+
+  it('keeps directive harness exemptions when categories are explicit, except for keepTemplate', () => {
+    const harness = `import { createDirectiveHost as makeHost } from 'vitest-auto-spy/angular';\nmakeHost({ template: '<div appX></div>' });\n${MIXED_SPEC}`;
+    const categories = ['dom-access', 'template-rendering', 'test-component'];
+
+    expect(findings(runRule(RULE, harness, { options: { ...NEVER, categories } }))).toStrictEqual([[7, 'keepTemplate']]);
+    expect(findings(runRule(RULE, harness, { options: { ...NEVER, categories: ['dom-access', 'test-component'] } }))).toStrictEqual([]);
+  });
+
+  it('keeps category selections independent across flat config file sets', () => {
+    const linter = new Linter({ configType: 'flat' });
+    const ruleId = `vitest-auto-spy/${RULE}`;
+    const config = [
+      { files: ['**/*.spec.ts'], languageOptions: { parser: tsParser }, plugins: { 'vitest-auto-spy': plugin } },
+      { files: ['unit/**/*.spec.ts'], rules: { [ruleId]: ['error', { ...NEVER, categories: ['dom-access'] }] } },
+      { files: ['integration/**/*.spec.ts'], rules: { [ruleId]: ['error', { ...NEVER, categories: ['test-component'] }] } },
+    ];
+
+    expect(findings(linter.verify(MIXED_SPEC, config, 'unit/card.spec.ts'))).toStrictEqual(DOM_FINDINGS);
+    expect(findings(linter.verify(MIXED_SPEC, config, 'integration/card.spec.ts'))).toStrictEqual(COMPONENT_FINDINGS);
+    expect(findings(linter.verify(MIXED_SPEC, config, 'unit/other.spec.ts'))).toStrictEqual(DOM_FINDINGS);
+  });
+
+  it.each([
+    { categories: 'dom-access', reason: /should be array/ },
+    { categories: ['dom-access', 'unknown'], reason: /should be equal to one of the allowed values/ },
+    { categories: [1], reason: /should be equal to one of the allowed values/ },
+    { categories: ['dom-access', 'dom-access'], reason: /duplicate/ },
+  ])('rejects invalid categories: $categories', ({ categories, reason }) => {
+    expect(() => runRule(RULE, MIXED_SPEC, { options: { ...NEVER, categories } })).toThrow(reason);
   });
 });
