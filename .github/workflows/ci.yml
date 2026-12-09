@@ -267,7 +267,7 @@ jobs:
 
       - name: Test the Rust repository checks
         if: matrix.half == 'files'
-        run: cargo test --locked --manifest-path tools/release-checks/Cargo.toml
+        run: npm run test:release-checks
 
       - name: ESLint rule counts match the docs
         if: matrix.half == 'files'
