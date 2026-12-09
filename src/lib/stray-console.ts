@@ -106,6 +106,8 @@ interface ConsoleGuard {
   readonly host: object;
   readonly originals: Map<string, unknown>;
   readonly sentinels: Map<string, unknown>;
+  /** Methods whose wrapper is calling through right now, so a replacement forwarding back to it is not recorded twice. */
+  readonly forwarding: Set<string>;
   /** Routed into `host` while the guard lives, so its output is absorbed and reported like any other. */
   readonly environment: EnvironmentConsole | undefined;
   reaction: StrayConsoleReaction;
@@ -289,21 +291,56 @@ function record(guard: ConsoleGuard, method: string, args: readonly unknown[], b
   }
 }
 
-function installSentinel(guard: ConsoleGuard, method: string): void {
-  const original = guard.originals.get(method);
+function forward(guard: ConsoleGuard, method: string, args: readonly unknown[], boundary: unknown): unknown {
+  record(guard, method, args, boundary);
+  guard.forwarding.add(method);
 
-  if (typeof original !== 'function') {
-    return;
+  try {
+    return Reflect.apply(Object(guard.originals.get(method)), guard.host, args);
+  } finally {
+    guard.forwarding.delete(method);
   }
+}
 
-  const sentinel = (...args: unknown[]): unknown => {
-    record(guard, method, args, sentinel);
+function refreshConsoleMethods(guard: ConsoleGuard): void {
+  for (const method of RESTORED_METHODS) {
+    const current: unknown = Reflect.get(guard.host, method);
+    const existing = guard.sentinels.get(method);
 
-    return Reflect.apply(original, guard.host, args);
-  };
+    if (current === (existing ?? guard.originals.get(method))) {
+      continue;
+    }
 
-  guard.sentinels.set(method, sentinel);
-  Reflect.set(guard.host, method, sentinel);
+    if (typeof current !== 'function') {
+      if (guard.sentinels.delete(method)) {
+        forgetSentinelAsOriginal(method, existing);
+      }
+
+      guard.originals.delete(method);
+      continue;
+    }
+
+    guard.originals.set(method, current);
+
+    if (method === 'time') {
+      continue;
+    }
+
+    if (existing === undefined) {
+      const sentinel = (...args: unknown[]): unknown => {
+        // A replacement captured this wrapper as the method it forwards to; that call reaches the method first wrapped.
+        if (guard.sentinels.get(method) !== sentinel || guard.forwarding.has(method)) {
+          return Reflect.apply(current, guard.host, args);
+        }
+
+        return forward(guard, method, args, sentinel);
+      };
+
+      guard.sentinels.set(method, sentinel);
+    }
+
+    Reflect.set(guard.host, method, guard.sentinels.get(method));
+  }
 }
 
 /**
@@ -332,12 +369,9 @@ function routeEnvironmentConsole(guard: ConsoleGuard, environment: EnvironmentCo
 
     const route = (...args: unknown[]): unknown => {
       const current: unknown = Reflect.get(guard.host, method);
-      const hostOriginal = guard.originals.get(method);
 
-      if (current === guard.sentinels.get(method) && typeof hostOriginal === 'function') {
-        record(guard, method, args, route);
-
-        return Reflect.apply(hostOriginal, guard.host, args);
+      if (current === guard.sentinels.get(method) && typeof guard.originals.get(method) === 'function') {
+        return forward(guard, method, args, route);
       }
 
       return typeof current === 'function' ? Reflect.apply(current, guard.host, args) : Reflect.apply(original, environment.host, args);
@@ -352,8 +386,8 @@ function releaseEnvironmentConsole(environment: EnvironmentConsole | undefined):
 }
 
 /**
- * Wrap `host` once per worker. Spies an import already installed come off first: left on, they would
- * absorb everything for the rest of the worker, which is what the guard exists to stop.
+ * Wrap each printing method once per worker and point the wrapper at whatever a file put in its place, so a
+ * reference taken earlier keeps recording. A new console first loses the spies an import already installed.
  *
  * Armed again by every file's setup, which starts the file at its import: a previous file whose
  * file-end report never ran keeps its calls, and each still names the file it came from.
@@ -366,6 +400,7 @@ export function armConsoleGuard(
   const current = globalThis.__vitestAutoSpyStrayConsole__;
   const guard = current?.host === host ? current : createGuard(host, environment, current);
 
+  refreshConsoleMethods(guard);
   guard.reaction = options.reaction;
   guard.allow = options.allow;
   guard.recording = true;
@@ -389,6 +424,7 @@ function createGuard(host: object, environment: object | undefined, previous: Co
     host,
     originals: new Map(),
     sentinels: new Map(),
+    forwarding: new Set(),
     environment: environment === undefined ? undefined : { host: environment, originals: new Map() },
     reaction: 'throw',
     allow: [],
@@ -401,15 +437,6 @@ function createGuard(host: object, environment: object | undefined, previous: Co
     scope: undefined,
     windows: undefined,
   };
-
-  RESTORED_METHODS.forEach((method) => {
-    const original: unknown = Reflect.get(host, method);
-
-    if (typeof original === 'function') {
-      guard.originals.set(method, original);
-    }
-  });
-  PRINTING_METHODS.forEach((method) => installSentinel(guard, method));
 
   if (guard.environment) {
     routeEnvironmentConsole(guard, guard.environment);
@@ -424,14 +451,12 @@ function createGuard(host: object, environment: object | undefined, previous: Co
  * The console entry remembers, worker-wide, the first method it ever replaced as the real one; met under
  * this guard, that was a sentinel, and `restoreConsole()` would put it back after the guard is gone.
  */
-function forgetSentinelsAsOriginals(guard: ConsoleGuard): void {
+function forgetSentinelAsOriginal(method: string, sentinel: unknown): void {
   const remembered = globalThis.__vitestAutoSpyConsoleOriginals__;
 
-  guard.sentinels.forEach((sentinel, method) => {
-    if (remembered !== undefined && remembered.get(method) === sentinel) {
-      remembered.delete(method);
-    }
-  });
+  if (remembered !== undefined && remembered.get(method) === sentinel) {
+    remembered.delete(method);
+  }
 }
 
 /** Take the wrappers off and forget the guard. For specs, and for a suite that wires the guard by hand. */
@@ -442,7 +467,7 @@ export function stopGuardingConsole(): void {
     return;
   }
 
-  forgetSentinelsAsOriginals(guard);
+  guard.sentinels.forEach((sentinel, method) => forgetSentinelAsOriginal(method, sentinel));
   guard.originals.forEach((original, method) => Reflect.set(guard.host, method, original));
   releaseEnvironmentConsole(guard.environment);
   globalThis.__vitestAutoSpyStrayConsole__ = undefined;

@@ -1,6 +1,7 @@
 /* eslint-disable vitest-auto-spy/no-console-in-spec -- the stray-console guard is under test, so the spec prints and swaps console.error itself */
 /**
- * One of two identical files. Under `isolate: false` (`npm run test:shared-env`) whichever of them
+ * A sibling of file a that also arms and closes a guard before replacing console.error, so its second
+ * arm meets a swapped method. Under `isolate: false` (`npm run test:shared-env`) whichever of them
  * runs second meets a `vitest-auto-spy/console` the first one already evaluated — the case an
  * import-time install got wrong, silencing every later file of the worker.
  */
@@ -10,14 +11,18 @@ import type { ConsoleSpies } from '../console';
 import '../index';
 import { expectFailures } from './expected-failure.mock';
 import { setupAutoSpy } from './setup-auto-spy';
-import { stopGuardingConsole } from './stray-console';
+import { armConsoleGuard, finishConsoleFile, stopGuardingConsole } from './stray-console';
 
 const failsWith = expectFailures();
 
 stopGuardingConsole();
 
-// Silenced before the guard wraps it, so the output the failing test forwards stays out of the log.
 const realError = console.error;
+const firstGuard = armConsoleGuard({ reaction: 'throw', allow: [] });
+const firstError = console.error;
+
+finishConsoleFile(firstGuard);
+
 const silentError = (): void => undefined;
 
 console.error = silentError;
@@ -40,7 +45,9 @@ describe('the console entry under the stray-console guard (file b)', () => {
     entry = await import('../console');
   });
 
-  it('installs nothing on import', () => {
+  it('wraps the replacement without installing spies on import', () => {
+    expect(console.error).toBe(firstError);
+    expect(globalThis.__vitestAutoSpyStrayConsole__?.originals.get('error')).toBe(silentError);
     expect(console.error).not.toBe(entry.consoleErrorSpy);
   });
 

@@ -4,7 +4,7 @@
  * `setupAutoSpy` is covered at the end, with `it.fails` for the tests whose teardown must throw.
  */
 /* eslint-disable vitest-auto-spy/no-console-in-spec -- the stray-console guard is the subject: these tests print on purpose */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import '../index';
 import type { AroundEachHook } from './console-scope';
@@ -543,6 +543,113 @@ describe('the guard on a stand-in console', () => {
     expect(again).toBe(first);
     expect(first.reaction).toBe('warn');
     expect(detach).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps one wrapper per method, forwards through the adopted replacement and puts it back when the guard stops', () => {
+    const options = { reaction: 'throw', allow: [] } as const;
+    const guard = armConsoleGuard(options, console$.host);
+    const firstError = console$.host['error'];
+    const warn = console$.host['warn'];
+    const remembered = new Map([['error', firstError]]);
+    const restore = mockValueProp(globalThis, '__vitestAutoSpyConsoleOriginals__', remembered);
+
+    onTestFinished(restore);
+
+    const replacement = (...args: unknown[]): void => call({ error: firstError }, 'error', ...args);
+    const replacementTime = (): void => undefined;
+
+    console$.host['error'] = replacement;
+    finishConsoleFile(guard);
+    expect(console$.host['error']).toBe(firstError);
+
+    Object.assign(console$.host, { error: replacement, time: replacementTime });
+
+    const next = armConsoleGuard(options, console$.host);
+    const nextError = console$.host['error'];
+
+    expect(next).toBe(guard);
+    expect(nextError).toBe(firstError);
+    expect(guard.originals.get('error')).toBe(replacement);
+    expect(console$.host['warn']).toBe(warn);
+    expect(remembered.get('error')).toBe(firstError);
+
+    openConsoleWindow(next);
+    call(console$.host, 'error', 'delegated');
+    expect(thrownBy(() => reportTestConsole(next))).toContain('wrote to console.error 1 time');
+    expect(console$.written).toStrictEqual(['error: delegated']);
+
+    Object.assign(console$.host, { error: firstError, time: undefined });
+    finishConsoleFile(next);
+    expect(console$.host['error']).toBe(nextError);
+    expect(console$.host['time']).toBe(replacementTime);
+
+    stopGuardingConsole();
+    expect(console$.host['error']).toBe(replacement);
+  });
+
+  it('runs only the latest forwarding replacement however many files replaced the method', () => {
+    const options = { reaction: 'throw', allow: [] } as const;
+    const guard = armConsoleGuard(options, console$.host);
+    const ran: number[] = [];
+
+    for (const file of [1, 2, 3]) {
+      finishConsoleFile(guard);
+
+      const previous = console$.host['error'];
+
+      console$.host['error'] = (...args: unknown[]): void => {
+        ran.push(file);
+        call({ error: previous }, 'error', ...args);
+      };
+      armConsoleGuard(options, console$.host);
+    }
+
+    openConsoleWindow(guard);
+    call(console$.host, 'error', 'once');
+
+    expect(ran).toStrictEqual([3]);
+    expect(console$.written).toStrictEqual(['error: once']);
+    expect(thrownBy(() => reportTestConsole(guard))).toContain('wrote to console.error 1 time');
+  });
+
+  it('records through a reference taken before a file replaced the method', () => {
+    const options = { reaction: 'throw', allow: [] } as const;
+    const guard = armConsoleGuard(options, console$.host);
+    const saved = console$.host['error'];
+
+    finishConsoleFile(guard);
+    console$.host['error'] = (): void => undefined;
+    armConsoleGuard(options, console$.host);
+    openConsoleWindow(guard);
+    call({ error: saved }, 'error', 'cached reference');
+
+    expect(thrownBy(() => reportTestConsole(guard))).toContain('wrote to console.error 1 time');
+  });
+
+  it('leaves removed methods absent and wraps newly available methods on rearm', () => {
+    const options = { reaction: 'throw', allow: [] } as const;
+    const guard = armConsoleGuard(options, console$.host);
+    const firstError = console$.host['error'];
+    const count = (): void => undefined;
+
+    finishConsoleFile(guard);
+    delete console$.host['error'];
+    delete console$.host['time'];
+    console$.host['count'] = count;
+    armConsoleGuard(options, console$.host);
+    call({ error: firstError }, 'error', 'superseded wrapper');
+    call(console$.host, 'count', 'added');
+
+    const report = thrownBy(() => finishConsoleFile(guard));
+
+    expect(report).toContain('wrote to console.count 1 time');
+    expect(report).not.toContain('superseded wrapper');
+    expect(console$.written).toStrictEqual(['error: superseded wrapper']);
+    stopGuardingConsole();
+
+    expect(console$.host).not.toHaveProperty('error');
+    expect(console$.host).not.toHaveProperty('time');
+    expect(console$.host['count']).toBe(count);
   });
 
   it("routes the DOM environment's own console into the guarded one, with the spec's frame", () => {
