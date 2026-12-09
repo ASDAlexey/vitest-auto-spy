@@ -9,6 +9,7 @@ import { mockReadonlyProp, mockValueProp, restoreMockedProps } from './prop-mock
 import {
   type ScheduledCallback,
   type SchedulerHost,
+  beginPreservingObservableErrors,
   cancelStrayTimers,
   countStrayTimers,
   describeStrayTimers,
@@ -841,6 +842,17 @@ describe('a fake clock over the tracking', () => {
 });
 
 describe('flushUnhandledObservableErrors', () => {
+  it('does not start preserving errors without an active test', () => {
+    const worker: unknown = Reflect.get(globalThis, '__vitest_worker__');
+    const restore = mockValueProp(Object(worker), 'current', undefined);
+
+    try {
+      expect(beginPreservingObservableErrors).not.toThrow();
+    } finally {
+      restore();
+    }
+  });
+
   const stops: (() => void)[] = [];
 
   afterEach(() => {
