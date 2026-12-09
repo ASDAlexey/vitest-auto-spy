@@ -54,7 +54,7 @@ features:
     details: 'Режим passthrough: "unmatched" вызывает исходный метод, если нет подходящего правила calledWith и ответа по умолчанию.'
     link: /ru/core/passthrough
   - title: Правила линтера и кодмод
-    details: 'Линтер замечает конфликт mockReturnValue с calledWith и нетипизированные overrides в Angular; списки matcherRegisteringHelpers и installOnceHelpers разрешают вызовы настройки в vitest/require-hook, а кодмод показывает правки перед миграцией с jest-auto-spies.'
+    details: 'Находите небезопасные стабы, выбирайте проверки шаблонов Angular по папкам, разрешайте вызовы настройки в vitest/require-hook и смотрите правки перед миграцией с jest-auto-spies.'
     link: /ru/utilities/eslint-plugin
   - title: Утечку ловит тот тест, который её оставил
     details: 'setupAutoSpy ловит то, что один тест оставил следующему - глобальные значения, которые не вернули, забытые таймеры, вывод в консоль, настоящие сетевые запросы. Каждый отчёт называет тест, файл и способ исправить.'
