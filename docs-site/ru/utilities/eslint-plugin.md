@@ -92,20 +92,21 @@ files: ['**/*.{spec,test}.{ts,tsx}', '**/test/**/*.ts'],  // и то и друг
 `'**/*.spec.ts'` совпадает и с `packages/*/src/**`. Второй блок добавляйте только для пакета, чьим
 спекам нужны другие уровни серьёзности.
 
-### 3. Информация о типах нужна только четырём правилам {#_3-type-information-is-optional-and-one-rule-wants-it}
+### 3. Информация о типах не обязательна {#_3-type-information-is-optional-and-one-rule-wants-it}
 
-Пятьдесят семь правил читают только сам файл. Они работают без `parserOptions.project`, заметно не
+Пятьдесят шесть правил читают только сам файл. Они работают без `parserOptions.project`, заметно не
 замедляют линт и работают, даже если ваших спек нет ни в одном `tsconfig`.
 
-Четыре правила читают типы TypeScript:
+Пять правил читают типы TypeScript:
 [`no-private-member-access`](/ru/utilities/eslint-rules#no-private-member-access),
 [`no-mistyped-use-value`](/ru/utilities/eslint-rules#no-mistyped-use-value),
-[`no-unknown-use-value-key`](/ru/utilities/eslint-rules#no-unknown-use-value-key) и
+[`no-unknown-use-value-key`](/ru/utilities/eslint-rules#no-unknown-use-value-key),
+[`prefer-provide-auto-spy`](/ru/utilities/eslint-rules#prefer-provide-auto-spy) и
 [`prefer-to-have-signal-value`](/ru/utilities/eslint-rules#prefer-to-have-signal-value). Без информации о
-типах они ни о чём не сообщают. Единственное исключение — проверка `Object.getPrototypeOf` в
-`no-private-member-access`: она работает в любом случае.
+типах `prefer-provide-auto-spy` по-прежнему проверяет синтаксис, а `no-private-member-access`
+находит обращение через `Object.getPrototypeOf`.
 
-Чтобы включить эти четыре, передайте парсеру проект, где ваши спеки уже входят в `tsconfig`:
+Чтобы включить проверки типов, передайте парсеру проект, где ваши спеки уже входят в `tsconfig`:
 
 ```js
 languageOptions: {

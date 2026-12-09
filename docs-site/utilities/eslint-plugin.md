@@ -93,20 +93,21 @@ In a monorepo, one block at the root covers every package if the glob starts wit
 `'**/*.spec.ts'` matches `packages/*/src/**` too. Add a second block only for a package whose specs
 need different severities.
 
-### 3. Type information: only four rules need it {#_3-type-information-is-optional-and-one-rule-wants-it}
+### 3. Type information is optional {#_3-type-information-is-optional-and-one-rule-wants-it}
 
-Fifty-seven rules read only the file itself. They work without `parserOptions.project`, add no
+Fifty-six rules read only the file itself. They work without `parserOptions.project`, add no
 noticeable lint time, and work even when your specs are not in any `tsconfig`.
 
-Four rules read TypeScript types:
+Five rules read TypeScript types:
 [`no-private-member-access`](/utilities/eslint-rules#no-private-member-access),
 [`no-mistyped-use-value`](/utilities/eslint-rules#no-mistyped-use-value),
-[`no-unknown-use-value-key`](/utilities/eslint-rules#no-unknown-use-value-key) and
+[`no-unknown-use-value-key`](/utilities/eslint-rules#no-unknown-use-value-key),
+[`prefer-provide-auto-spy`](/utilities/eslint-rules#prefer-provide-auto-spy), and
 [`prefer-to-have-signal-value`](/utilities/eslint-rules#prefer-to-have-signal-value). Without type
-information they report nothing. The one exception is the `Object.getPrototypeOf` check of
-`no-private-member-access`, which works either way.
+information, `prefer-provide-auto-spy` still runs its existing syntax checks, and
+`no-private-member-access` can still detect `Object.getPrototypeOf` access.
 
-To turn the four on, give the parser your project, where your specs are already in a `tsconfig`:
+To enable the type-aware checks, give the parser your project, where your specs are already in a `tsconfig`:
 
 ```js
 languageOptions: {

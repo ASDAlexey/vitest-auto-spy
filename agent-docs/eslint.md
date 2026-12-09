@@ -153,11 +153,11 @@ Sixty-one rules, **every one an `error` except `prefer-render-shallow`,
 `no-stub-class-double`, `no-structural-double`, `prefer-create-mock`, `no-instance-lifecycle-spy`,
 `prefer-set-inputs`, `no-unasserted-argument`, `prefer-spy-on-own-method`, `prefer-to-have-signal-value`,
 `no-unasserted-console-spy`, `no-real-wait-in-test`, `no-inline-test-data`, `prefer-typed-overrides` and
-`no-redundant-as-instance`**; eight fix on their own, twenty-one offer suggestions. Fifty-six are
-syntax-only. `prefer-provide-auto-spy` uses types for the partial-value check described above;
-`no-private-member-access`, `no-mistyped-use-value`, `no-unknown-use-value-key` and
-`prefer-to-have-signal-value` also read types. Without a TypeScript program, the partial-value check
-is silent and `no-private-member-access` can still report spies set through a prototype.
+`no-redundant-as-instance`**; eight fix on their own, twenty-one offer suggestions. Fifty-six are syntactic;
+`prefer-provide-auto-spy`, `no-private-member-access`, `no-mistyped-use-value`,
+`no-unknown-use-value-key`, and `prefer-to-have-signal-value` also read types. Without a TypeScript
+program, the partial-value check in `prefer-provide-auto-spy` is silent, but its earlier checks still
+run. `no-private-member-access` can still report spies set through a prototype.
 `no-compile-components` waits the same way for a fact no file holds — which
 builder the project has — and reports nothing until `{ builder: 'inline-resources' }` states it;
 `no-relative-mock-under-builder` waits for a builder target serving the file, or `{ builder: 'unit-test' }`.
