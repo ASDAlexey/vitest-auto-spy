@@ -32,6 +32,7 @@
 import { defineHelper } from './define-helper';
 import * as DOCS_LINKS from './docs-links';
 import { withDocs } from './message-link';
+import { currentTask } from './message-text';
 import { markOwnedPatch } from './owned-patch';
 import { captureStack, isEnvironmentFrame, isLibraryFrame, stackFrames } from './stack-frames';
 import { type MadeIn, describeMadeIn, describeOriginOf, describeThrown, madeIn, originNow } from './stray-failure';
@@ -804,6 +805,27 @@ function flushFakeClock(host: SchedulerHost): UnhandledObservableError[] {
   return found;
 }
 
+const preservedObservableErrors = new WeakMap<object, UnhandledObservableError[]>();
+
+export function beginPreservingObservableErrors(): void {
+  const task = currentTask();
+
+  if (task !== undefined) {
+    preservedObservableErrors.set(task, []);
+  }
+}
+
+function observableErrorsForCurrentTest(): UnhandledObservableError[] | undefined {
+  const task = currentTask();
+
+  return task === undefined ? undefined : preservedObservableErrors.get(task);
+}
+
+export function preserveFakeClockObservableErrors(): void {
+  // Scoped clocks can be discarded before the setup file's afterEach can report their errors.
+  observableErrorsForCurrentTest()?.push(...flushFakeClock(defaultHost()));
+}
+
 /**
  * Run rxjs's pending rethrows of Observable errors nothing handled, now, and hand back what they threw.
  *
@@ -820,8 +842,9 @@ function flushFakeClock(host: SchedulerHost): UnhandledObservableError[] {
  */
 export function flushUnhandledObservableErrors(host: SchedulerHost = defaultHost()): UnhandledObservableError[] {
   const tracked = registry().get(host);
+  const preserved = host === defaultHost() ? observableErrorsForCurrentTest()?.splice(0) : undefined;
 
-  return [...(tracked ? flushTracked(tracked) : []), ...flushFakeClock(host)];
+  return [...(preserved ?? []), ...(tracked ? flushTracked(tracked) : []), ...flushFakeClock(host)];
 }
 
 /** What one entry of {@link expectUnhandledObservableErrors} expects: the error itself, its class, or its message. */
