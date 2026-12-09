@@ -70,6 +70,17 @@ describe('prefer-render-shallow', () => {
     ['a helper named after querySelector', "const text = querySelectorText(fixture, '.row');"],
     ['a helper named after getComputedStyle', 'const style = getComputedStyleOf(host);'],
     ['the fixture elementRef', 'const text = readText(fixture.elementRef);'],
+    ['a snake_case helper named after an acronym-cased read', 'const html = read_inner_html(fixture);'],
+    ['a By.css query alone', "const row = query(By.css('.row'));"],
+    ['a By.directive query alone', 'const row = query(By.directive(RowDirective));'],
+    ['a class field holding a read', 'class Page { host = nativeElement; }'],
+    ['a computed key', 'const byHost = { [nativeElement]: fixture };'],
+    ['a shorthand property', 'register({ nativeElement });'],
+    ['a read inside a callback', "it('renders', () => { fixture.nativeElement; });"],
+    ['a stand-in delegating to another element', 'const stub = { querySelector: host.querySelector.bind(host) };'],
+    ['a document read under another key', "const page = { heading: document.querySelector('h1') };"],
+    ['a document member passed to a call', 'const stub = { querySelector: wrap(document.querySelector) };'],
+    ['a document member used as a computed key', 'const stub = { querySelector: lookup[document.querySelector] };'],
   ])('stays silent when the file reads the template through %s', (_label, read) => {
     expect(lint(`${stateOnly}\n${read}`)).toEqual([]);
   });
@@ -87,6 +98,8 @@ describe('prefer-render-shallow', () => {
     ['a longer word that only contains a read', 'layersApi.getAttributesLayer();'],
     ['a plural word inside the name', 'const classListsByRow = mapRows();'],
     ['a name with no letters', 'const $ = load();'],
+    ['a string literal a member is read from', "const size = 'textContent'.length;"],
+    ['a numeric index', 'const first = rows[0];'],
   ])('still reports when the word only appears in %s', (_label, noise) => {
     expect(lint(`${noise}\n${stateOnly}`)).toEqual([`vitest-auto-spy/${RULE}`]);
   });

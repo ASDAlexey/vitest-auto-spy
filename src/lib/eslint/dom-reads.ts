@@ -50,7 +50,7 @@ const TEMPLATE_READS = [
 
 /** An identifier split into lower-case words: `innerHTML` → `inner`, `html`; `text_content` → `text`, `content`. */
 function camelWords(name: string): string[] {
-  return (name.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+/g) ?? []).map((word) => word.toLowerCase());
+  return [...name.matchAll(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+/g)].map(([word]) => word.toLowerCase());
 }
 
 /** DOM APIs matched by exact name under `'never'`, so a double named `bodyQuerySelector` reads nothing. */
@@ -65,7 +65,7 @@ function holdsRead(words: readonly string[], read: readonly string[]): boolean {
     read.every((word, offset) => {
       const actual = words[start + offset];
 
-      return actual === word || (start + offset === words.length - 1 && offset === read.length - 1 && actual === `${word}s`);
+      return actual === word || (start + offset === words.length - 1 && actual === `${word}s`);
     }),
   );
 }
@@ -174,9 +174,7 @@ function spelledName(node: EsNode): string | undefined {
 
   const value: unknown = Reflect.get(node, 'value');
 
-  return node.type === 'Literal' && isMemberExpression(node.parent) && node.parent.property === node && typeof value === 'string'
-    ? value
-    : undefined;
+  return node.type === 'Literal' && Reflect.get(node.parent, 'property') === node && typeof value === 'string' ? value : undefined;
 }
 
 /** Whether `node` is the key of a member being declared, not read: `{ getAttribute: 'nope' }`. */
@@ -187,8 +185,8 @@ function declaresMember(node: EsNode): boolean {
     return false;
   }
 
-  // A destructuring key reads the member, and a shorthand key is its own value.
-  return parent.type !== 'Property' || (parent.parent.type === 'ObjectExpression' && Reflect.get(parent, 'value') !== node);
+  // A destructuring key reads the member; a shorthand value is a separate node, so it still counts.
+  return parent.type !== 'Property' || parent.parent.type === 'ObjectExpression';
 }
 
 /**
@@ -219,7 +217,7 @@ function delegatesToDocument(name: string, member: EsNode): boolean {
     value = value.parent;
   }
 
-  return propertyName(value.parent) === name && Reflect.get(value.parent, 'value') === value;
+  return propertyName(value.parent) === name;
 }
 
 /** Whether one node of the file reads the rendered template. */
@@ -232,7 +230,7 @@ function readsTemplate(node: EsNode, readWords = TEMPLATE_READ_WORDS): boolean {
 
   const { parent } = node;
 
-  if (isMemberExpression(parent) && parent.property === node && isIdentifier(parent.object) && parent.object.name === 'By') {
+  if (isMemberExpression(parent) && isIdentifier(parent.object) && parent.object.name === 'By') {
     return BY_PREDICATES.has(name);
   }
 
@@ -278,7 +276,7 @@ function isGlobalDocument(context: RuleContext, node: EsNode): boolean {
 function injectsDocument(node: EsNode): boolean {
   const { parent } = node;
 
-  if (!isIdentifier(node) || node.name !== 'DOCUMENT' || !isCallExpression(parent) || parent.callee === node) {
+  if (!isIdentifier(node) || node.name !== 'DOCUMENT' || !isCallExpression(parent)) {
     return false;
   }
 
@@ -308,8 +306,8 @@ function statementOf(node: EsNode): EsNode {
 
 /** Whether a `template:` value renders something: anything but an empty string. */
 function rendersMarkup(value: EsNode): boolean {
-  const text: unknown = value.type === 'Literal' ? Reflect.get(value, 'value') : undefined;
-  const quasis: unknown = value.type === 'TemplateLiteral' ? Reflect.get(value, 'quasis') : undefined;
+  const text: unknown = Reflect.get(value, 'value');
+  const quasis: unknown = Reflect.get(value, 'quasis');
   const blankTemplate =
     Array.isArray(quasis) && quasis.length === 1 && Reflect.get(Object(Reflect.get(Object(quasis[0]), 'value')), 'raw') === '';
 
@@ -383,6 +381,6 @@ export function templateFreeListeners(
 
   return {
     ...(domAccess ? { Identifier: readOf, 'MemberExpression > Literal.property': readOf } : {}),
-    ...(templateRendering || testComponent ? { Property: templateOf } : {}),
+    Property: templateOf,
   };
 }

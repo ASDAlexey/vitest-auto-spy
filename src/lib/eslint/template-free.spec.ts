@@ -71,10 +71,45 @@ describe('prefer-render-shallow, { templates: "never" } on a whole spec', () => 
     expect(reads('const doc = TestBed.inject(DOCUMENT);')).toEqual(['`DOCUMENT`']);
     expect(reads('const doc = inject(DOCUMENT);')).toEqual(['`DOCUMENT`']);
     expect(reads('const doc = injectSpy(DOCUMENT);')).toEqual(['`DOCUMENT`']);
+    expect(reads('TestBed.inject(Api);\ninject(Router);')).toEqual([]);
     expect(reads('TestBed.configureTestingModule({ providers: [{ provide: DOCUMENT, useValue: fake }] });')).toEqual([]);
     expect(reads('const document = fakeDocument();\ndocument.title;')).toEqual([]);
     expect(reads('win.document;\nconst x = { document: 1 };\nlog(DOCUMENT);\nDOCUMENT();\nnew Holder(DOCUMENT);')).toEqual([]);
     expect(reads("strategies.By;\nconst By = 1;\nrow['id'];")).toEqual([]);
+  });
+
+  it('reports a By query on a line of its own', () => {
+    expect(reads('const rows = query(By.all());')).toEqual(['`By`']);
+  });
+
+  it('reports once per statement, wherever the statement sits', () => {
+    const code = [
+      'beforeEach(() => {',
+      '  el.classList;',
+      '  el.textContent;',
+      '});',
+      'class Static { static { el.classList; el.textContent; } }',
+      'switch (mode) { case 1: el.classList; el.textContent; }',
+      'class Fields { a = el.classList; b = el.textContent; }',
+      'run(() => el.classList, () => el.textContent);',
+      "for (const item of host.querySelectorAll('li')) item.classList;",
+      'run(host.textContent, (text = host.innerText) => text);',
+    ].join('\n');
+
+    expect(verify(code).map(({ line, message }) => [line, message.split(' ')[0]])).toStrictEqual([
+      [2, '`classList`'],
+      [3, '`textContent`'],
+      [5, '`classList`'],
+      [5, '`textContent`'],
+      [6, '`classList`'],
+      [6, '`textContent`'],
+      [7, '`classList`'],
+      [7, '`textContent`'],
+      [8, '`classList`'],
+      [8, '`textContent`'],
+      [9, '`querySelectorAll`'],
+      [10, '`textContent`'],
+    ]);
   });
 
   it('reports a component declared with markup, and a template handed to a shallow render', () => {
@@ -86,6 +121,7 @@ describe('prefer-render-shallow, { templates: "never" } on a whole spec', () => 
       "renderShallow(CardComponent, { template: '<p>{{ total }}</p>' });",
       'prepareShallow(CardComponent, { template: `<p></p>` });',
       "renderShallow(CardComponent, { template: '' });",
+      'renderShallow(CardComponent, { template: `${markup}` });',
     ].join('\n');
 
     expect(verify(code).map((message) => [message.line, message.message.slice(0, 20)])).toEqual([
@@ -93,6 +129,7 @@ describe('prefer-render-shallow, { templates: "never" } on a whole spec', () => 
       [2, 'This `@Component` re'],
       [5, '`template:` puts mar'],
       [6, '`template:` puts mar'],
+      [8, '`template:` puts mar'],
     ]);
   });
 
@@ -122,11 +159,13 @@ describe('prefer-render-shallow, { templates: "never" } on a whole spec', () => 
       'prepareShallow(Card, { keepTemplate: enabled });',
       'renderShallow(Card, { nested: { keepTemplate: true } });',
     ].join('\n');
+    const messages = verify(code);
 
-    expect(findings(verify(code))).toStrictEqual([
+    expect(findings(messages)).toStrictEqual([
       [4, 'keepTemplate'],
       [5, 'keepTemplate'],
     ]);
+    expect(messages[0]?.message).toContain('`keepTemplate: true` puts the real template back');
   });
 
   it('keeps a directive harness file legal, DOM reads included', () => {
