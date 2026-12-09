@@ -5,7 +5,7 @@ description: Write Angular component specs that never read markup - assert on si
 
 # Testing without the DOM
 
-Use `renderShallow` to test Angular component behavior without checking markup. Call the component
+Use `renderShallow` to test Angular component behavior without checking markup. Call its methods
 and assert on its signals, outputs, and service calls. Leave markup checks to end-to-end tests.
 
 ```ts
@@ -56,8 +56,8 @@ The component subscribes to `CartService.load()` in `ngOnInit`. It has a `total`
   runs `ngOnInit`. Without the option, `ngOnInit` has already run when `renderShallow` returns.
 - **`provideAutoSpy(CartService)`** puts a spy of `CartService` into dependency injection.
   **`injectSpy(CartService)`** gets that spy back, typed.
-- **`nextWith(items)`** makes `load()` return an `Observable` that emits `items`. It needs the
-  [RxJS](/runtimes/rxjs) entry, imported once in the setup file below. **`resolveWith()`** makes
+- **`nextWith(items)`** makes `load()` return an `Observable` that emits `items`. It needs
+  `import 'vitest-auto-spy/rxjs'` once, in the setup file below ([RxJS](/runtimes/rxjs)). **`resolveWith()`** makes
   `remove()` resolve.
 
 ## Set up the test file
@@ -109,25 +109,33 @@ export default [
 ];
 ```
 
+`templates` takes two values:
+
+- `'as-needed'` (the default) reports `TestBed.createComponent` in a file that never touches the
+  rendered DOM (no `nativeElement`, `By.css` and the like). That render is wasted, so use
+  `renderShallow`.
+- `'never'`, used here, reports every DOM read and every real template, in every spec except
+  [directive specs](#test-a-directive).
+
 Start with `'warn'` while you migrate existing specs. Switch to `'error'` once they are clean, so CI
 blocks new DOM reads.
 
-Without the `categories` option, the rule checks all three categories:
+With `'never'` and no `categories` option, the rule checks all three categories:
 
 - `'dom-access'`: DOM reads, such as `nativeElement`, `By.*`, `document`, or `inject(DOCUMENT)`.
-- `'template-rendering'`: `TestBed.createComponent`, or `template` and `keepTemplate: true` in
-  inline options passed to `renderShallow` or `prepareShallow`.
+- `'template-rendering'`: `TestBed.createComponent`, or a `template` or `keepTemplate: true` option
+  written as an object literal in a `renderShallow` call (`prepareShallow` too).
 - `'test-component'`: a `@Component` with markup declared in the spec.
 
-To enable only some checks, pass `{ templates: 'never', categories: ['dom-access'] }`, for example.
-This setting reports only DOM reads. To set different lists for different folders, use the
-[flat config example](/utilities/eslint-rules#prefer-render-shallow).
+To enable only some checks, list them: `{ templates: 'never', categories: ['dom-access'] }` reports
+only DOM reads. To give each folder its own list, add one config block per folder, as in the
+[example in the rule reference](/utilities/eslint-rules#prefer-render-shallow).
 
-**Expect to rewrite some tests.** One project rewrote 18 of 40 tests in a component spec, and its
-coverage fell from 100 % to 95.7 %. Code that only the template reached no longer runs. For example,
-a method that starts with `if (!this.table()) return;`, where `table = viewChild(MatTable)`, now
-always returns early, because a blank template has no `MatTable`. Those lines really are untested
-now; only a spec that renders the template, or an e2e test, covers them again.
+**Expect to rewrite some tests.** A blank template has no `viewChild` targets, so code that depends
+on them stops running. For example, a method that starts with `if (!this.table()) return;`, where
+`table = viewChild(MatTable)`, now always returns early. Those lines are now untested. Only an
+e2e test or a spec that keeps the template covers them again; see
+[When you still need the template](#when-you-still-need-the-template). How many tests and how much coverage this cost one project: [Behind the `prefer-render-shallow` rule](/core/performance#behind-the-prefer-render-shallow-rule).
 
 ## Assert on the component instead of the DOM
 
@@ -145,13 +153,16 @@ now; only a spec that renders the template, or an e2e test, covers them again.
 A directive attaches to an element, so something has to render one. `createDirectiveHost` builds a
 host component for it; `scope` lists what the host template imports.
 
-In a file that imports `createDirectiveHost` from `vitest-auto-spy/angular`, the rule allows
-`TestBed.createComponent`, DOM reads and test components with markup, so you can check the element
-the directive changes. A local helper with the same name does not count. Inline `keepTemplate: true`
-is still reported when `'template-rendering'` is on.
+The rule makes an exception for directive specs. If a file imports `createDirectiveHost` from
+`vitest-auto-spy/angular`, the rule does not report `TestBed.createComponent`, DOM reads or test
+components with markup anywhere in that file. So you can check the element the directive changes.
+Only `renderShallow(X, { keepTemplate: true })` is still reported there, when `'template-rendering'`
+is on.
 
 ```ts
+// highlight.directive.spec.ts
 import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
 import { createDirectiveHost, findDirective } from 'vitest-auto-spy/angular';
 
 import { HighlightDirective } from './highlight.directive';
@@ -162,13 +173,17 @@ const Host = createDirectiveHost({
   props: { color: 'yellow' },
 });
 
-TestBed.configureTestingModule({ imports: [Host] });
+describe('HighlightDirective', () => {
+  it('paints the host element', () => {
+    TestBed.configureTestingModule({ imports: [Host] });
 
-const fixture = TestBed.createComponent(Host);
-fixture.detectChanges();
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
 
-expect(findDirective(fixture, HighlightDirective).appHighlight()).toBe('yellow');
-expect(fixture.nativeElement.querySelector('p').style.backgroundColor).toBe('yellow');
+    expect(findDirective(fixture, HighlightDirective).appHighlight()).toBe('yellow');
+    expect(fixture.nativeElement.querySelector('p').style.backgroundColor).toBe('yellow');
+  });
+});
 ```
 
 More options: [a host for a directive](/adapters/angular#a-host-for-a-directive-under-test).

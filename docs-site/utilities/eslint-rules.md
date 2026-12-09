@@ -27,7 +27,17 @@ one fix. It ends with `Docs:` and a link to the rule's section below. The link i
 Each section below follows the same order:
 
 1. The first line: default severity, whether there is a fix, and whether the rule needs type
-   information.
+   information. Its terms:
+   - **`--fix`**: `eslint --fix` rewrites the code for you.
+   - **suggestion**: your editor offers the rewrite as a quick fix, and you accept it one report at a
+     time. `eslint --fix` never applies it.
+   - **no fix**: you change the code yourself.
+   - **syntax only**: the rule reads the spec file alone, so it works without type information
+     (`parserOptions.project`).
+   - **syntax and scope only**: the same, and the rule also checks where each name in the file is
+     declared.
+   - **needs types**: the rule needs `parserOptions.project`; see
+     [type information](/utilities/eslint-plugin#_3-type-information-is-optional-and-one-rule-wants-it).
 2. What the rule reports, and why that is a problem.
 3. A ❌ example and a ✅ example.
 4. **Options**, **How to fix** and **When to disable**.
@@ -3518,12 +3528,17 @@ const { fixture } = renderShallow(CartPage); // ✅
 // inputs, signals, lifecycle hooks and DI all stay
 ```
 
-**Options.** With `templates: 'never'`, the rule bans templates instead of reporting unused renders.
+**Options.** `templates: 'never'` turns the rule from a cost report into a ban on DOM reads and real
+templates. Set the severity to `'error'` if the ban should fail the lint run. With `'never'`,
 `categories` picks which of three checks run: `'dom-access'` (DOM reads), `'template-rendering'` (real
-renders) and `'test-component'` (test components with markup). Each folder can have its own list. In the example below,
-every spec gets all three checks at `error` level, because `categories` is not set. The
-`tests/legacy/` block comes last and lists only `'dom-access'`, so specs there get only DOM-read
-warnings.
+renders) and `'test-component'` (test components with markup).
+
+To give a folder its own list, add a block for that folder **after** the general one. ESLint does not
+merge the two blocks. For a file both match, it takes the severity and options from the later block
+alone, so repeat `templates: 'never'` there. In this example every spec gets all three checks at
+`error`, because the first block sets no `categories`. Specs under `tests/legacy/` get only DOM-read
+reports, at `warn`. One exception: in a file that imports `createDirectiveHost`, the rule reports only
+`keepTemplate: true`; see **How it decides** below.
 
 ```js
 // eslint.config.mjs
@@ -3550,13 +3565,10 @@ export default [
 ];
 ```
 
-When globs overlap, as they do here, put the narrower block last. For a file both blocks match, ESLint takes the whole rule setting, severity and options, from the
-later block, so repeat `templates: 'never'` there.
-
-| Option       | Type                                        | Default              | Meaning                                                                                                                                                                       |
-| ------------ | ------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `templates`  | `'as-needed'` \| `'never'`                  | `'as-needed'`        | `'as-needed'` reports `TestBed.createComponent` if the spec never reads the template. `'never'` applies the selected restrictions whether or not the spec reads the template. |
-| `categories` | Array of unique values from the table below | All three categories | Applies only with `templates: 'never'`. An empty array `[]` produces no reports in this mode.                                                                                 |
+| Option       | Type                                        | Default              | Meaning                                                                                                                                                                               |
+| ------------ | ------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `templates`  | `'as-needed'` \| `'never'`                  | `'as-needed'`        | `'as-needed'` reports `TestBed.createComponent` if the spec never reads the template. `'never'` reports every category listed in `categories`, even when the spec reads the template. |
+| `categories` | Array of unique values from the table below | All three categories | Applies only with `templates: 'never'`. With `[]`, the rule reports nothing.                                                                                                          |
 
 | Category               | What the rule reports                                                                                                                |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -3564,8 +3576,8 @@ later block, so repeat `templates: 'never'` there.
 | `'template-rendering'` | `TestBed.createComponent`, plus `template` and `keepTemplate: true` in inline options passed to `renderShallow` or `prepareShallow`. |
 | `'test-component'`     | A `@Component` with markup (`template` or `templateUrl`) declared in the spec.                                                       |
 
-ESLint validates `categories` in both modes and rejects duplicate or unknown entries. In `'as-needed'`
-mode, the list does not change what the rule reports, even when the list is empty.
+In `'as-needed'` mode, `categories` has no effect. ESLint still validates the list: a duplicate or
+unknown entry is a config error.
 
 For `'template-rendering'`, the rule reads only the options object written directly in the `renderShallow` or `prepareShallow` call. The rule skips
 literal empty templates, such as `{ template: '' }`, but does not evaluate expressions. Quoted keys
@@ -3624,9 +3636,10 @@ api = injectSpy(Api);
 
 - The literal may hold only `providers` and `imports`, and `imports` must list the component. The
   component is dropped from it.
-- Only bare `v = injectSpy(…)` reads may sit between the two calls; they move below the render.
-- A `fixture.detectChanges()` right under the render is absorbed. Without one, the call gets
-  `detectChanges: false`, so nothing renders earlier than before.
+- Only plain `v = injectSpy(…)` assignments may sit between the two calls; they move below the render.
+- A `fixture.detectChanges()` right under the render is removed, because `renderShallow` runs the first
+  change detection itself. Without one, the call gets
+  `detectChanges: false`, so the component renders at the same point as before.
 - The import merges into an existing `vitest-auto-spy/angular` import.
 - Any other shape gets the report without an edit: a chained `compileComponents()`, a key
   `renderShallow` spells differently, a configured spy between the calls, a comment the edit would
@@ -3651,55 +3664,24 @@ than reads (the key of `{ getAttribute: 'nope' }`, a field or method of a fake c
 member) read nothing, so they do not silence the file. A destructuring `const { nativeElement } =
 fixture` and a computed `el['textContent']` are reads and do.
 
-**Why the whole file.** A component spec often keeps the fixture in a `let`, fills it in `beforeEach`
-and reads `debugElement` three helpers away. Following one variable would miss those, and a rule that
-reports half of them is worse than none. So the rule **under-reports by design**: it never claims a
-spec reads nothing when it does.
+In a `DOCUMENT` stand-in, a key that only passes the call on to the same method of the real document,
+such as `querySelector: document.querySelector.bind(document)`, is not a read. A bare
+`document.querySelector('.row')` is.
 
-**One shape is subtracted first.** A spec that swaps `location` or `defaultView` provides a
-`DOCUMENT` stand-in that delegates the rest to the real document:
-`querySelector: document.querySelector.bind(document)`. Every key it copies is one of the words
-above, which silenced the rule on exactly the file it exists for. Only the `name: document.name`
-shape is dropped, and only where the two names match: that is a delegation and nothing else. A bare
-`document.querySelector('.row')` still counts, because that is how a fixture attached to the document
-is read.
+**Under `{ templates: 'never' }`**, DOM reads do not silence the rule. One import does: a file that
+imports `createDirectiveHost` from `vitest-auto-spy/angular` gets no reports for DOM reads,
+`TestBed.createComponent`, local `@Component` markup or the inline `template` option. A renamed
+import such as `import { createDirectiveHost as createHost } from 'vitest-auto-spy/angular'` counts
+even without a call. `import type`, your own function with the same name, or the same name from
+another package does not. The exemption has one gap: `renderShallow(X, { keepTemplate: true })` is still reported when
+`'template-rendering'` is on.
 
-**Under `{ templates: 'never' }`**, reading the DOM does not suppress rendering reports. A named value
-import of `createDirectiveHost` from `vitest-auto-spy/angular` triggers a file-wide exemption. For
-example, `import { createDirectiveHost as createHost } from 'vitest-auto-spy/angular'` counts even
-without a call. A type-only import, a local helper, or an import of the same name from another
-package does not count.
+**The cost of `'never'`.** Code that only the template reaches stops running, such as a method that
+returns early without its `viewChild`. Expect some tests to fail and line coverage to drop; no
+coverage setting hides those lines.
 
-The exemption skips DOM reads, `TestBed.createComponent`, local `@Component` markup, and the inline
-`template` option. The rule still reports inline `keepTemplate: true` on `renderShallow` or
-`prepareShallow` when `'template-rendering'` is enabled.
-
-**Know the cost of `'never'`.** On one project, `'never'` turned **18 of 40** tests in a component
-spec red, and coverage fell from **100 % to 95.7 %**. Nothing was excluded from the report: with
-`templateUrl` the compiled template maps back to the `.html`, which a `*.ts` coverage glob never
-matched. What stopped running was ordinary TypeScript: the body of a method whose entry condition is
-a `viewChild` the template supplies. That code is the component's own, so no coverage setting hides
-it. A project that takes this option gives up a 100 % line threshold on its components.
-
-**Why a suggestion and not `--fix`.** `renderShallow` calls `configureTestingModule` itself, adds
-`NO_ERRORS_SCHEMA` and runs the first change detection. That is the right module for a spec that reads
-no markup, but not the module the file had. A bare `TestBed.createComponent(X)` →
-`renderShallow(X).fixture` swap kept the spec's own `configureTestingModule` in front of it and every
-`injectSpy` between the two. Applied to 49 files, it broke 17 with _Cannot configure the test module
-when the test module has already been instantiated_, and rendered early wherever no
-`fixture.detectChanges()` followed. `--fix` runs unattended across a repository; a suggestion is
-accepted one call at a time, with the diff in front of you.
-
-**How much it saves.** On a leaf component, nothing: the two renders measure about the same, and
-`overrideComponent` forces a JIT recompile the leaf did not pay before. The deeper the child tree,
-the more it saves. Blanking the template alone is worth about **3.8×** on a component with 100
-children. The measurements are on the [Performance](/core/performance) page.
-
-**Severity.** `warn` in `recommended`. You can raise it in your own config, as in the example above. It is graded on the _kind_ of finding. Every other rule
-names something wrong or dead; this one names a file that could render more cheaply, which is a
-choice your project makes, not a defect. At `error` the plugin would force that choice: **491
-findings across 398 of one project's 1759 spec files**, a first run everyone would answer with a
-`warn` of their own. `off` would be the same mistake from the other end.
+Why the rule reads the whole file, why it offers a suggestion and not `--fix`, why it is `warn`, and
+what it measured: [Behind the `prefer-render-shallow` rule](/core/performance#behind-the-prefer-render-shallow-rule).
 ::::
 
 ## prefer-set-inputs

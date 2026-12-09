@@ -1765,3 +1765,49 @@ file carried its own copy of the adapter registries. Even `require('vitest-auto-
 `require('vitest-auto-spy/node')` failed with "Observable spies require rxjs": two bundles, two
 disconnected registries. CommonJS now ships only where `require()` works and needs no second entry:
 `vitest-auto-spy/node` and `vitest-auto-spy/eslint-plugin`.
+
+### Behind the `prefer-render-shallow` rule
+
+The [rule's reference](/utilities/eslint-rules#prefer-render-shallow) says what it reports. This
+section says why it works that way and what it was measured on.
+
+**Why the whole file.** The rule looks for DOM reads anywhere in the file, not on the fixture the call
+returned. A component spec often keeps the fixture in a `let`, fills it in `beforeEach` and reads
+`debugElement` three helpers away. Following one variable would miss those, and a rule that reports
+half of them is worse than none. So the rule **under-reports by design**: it never claims a spec reads
+nothing when it does.
+
+**Why a delegating `DOCUMENT` stand-in does not count.** A spec that swaps `location` or
+`defaultView` provides a `DOCUMENT` stand-in that delegates the rest to the real document:
+`querySelector: document.querySelector.bind(document)`. Every key it copies is one of the DOM-read
+words, which silenced the rule on exactly the file it exists for. Only the `name: document.name`
+shape is dropped, and only where the two names match: that is a delegation and nothing else. A bare
+`document.querySelector('.row')` still counts, because that is how a fixture attached to the document
+is read.
+
+**What `'never'` cost on one project.** `'never'` turned **18 of 40** tests in a component spec red,
+and coverage fell from **100 % to 95.7 %**. Nothing was excluded from the report: with `templateUrl`
+the compiled template maps back to the `.html`, which a `*.ts` coverage glob never matched. What
+stopped running was ordinary TypeScript: the body of a method whose entry condition is a `viewChild`
+the template supplies. That code is the component's own, so no coverage setting hides it. A project
+that takes this option gives up a 100 % line threshold on its components.
+
+**Why a suggestion and not `--fix`.** `renderShallow` calls `configureTestingModule` itself, adds
+`NO_ERRORS_SCHEMA` and runs the first change detection. That is the right module for a spec that
+reads no markup, but not the module the file had. A bare `TestBed.createComponent(X)` →
+`renderShallow(X).fixture` swap kept the spec's own `configureTestingModule` in front of it and every
+`injectSpy` between the two. Applied to 49 files, it broke 17 with _Cannot configure the test module
+when the test module has already been instantiated_, and rendered early wherever no
+`fixture.detectChanges()` followed. `--fix` runs unattended across a repository; a suggestion is
+accepted one call at a time, with the diff in front of you.
+
+**How much it saves.** On a leaf component, nothing: the two renders measure about the same, and
+`overrideComponent` forces a JIT recompile the leaf did not pay before. The deeper the child tree,
+the more it saves. Blanking the template alone is worth about **3.8×** on a component with 100
+children. The table is in [Rendering the child subtree](#_2-rendering-the-child-subtree).
+
+**Why `warn`.** The severity is graded on the _kind_ of finding. Every other rule names something
+wrong or dead; this one names a file that could render more cheaply, which is a choice your project
+makes, not a defect. At `error` the plugin would force that choice: **491 findings across 398 of one
+project's 1759 spec files**, a first run everyone would answer with a `warn` of their own. `off` would
+be the same mistake from the other end.
