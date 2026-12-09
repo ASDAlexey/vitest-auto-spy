@@ -145,6 +145,7 @@ describe('the guard on a stand-in console', () => {
 
   afterEach(() => {
     // Only a guard this block armed comes off: the one on the real console belongs to the blocks below.
+    // Tests here must not stop the guard themselves: a teardown after this one would stop the real console's.
     if (globalThis.__vitestAutoSpyStrayConsole__ !== armedForRealConsole) {
       stopGuardingConsole();
     }
