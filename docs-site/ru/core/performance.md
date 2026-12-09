@@ -1350,7 +1350,7 @@ README бенчмарка Angular-рендера описывает методи
 | `vitest-auto-spy/angular/diagnostics`            |      8,2 кБ |
 | `vitest-auto-spy/angular/matchers`               |      3,2 кБ |
 | `vitest-auto-spy/react` / `/vue` / `/svelte`     |     32,8 кБ |
-| `vitest-auto-spy/setup`                          |     32,6 кБ |
+| `vitest-auto-spy/setup`                          |     32,7 кБ |
 | `vitest-auto-spy/node`                           |     32,1 кБ |
 | `vitest-auto-spy/dom-stubs`                      |     13,6 кБ |
 | `vitest-auto-spy/rxjs`                           |      3,2 кБ |
