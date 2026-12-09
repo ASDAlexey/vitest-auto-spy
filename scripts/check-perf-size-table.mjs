@@ -13,10 +13,11 @@
 //
 // Usage:
 //   node scripts/check-perf-size-table.mjs          # exit 1 when a figure differs from dist/
-//   node scripts/check-perf-size-table.mjs --write  # rewrite the figures from dist/
+//   node scripts/check-perf-size-table.mjs --write  # rewrite the figures from dist/, then regenerate llms
+import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { argv, exit, stderr, stdout } from 'node:process';
+import { argv, execPath, exit, stderr, stdout } from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { measureDist } from './size-entries.mjs';
@@ -156,6 +157,7 @@ function processPage(page) {
 }
 
 let failed = false;
+let rewrote = false;
 
 for (const page of PAGES) {
   const { problems, structural, text } = processPage(page);
@@ -164,6 +166,7 @@ for (const page of PAGES) {
   if (write && structural.length === 0) {
     if (text !== readFileSync(page.file, 'utf8')) {
       writeFileSync(page.file, text);
+      rewrote = true;
       stdout.write(`check-perf-size-table: rewrote ${path}\n`);
     }
 
@@ -173,6 +176,15 @@ for (const page of PAGES) {
   if (problems.length + structural.length > 0) {
     failed = true;
     stderr.write(`${[...structural, ...problems].join('\n')}\n`);
+  }
+}
+
+// llms-full.txt embeds these pages, so `llms:check` would fail next otherwise.
+if (rewrote) {
+  const llms = spawnSync(execPath, [join(repoRoot, 'scripts/generate-llms-txt.mjs')], { cwd: repoRoot, stdio: 'inherit' });
+
+  if (llms.status !== 0) {
+    exit(llms.status ?? 1);
   }
 }
 
