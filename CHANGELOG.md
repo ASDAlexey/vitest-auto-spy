@@ -10,6 +10,8 @@ The latest released version here must always match the one published on
 
 ## [Unreleased]
 
+## [5.75.0] - 2026-12-09
+
 ### Added
 
 - ESLint: `prefer-render-shallow` with `templates: 'never'` accepts an optional `categories` list. Select `'dom-access'`, `'template-rendering'`, or `'test-component'` to set different restrictions by file glob. Omit the list to keep all checks, or pass `[]` for none. ESLint validates the list in both modes and rejects duplicate entries. The list does not change reports in `templates: 'as-needed'`.
@@ -10704,7 +10706,8 @@ by hand there, in more than one place, by more than one person.
   `mockAccessorsProp`.
 - Dual ESM + CJS build with type declarations; 100% test coverage.
 
-[Unreleased]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.74.0...HEAD
+[Unreleased]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.75.0...HEAD
+[5.75.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.74.0...v5.75.0
 [5.74.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.73.0...v5.74.0
 [5.73.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.72.0...v5.73.0
 [5.72.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.71.0...v5.72.0
