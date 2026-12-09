@@ -72,7 +72,7 @@ const WAVES = [
       [stage('export-map:check')],
       [stage('llms:check')],
       [stage('docs:check')],
-      [stage('rule-counts:check')],
+      [stage('test:release-checks'), stage('rule-counts:check')],
       [stage('ru:check')],
       [stage('plugin:sync:check')],
       [stage('skill:check')],
