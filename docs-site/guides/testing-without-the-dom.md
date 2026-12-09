@@ -6,7 +6,8 @@ description: Write Angular component specs that never read markup - assert on si
 # Testing without the DOM
 
 Use `renderShallow` to test Angular component behavior without checking markup. Call its methods
-and assert on its signals, outputs, and service calls. Leave markup checks to end-to-end tests.
+and assert on its signals, outputs, and service calls. Leave markup checks to end-to-end tests. The
+example needs a small setup file, shown in [Set up the test file](#set-up-the-test-file).
 
 ```ts
 // cart-page.spec.ts
@@ -62,8 +63,8 @@ The component subscribes to `CartService.load()` in `ngOnInit`. It has a `total`
 
 ## Set up the test file
 
-The spec needs two lines of global setup: the RxJS entry for `nextWith`, and the signal matchers
-for `toHaveSignalValue`. Put them in one setup file:
+The spec needs two lines of global setup: `import 'vitest-auto-spy/rxjs'` for `nextWith`, and the
+signal matchers for `toHaveSignalValue`. Put them in one setup file:
 
 ```ts
 // src/test-setup.ts
@@ -111,11 +112,10 @@ export default [
 
 `templates` takes two values:
 
-- `'as-needed'` (the default) reports `TestBed.createComponent` in a file that never touches the
-  rendered DOM (no `nativeElement`, `By.css` and the like). That render is wasted, so use
-  `renderShallow`.
-- `'never'`, used here, reports every DOM read and every real template, in every spec except
-  [directive specs](#test-a-directive).
+- `'as-needed'` (the default): if a spec renders with `TestBed.createComponent` but never reads the
+  DOM, the full render is wasted, and the rule suggests `renderShallow`.
+- `'never'`, used here: the rule reports DOM reads and real renders in every spec. The three
+  categories are listed below. Directive specs are exempt; see [Test a directive](#test-a-directive).
 
 Start with `'warn'` while you migrate existing specs. Switch to `'error'` once they are clean, so CI
 blocks new DOM reads.
@@ -123,16 +123,18 @@ blocks new DOM reads.
 With `'never'` and no `categories` option, the rule checks all three categories:
 
 - `'dom-access'`: DOM reads, such as `nativeElement`, `By.*`, `document`, or `inject(DOCUMENT)`.
-- `'template-rendering'`: `TestBed.createComponent`, or a `template` or `keepTemplate: true` option
-  written as an object literal in a `renderShallow` call (`prepareShallow` too).
+- `'template-rendering'`: `TestBed.createComponent`, and a `template` or `keepTemplate: true` option
+  in a `renderShallow` call. [`prepareShallow`](/adapters/angular#the-same-options-in-every-test-—-prepareshallow) renders like `renderShallow` with options
+  shared by several tests, and its options are checked the same way. An options object kept in a
+  variable is not checked.
 - `'test-component'`: a `@Component` with markup declared in the spec.
 
 To enable only some checks, list them: `{ templates: 'never', categories: ['dom-access'] }` reports
 only DOM reads. To give each folder its own list, add one config block per folder, as in the
 [example in the rule reference](/utilities/eslint-rules#prefer-render-shallow).
 
-**Expect to rewrite some tests.** A blank template has no `viewChild` targets, so code that depends
-on them stops running. For example, a method that starts with `if (!this.table()) return;`, where
+**Expect to rewrite some tests.** In a blank template `viewChild` finds nothing, so code that
+depends on it stops running. For example, a method that starts with `if (!this.table()) return;`, where
 `table = viewChild(MatTable)`, now always returns early. Those lines are now untested. Only an
 e2e test or a spec that keeps the template covers them again; see
 [When you still need the template](#when-you-still-need-the-template). How many tests and how much coverage this cost one project: [Behind the `prefer-render-shallow` rule](/core/performance#behind-the-prefer-render-shallow-rule).
@@ -151,13 +153,12 @@ e2e test or a spec that keeps the template covers them again; see
 ## Test a directive
 
 A directive attaches to an element, so something has to render one. `createDirectiveHost` builds a
-host component for it; `scope` lists what the host template imports.
+host component for it. `scope` works like a component's `imports`: list the directive there.
 
 The rule makes an exception for directive specs. If a file imports `createDirectiveHost` from
 `vitest-auto-spy/angular`, the rule does not report `TestBed.createComponent`, DOM reads or test
 components with markup anywhere in that file. So you can check the element the directive changes.
-Only `renderShallow(X, { keepTemplate: true })` is still reported there, when `'template-rendering'`
-is on.
+The exemption does not cover `renderShallow(X, { keepTemplate: true })`: that call is still reported.
 
 ```ts
 // highlight.directive.spec.ts
@@ -182,11 +183,17 @@ describe('HighlightDirective', () => {
 
     expect(findDirective(fixture, HighlightDirective).appHighlight()).toBe('yellow');
     expect(fixture.nativeElement.querySelector('p').style.backgroundColor).toBe('yellow');
+
+    fixture.componentInstance.color = 'pink'; // typed from `props`
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('p').style.backgroundColor).toBe('pink');
   });
 });
 ```
 
-More options: [a host for a directive](/adapters/angular#a-host-for-a-directive-under-test).
+`findDirective(fixture, HighlightDirective)` returns the directive instance from the host. To change a
+host property after the first render, assign it on `fixture.componentInstance` and call
+`fixture.detectChanges()`. More options: [a host for a directive](/adapters/angular#a-host-for-a-directive-under-test).
 
 ## When you still need the template
 

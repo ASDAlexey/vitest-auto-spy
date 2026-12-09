@@ -7,7 +7,8 @@ description: Спеки Angular-компонентов, которые не чи
 
 Используйте `renderShallow`, чтобы проверить поведение Angular-компонента без разметки. Вызывайте
 методы компонента и проверяйте сигналы, выходы и вызовы сервисов. Проверку разметки оставьте
-сквозным тестам.
+сквозным тестам. Для примера нужен небольшой сетап-файл, он показан в разделе
+[Настроить сетап-файл](#set-up-the-test-file).
 
 ```ts
 // cart-page.spec.ts
@@ -63,8 +64,8 @@ describe('CartPage', () => {
 
 ## Настроить сетап-файл {#set-up-the-test-file}
 
-Спеке нужны две вещи, подключённые один раз на весь прогон: точка входа RxJS для `nextWith` и сигнальные матчеры для
-`toHaveSignalValue`. Положите их в один сетап-файл:
+Спеке нужны две строки, подключённые один раз на весь прогон: `import 'vitest-auto-spy/rxjs'` для
+`nextWith` и сигнальные матчеры для `toHaveSignalValue`. Положите их в один сетап-файл:
 
 ```ts
 // src/test-setup.ts
@@ -112,11 +113,10 @@ export default [
 
 У `templates` два значения:
 
-- `'as-needed'` (по умолчанию) сообщает о `TestBed.createComponent` в файле, который ни разу не
-  трогает отрендеренный DOM (нет `nativeElement`, `By.css` и подобного). Такой рендер напрасен,
-  используйте `renderShallow`.
-- `'never'`, как здесь, сообщает о каждом чтении DOM и каждом настоящем шаблоне в любой спеке,
-  кроме [спек директив](#test-a-directive).
+- `'as-needed'` (по умолчанию): если спека рендерит через `TestBed.createComponent`, но ни разу не
+  читает DOM, полный рендер не нужен, и правило предлагает `renderShallow`.
+- `'never'`, как здесь: правило сообщает о чтениях DOM и настоящих рендерах в любой спеке. Три
+  категории перечислены ниже. Спеки директив — исключение; см. [Проверить директиву](#test-a-directive).
 
 Пока переписываете существующие спеки, оставьте `'warn'`. Когда они станут чистыми, переключите на
 `'error'`, чтобы CI не пропускал новые чтения DOM.
@@ -124,18 +124,20 @@ export default [
 При `'never'` без опции `categories` правило проверяет все три категории:
 
 - `'dom-access'`: чтения DOM, например `nativeElement`, `By.*`, `document` или `inject(DOCUMENT)`;
-- `'template-rendering'`: `TestBed.createComponent`, а также опция `template` или `keepTemplate: true`,
-  записанная объектом-литералом прямо в вызове `renderShallow` (и `prepareShallow`);
+- `'template-rendering'`: `TestBed.createComponent`, а также опция `template` или `keepTemplate: true`
+  в вызове `renderShallow`. [`prepareShallow`](/ru/adapters/angular#the-same-options-in-every-test-—-prepareshallow) рендерит так же, как `renderShallow`, с
+  общими опциями для нескольких тестов, и его опции проверяются так же. Объект опций из переменной не
+  проверяется;
 - `'test-component'`: `@Component` с разметкой, объявленный в спеке.
 
 Чтобы включить только часть проверок, перечислите их: `{ templates: 'never', categories: ['dom-access'] }`
 сообщает только о чтениях DOM. Чтобы задать каждой папке свой список, добавьте по блоку конфига на папку, как в
 [примере в справочнике правила](/ru/utilities/eslint-rules#prefer-render-shallow).
 
-**Часть тестов придётся переписать.** В пустом шаблоне нет целей для `viewChild`, поэтому код, который
-от них зависит, перестаёт выполняться. Например, метод, который начинается с
+**Часть тестов придётся переписать.** В пустом шаблоне `viewChild` ничего не находит, поэтому код,
+который от него зависит, перестаёт выполняться. Например, метод, который начинается с
 `if (!this.table()) return;`, где `table = viewChild(MatTable)`, теперь всегда выходит сразу. Эти
-строки теперь не проверяются. Покрыть их снова может только e2e-тест или спека, которая
+строки больше не покрыты тестами. Покрыть их снова может только e2e-тест или спека, которая
 оставляет шаблон; см. [Когда шаблон всё-таки нужен](#when-you-still-need-the-template). Сколько тестов и покрытия это стоило
 одному проекту — в разделе
 [Как устроено правило `prefer-render-shallow`](/ru/core/performance#behind-the-prefer-render-shallow-rule).
@@ -154,13 +156,13 @@ export default [
 ## Проверить директиву {#test-a-directive}
 
 Директива прикрепляется к элементу, поэтому элемент кто-то должен отрендерить. `createDirectiveHost`
-строит для неё хост-компонент; в `scope` перечислено то, что импортирует шаблон хоста.
+строит для неё хост-компонент. `scope` работает как `imports` компонента: перечислите там директиву.
 
 Для спек директив правило делает исключение. Если файл импортирует `createDirectiveHost` из
 `vitest-auto-spy/angular`, правило не сообщает о `TestBed.createComponent`, чтении DOM и тестовых
 компонентах с разметкой во всём этом файле. Поэтому можно проверить элемент, который меняет
-директива. Сообщение остаётся только о `renderShallow(X, { keepTemplate: true })`, если включена
-категория `'template-rendering'`.
+директива. Исключение не распространяется на `renderShallow(X, { keepTemplate: true })`: об этом вызове правило
+сообщает.
 
 ```ts
 // highlight.directive.spec.ts
@@ -185,11 +187,17 @@ describe('HighlightDirective', () => {
 
     expect(findDirective(fixture, HighlightDirective).appHighlight()).toBe('yellow');
     expect(fixture.nativeElement.querySelector('p').style.backgroundColor).toBe('yellow');
+
+    fixture.componentInstance.color = 'pink'; // тип берётся из `props`
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('p').style.backgroundColor).toBe('pink');
   });
 });
 ```
 
-Остальные опции: [хост для директивы](/ru/adapters/angular#a-host-for-a-directive-under-test).
+`findDirective(fixture, HighlightDirective)` возвращает экземпляр директивы с хоста. Чтобы сменить
+свойство хоста после первого рендера, присвойте его в `fixture.componentInstance` и вызовите
+`fixture.detectChanges()`. Остальные опции: [хост для директивы](/ru/adapters/angular#a-host-for-a-directive-under-test).
 
 ## Когда шаблон всё-таки нужен {#when-you-still-need-the-template}
 

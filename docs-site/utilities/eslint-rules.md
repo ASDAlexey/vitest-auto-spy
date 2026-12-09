@@ -7,7 +7,11 @@ description: One section per rule of the ESLint plugin - what it reports, a befo
 
 This page has one section per rule of the [ESLint plugin](/utilities/eslint-plugin). Open it when a
 report arrives: each section shows what the rule reports, a before/after example, the options, and
-when to turn the rule off. Every section has a stable anchor, so a config can link to it:
+when to turn the rule off. Setup, the `files` glob and the recipe for a large existing project are on
+the [plugin page](/utilities/eslint-plugin).
+
+Each section has a fixed link: the page address, `#` and the rule name. You can paste it as a comment
+next to the rule in your config, so the next reader finds the explanation:
 
 ```js
 // eslint.config.js
@@ -17,12 +21,9 @@ when to turn the rule off. Every section has a stable anchor, so a config can li
 }
 ```
 
-Setup, the `files` glob and the recipe for a large existing project are on the
-[plugin page](/utilities/eslint-plugin).
-
 Every message names what the rule found in your file, says in one sentence why it breaks, and gives
-one fix. It ends with `Docs:` and a link to the rule's section below. The link is also the rule's
-`meta.docs.url`, so your editor links the rule name to it.
+one fix. It ends with `Docs:` and a link to the rule's section below. Your editor shows the same link
+on the rule name.
 
 Each section below follows the same order:
 
@@ -44,9 +45,7 @@ Each section below follows the same order:
 5. **How it decides**, collapsed: the exact matching, the evidence behind the rule, and why it has
    its severity. Open it when the rule surprises you.
 
-<!-- The id is frozen on purpose: configs already point at #the-twenty-five-rules. Keep it when the rule count changes. -->
-
-## The sixty-one rules {#the-twenty-five-rules}
+## The sixty-one rules {#all-rules}
 
 The rules are grouped by subject, as on the [plugin page](/utilities/eslint-plugin#rules). Every
 rule is `error` except fourteen.
@@ -3528,17 +3527,20 @@ const { fixture } = renderShallow(CartPage); // ✅
 // inputs, signals, lifecycle hooks and DI all stay
 ```
 
-**Options.** `templates: 'never'` turns the rule from a cost report into a ban on DOM reads and real
-templates. Set the severity to `'error'` if the ban should fail the lint run. With `'never'`,
-`categories` picks which of three checks run: `'dom-access'` (DOM reads), `'template-rendering'` (real
-renders) and `'test-component'` (test components with markup).
+**Options.** By default the rule is a speed tip. `templates: 'never'` turns it into a ban: it reports
+DOM reads and real renders of a template even in a spec that reads the DOM. `categories` picks which
+of three checks the ban runs (all three by default): `'dom-access'` (DOM reads),
+`'template-rendering'` (real renders) and `'test-component'` (test components with markup). Set the
+severity to `'error'` if the ban should fail the lint run.
 
-To give a folder its own list, add a block for that folder **after** the general one. ESLint does not
-merge the two blocks. For a file both match, it takes the severity and options from the later block
-alone, so repeat `templates: 'never'` there. In this example every spec gets all three checks at
-`error`, because the first block sets no `categories`. Specs under `tests/legacy/` get only DOM-read
-reports, at `warn`. One exception: in a file that imports `createDirectiveHost`, the rule reports only
-`keepTemplate: true`; see **How it decides** below.
+To give one folder its own `categories`, add a second block for that folder **after** the general
+one. Rule options are not merged between blocks. For a file that matches both, ESLint uses only the
+later block's severity and options, so repeat `templates: 'never'` there. `plugins` and
+`languageOptions` from the first block still apply to that file, so the second block needs only
+`files` and `rules`. The result of this example:
+
+- specs under `tests/legacy/` get only DOM-read reports, at `warn`;
+- every other spec gets all three checks at `error`.
 
 ```js
 // eslint.config.mjs
@@ -3556,8 +3558,6 @@ export default [
   },
   {
     files: ['tests/legacy/**/*.spec.ts'],
-    languageOptions: { parser: tsParser },
-    plugins: { 'vitest-auto-spy': autoSpy },
     rules: {
       'vitest-auto-spy/prefer-render-shallow': ['warn', { templates: 'never', categories: ['dom-access'] }],
     },
@@ -3565,39 +3565,48 @@ export default [
 ];
 ```
 
-| Option       | Type                                        | Default              | Meaning                                                                                                                                                                               |
-| ------------ | ------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `templates`  | `'as-needed'` \| `'never'`                  | `'as-needed'`        | `'as-needed'` reports `TestBed.createComponent` if the spec never reads the template. `'never'` reports every category listed in `categories`, even when the spec reads the template. |
-| `categories` | Array of unique values from the table below | All three categories | Applies only with `templates: 'never'`. With `[]`, the rule reports nothing.                                                                                                          |
+Directive specs are the exception. A file that imports `createDirectiveHost` (the helper that builds a
+host component for a directive under test) gets no reports from this rule, except for
+`renderShallow(X, { keepTemplate: true })`. See **How it decides** below.
 
-| Category               | What the rule reports                                                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `'dom-access'`         | DOM reads, such as `nativeElement`, `By.*`, `querySelector`, `document` or `inject(DOCUMENT)`; at most one report per statement.     |
-| `'template-rendering'` | `TestBed.createComponent`, plus `template` and `keepTemplate: true` in inline options passed to `renderShallow` or `prepareShallow`. |
-| `'test-component'`     | A `@Component` with markup (`template` or `templateUrl`) declared in the spec.                                                       |
+| Option       | Type                                        | Default              | Meaning                                                                                                                                                                                       |
+| ------------ | ------------------------------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `templates`  | `'as-needed'` \| `'never'`                  | `'as-needed'`        | `'as-needed'` reports `TestBed.createComponent` if the spec never reads the template. `'never'` reports every category listed in `categories`; a DOM read in the spec does not switch it off. |
+| `categories` | Array of unique values from the table below | All three categories | Applies only with `templates: 'never'`. With `[]`, the rule reports nothing.                                                                                                                  |
+
+| Category               | What the rule reports                                                                                                                                                                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `'dom-access'`         | DOM reads, such as `nativeElement`, `By.*`, `querySelector`, `document` or `inject(DOCUMENT)`; at most one report per statement.                                                                                                                                                      |
+| `'template-rendering'` | `TestBed.createComponent`, plus `template` and `keepTemplate: true` in inline options passed to `renderShallow` or to [`prepareShallow`](/adapters/angular#the-same-options-in-every-test-—-prepareshallow), which renders like `renderShallow` with options shared by several tests. |
+| `'test-component'`     | A `@Component` with markup (`template` or `templateUrl`) declared in the spec.                                                                                                                                                                                                        |
 
 In `'as-needed'` mode, `categories` has no effect. ESLint still validates the list: a duplicate or
 unknown entry is a config error.
 
-For `'template-rendering'`, the rule reads only the options object written directly in the `renderShallow` or `prepareShallow` call. The rule skips
-literal empty templates, such as `{ template: '' }`, but does not evaluate expressions. Quoted keys
-like `{ 'keepTemplate': true }` count. For help fixing reports, see
+For `'template-rendering'`, the rule checks only an options object written inside the `renderShallow`
+or `prepareShallow` call; an object kept in a variable is not checked. An empty string such as
+`{ template: '' }` is not reported, but any other value is, including an expression. Quoted keys like
+`{ 'keepTemplate': true }` count. For help fixing reports, see
 [Testing without the DOM](/guides/testing-without-the-dom).
 
-**How to fix.** Replace the render with `renderShallow(X)` from `vitest-auto-spy/angular`. Before you
-apply it across a project that gates on branch coverage, note that a shallow render moves the
-component's AOT branches out of coverage for the rest of the file. Keep one real render per component
-where those branches matter; see [renderShallow](/adapters/angular).
+**How to fix.** Replace the render with `renderShallow(X)` from `vitest-auto-spy/angular`.
+
+If CI fails when branch coverage drops, keep one real render per component before you switch. Your
+build turns each template into code, and coverage counts the branches in that code, such as every
+`@if` and `@for`. `renderShallow` replaces that code with a copy compiled inside the test, and the
+copy stays until the end of the spec file. From then on, coverage stops counting the template's
+branches, even with `keepTemplate: true`. A later `TestBed.createComponent` in the same file runs the
+copy too. So write one `TestBed.createComponent` test per component, above every `renderShallow` of
+it. Details: [Shallow component rendering](/adapters/angular#shallow-component-rendering).
 
 - If the component reads its own template through `viewChild`, `contentChild` or content projection,
   or its behaviour comes from its markup (an event binding, a `@defer` block), use
   `renderShallow(X, { keepTemplate: true })`. It keeps the template and still drops the children.
-  A child bound by a signal-forms `[formField]` renders as a stand-in carrying its `value` /
-  `checked` model, so the form keeps working
-  ([details](/adapters/angular#keeptemplate-and-a-signal-form-bound-to-a-child-control)).
-- If the render exists only to run the AOT-compiled template for coverage, it is the one real render
-  the coverage note above asks for. A shallow render recompiles the template under JIT and loses
-  exactly those branches. Keep it and disable the rule on that line, with the reason.
+  A child control bound with `[formField]` (signal forms) becomes a stand-in that keeps the form
+  working; see [signal forms under `keepTemplate`](/adapters/angular#keeptemplate-and-a-signal-form-bound-to-a-child-control).
+- If a `TestBed.createComponent` is that one real render kept for coverage, leave it and turn the
+  rule off on that line, with the reason:
+  `// eslint-disable-next-line vitest-auto-spy/prefer-render-shallow -- real render for template coverage`.
 - If the constructor reads spy state and each test tunes the spies first, render per test and do the
   tuning in `beforeCreate`, which runs after the module is configured and before the constructor:
 
@@ -3619,7 +3628,7 @@ it('restores the collapsed layout', () => {
 });
 ```
 
-**The suggestion folds the setup** into one call. It is offered only for this shape, all in one
+**The suggestion merges the setup and the render** into one call. It is offered only for this shape, all in one
 block:
 
 ```ts
@@ -3642,7 +3651,7 @@ api = injectSpy(Api);
   `detectChanges: false`, so the component renders at the same point as before.
 - The import merges into an existing `vitest-auto-spy/angular` import.
 - Any other shape gets the report without an edit: a chained `compileComponents()`, a key
-  `renderShallow` spells differently, a configured spy between the calls, a comment the edit would
+  that has another name in `renderShallow`, a configured spy between the calls, a comment the edit would
   delete, the two-argument `createComponent`.
 
 **When to disable.** The rule reports a cost, not a defect. On a leaf component (no children) there
@@ -3673,8 +3682,8 @@ imports `createDirectiveHost` from `vitest-auto-spy/angular` gets no reports for
 `TestBed.createComponent`, local `@Component` markup or the inline `template` option. A renamed
 import such as `import { createDirectiveHost as createHost } from 'vitest-auto-spy/angular'` counts
 even without a call. `import type`, your own function with the same name, or the same name from
-another package does not. The exemption has one gap: `renderShallow(X, { keepTemplate: true })` is still reported when
-`'template-rendering'` is on.
+another package does not. One call is still reported in such a file:
+`renderShallow(X, { keepTemplate: true })`, when `'template-rendering'` is on.
 
 **The cost of `'never'`.** Code that only the template reaches stops running, such as a method that
 returns early without its `viewChild`. Expect some tests to fail and line coverage to drop; no
