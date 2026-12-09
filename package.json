@@ -281,6 +281,7 @@
     "export-map:check": "node scripts/generate-export-map.mjs --check",
     "llms": "node scripts/generate-llms-txt.mjs",
     "llms:check": "node scripts/generate-llms-txt.mjs --check",
+    "test:release-checks": "cargo test --locked --manifest-path tools/release-checks/Cargo.toml",
     "rule-counts:check": "cargo run --quiet --locked --manifest-path tools/release-checks/Cargo.toml -- rule-counts",
     "docs:a11y": "cargo run --quiet --locked --manifest-path tools/release-checks/Cargo.toml -- docs-a11y",
     "docs:check": "node scripts/check-docs-frontmatter.mjs",
