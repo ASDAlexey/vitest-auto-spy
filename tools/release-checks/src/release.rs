@@ -18,7 +18,8 @@ use sha2::{Digest, Sha512};
 const PACKAGE: &str = "vitest-auto-spy";
 const MASTER: &str = "refs/heads/master";
 const PACKAGE_JSON: &str = "package.json";
-const CONFIRM_DELAYS_SECS: [u64; 7] = [5, 10, 20, 30, 45, 60, 60];
+// npm may take several minutes to list a published version; this stays inside the 15-minute job.
+const CONFIRM_DELAYS_SECS: [u64; 12] = [5, 10, 20, 30, 45, 60, 60, 60, 60, 60, 60, 60];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

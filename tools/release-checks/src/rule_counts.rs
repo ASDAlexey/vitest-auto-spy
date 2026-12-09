@@ -8,6 +8,8 @@ const PRESET_PATH: &str = "src/eslint-plugin.ts";
 const PLUGIN_EN: &str = "docs-site/utilities/eslint-plugin.md";
 const PLUGIN_RU: &str = "docs-site/ru/utilities/eslint-plugin.md";
 const AGENT_DOC: &str = "agent-docs/eslint.md";
+const RULES_EN: &str = "docs-site/utilities/eslint-rules.md";
+const RULES_RU: &str = "docs-site/ru/utilities/eslint-rules.md";
 const NUMBER: &str = r"(\d+|[A-Za-zА-Яа-яЁё]+(?:[- ][A-Za-zА-Яа-яЁё]+)?)";
 
 static ENTRY: LazyLock<Regex> = LazyLock::new(|| {
@@ -130,12 +132,21 @@ const SURFACES: &[(&str, &[Claim])] = &[
         ],
     ),
     (
-        "docs-site/utilities/eslint-rules.md",
-        &[Claim("## The @N rules", &[Total])],
+        RULES_EN,
+        &[
+            Claim("## The @N rules", &[Total]),
+            Claim(r"\*\*@N rules? uses? type information:\*\*", &[Typed]),
+        ],
     ),
     (
-        "docs-site/ru/utilities/eslint-rules.md",
-        &[Claim(r"## @N правил[оа]? \{", &[Total])],
+        RULES_RU,
+        &[
+            Claim(r"## @N правил[оа]? \{", &[Total]),
+            Claim(
+                r"\*\*@N правил[оа]? использу[ею]т информацию о типах:\*\*",
+                &[Typed],
+            ),
+        ],
     ),
     (
         "docs-site/comparison.md",
@@ -163,6 +174,26 @@ const WARN_LISTS: &[(&str, &str, &str)] = &[
     (PLUGIN_EN, r"rules are `warn`\.", "\n\nA rule"),
     (PLUGIN_RU, r"правил[оа]? стоят на `warn`", "\n\nПравило,"),
     (AGENT_DOC, "every one an `error` except", "**;"),
+];
+
+const TYPED_LISTS: &[(&str, &str, &str)] = &[
+    (
+        PLUGIN_EN,
+        "rules? reads? TypeScript types:",
+        ". Without type",
+    ),
+    (PLUGIN_RU, "читают типы TypeScript:", ". Без информации"),
+    (
+        RULES_EN,
+        r"rules? uses? type information:\*\*",
+        ". Without it",
+    ),
+    (
+        RULES_RU,
+        r"использу[ею]т информацию о типах:\*\*",
+        ". Без неё",
+    ),
+    (AGENT_DOC, "are syntactic;", "read types"),
 ];
 
 pub(crate) fn check(root: &Path) -> Result<bool> {
@@ -197,17 +228,16 @@ pub(crate) fn check(root: &Path) -> Result<bool> {
         for claim in claims {
             check_claim(path, &text, claim, &counts, &mut problems)?;
         }
-        if path == AGENT_DOC {
-            let listed = named_between(&text, "are syntactic;", "read types")?;
-            if listed.len() != typed_rules.len()
-                || !typed_rules.iter().all(|name| listed.contains(name))
-            {
-                problems.push(format!(
-                    "{path}: the type-aware rules are {}",
-                    typed_rules.join(", ")
-                ));
-            }
-        }
+    }
+    for &(path, start, end) in TYPED_LISTS {
+        check_typed_list(
+            path,
+            &read(root, path)?,
+            start,
+            end,
+            &typed_rules,
+            &mut problems,
+        )?;
     }
     for &(path, start, end) in WARN_LISTS {
         let text = read(root, path)?;
@@ -354,16 +384,63 @@ fn to_number(text: &str) -> f64 {
         .unwrap_or(f64::NAN)
 }
 
-fn named_between<'a>(text: &'a str, start: &str, end: &str) -> Result<Vec<&'a str>> {
+fn find_section<'a>(text: &'a str, start: &str, end: &str) -> Result<Option<(usize, &'a str)>> {
     let Some(start) = Regex::new(start)?.find(text) else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     let tail = &text[start.start()..];
-    let section = &tail[..tail.find(end).unwrap_or(tail.len())];
-    Ok(RULE_NAME
+    Ok(Some((
+        start.start(),
+        &tail[..tail.find(end).unwrap_or(tail.len())],
+    )))
+}
+
+fn rule_names(section: &str) -> Vec<&str> {
+    RULE_NAME
         .captures_iter(section)
         .map(|entry| entry.extract::<1>().1[0])
-        .collect())
+        .collect()
+}
+
+fn named_between<'a>(text: &'a str, start: &str, end: &str) -> Result<Vec<&'a str>> {
+    Ok(find_section(text, start, end)?.map_or_else(Vec::new, |(_, section)| rule_names(section)))
+}
+
+fn line_at(text: &str, offset: usize) -> usize {
+    1 + text.as_bytes()[..offset]
+        .iter()
+        .filter(|&&byte| byte == b'\n')
+        .count()
+}
+
+fn check_typed_list(
+    path: &str,
+    text: &str,
+    start: &str,
+    end: &str,
+    typed_rules: &[&str],
+    problems: &mut Vec<String>,
+) -> Result<()> {
+    let Some((offset, section)) = find_section(text, start, end)? else {
+        problems.push(format!("{path}: no type-aware rule list matches /{start}/; the prose moved, so point this check at it again"));
+        return Ok(());
+    };
+    let location = format!("{path}:{}", line_at(text, offset));
+    if offset + section.len() == text.len() {
+        problems.push(format!(
+            "{location}: the type-aware rule list no longer ends at `{end}`; point this check at it again"
+        ));
+        return Ok(());
+    }
+    check_rule_list(
+        &location,
+        "type-aware list",
+        &rule_names(section),
+        typed_rules,
+        "which read no type information",
+        problems,
+    );
+    Ok(())
 }
 
 fn claim_pattern(pattern: &str) -> Result<(String, Regex)> {
@@ -404,10 +481,7 @@ fn check_claim(
     }
     for entry in matches {
         let start = entry.get(0).expect("full claim match").start();
-        let line = 1 + text.as_bytes()[..start]
-            .iter()
-            .filter(|&&byte| byte == b'\n')
-            .count();
+        let line = line_at(text, start);
         for (index, &want) in expected.iter().enumerate() {
             let stated = &entry[index + 1];
             if to_number(stated) != want {
@@ -426,7 +500,25 @@ fn check_claim(
 }
 
 fn check_warn_list(path: &str, listed: &[&str], warn_rules: &[&str], problems: &mut Vec<String>) {
-    let missing: Vec<_> = warn_rules
+    check_rule_list(
+        path,
+        "warn list",
+        listed,
+        warn_rules,
+        "which configs.recommended does not set to warn",
+        problems,
+    );
+}
+
+fn check_rule_list(
+    location: &str,
+    list: &str,
+    listed: &[&str],
+    expected: &[&str],
+    outsider: &str,
+    problems: &mut Vec<String>,
+) {
+    let missing: Vec<_> = expected
         .iter()
         .copied()
         .filter(|name| !listed.contains(name))
@@ -434,17 +526,17 @@ fn check_warn_list(path: &str, listed: &[&str], warn_rules: &[&str], problems: &
     let extra: Vec<_> = listed
         .iter()
         .copied()
-        .filter(|name| !warn_rules.contains(name))
+        .filter(|name| !expected.contains(name))
         .collect();
     if !missing.is_empty() {
         problems.push(format!(
-            "{path}: the warn list leaves out {}",
+            "{location}: the {list} leaves out {}",
             missing.join(", ")
         ));
     }
     if !extra.is_empty() {
         problems.push(format!(
-            "{path}: the warn list names {}, which configs.recommended does not set to warn",
+            "{location}: the {list} names {}, {outsider}",
             extra.join(", ")
         ));
     }
@@ -570,10 +662,12 @@ export const rules: Rules = {
             typed_rule_names(root.path(), registry, &rules)?,
             ["parser-rule", "checker-rule"]
         );
-        assert!(typed_rule_names(root.path(), "", &rules)
-            .unwrap_err()
-            .to_string()
-            .contains("no longer imports `parserRule`"));
+        assert!(
+            typed_rule_names(root.path(), "", &rules)
+                .unwrap_err()
+                .to_string()
+                .contains("no longer imports `parserRule`")
+        );
         Ok(())
     }
 
@@ -649,6 +743,102 @@ export const rules: Rules = {
                 format!("{path}: the warn list leaves out second-rule, first-rule"),
                 format!(
                     "{path}: the warn list names extra-rule, extra-rule, which configs.recommended does not set to warn"
+                ),
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn checks_the_typed_rule_sentence_on_the_rules_pages() -> Result<()> {
+        let counts = Counts {
+            total: 5,
+            core: 4,
+            error: 3,
+            warn: 2,
+            typed: 5,
+        };
+        let mut problems = Vec::new();
+        for (path, text) in [
+            (
+                RULES_EN,
+                "intro\n- **Four rules use type information:** [`a-rule`](#a-rule).",
+            ),
+            (
+                RULES_RU,
+                "- **Пять правил используют информацию о типах:** [`a-rule`](#a-rule).",
+            ),
+            (
+                RULES_RU,
+                "- **Четыре правила используют информацию о типах:**",
+            ),
+        ] {
+            let (_, claims) = SURFACES
+                .iter()
+                .find(|&&(surface, _)| path == surface)
+                .expect("documented surface");
+            for claim in claims.iter().filter(|claim| matches!(claim.1, [Typed])) {
+                check_claim(path, text, claim, &counts, &mut problems)?;
+            }
+        }
+        assert_eq!(
+            problems,
+            [
+                format!("{RULES_EN}:2: states \"Four\", the source gives 5"),
+                format!("{RULES_RU}:1: states \"Четыре\", the source gives 5"),
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn reports_typed_list_drift_with_file_and_line() -> Result<()> {
+        let typed = ["first-rule", "second-rule", "third-rule"];
+        let list = |path: &str| {
+            TYPED_LISTS
+                .iter()
+                .find(|&&(surface, _, _)| surface == path)
+                .copied()
+                .expect("typed list surface")
+        };
+        let mut problems = Vec::new();
+        let (path, start, end) = list(RULES_EN);
+        let text = "`before-list`\n- **Three rules use type information:** [`first-rule`](#first-rule),\n  [`extra-rule`](#extra-rule) and [`third-rule`](#third-rule). Without it,\n  `second-rule` still runs.";
+        check_typed_list(path, text, start, end, &typed, &mut problems)?;
+        let (path, start, end) = list(RULES_RU);
+        let text = "- **Три правила используют информацию о типах:**\n  [`first-rule`](#first-rule), [`second-rule`](#second-rule) и\n  [`third-rule`](#third-rule). Без неё `extra-rule` молчит.";
+        check_typed_list(path, text, start, end, &typed, &mut problems)?;
+        check_typed_list(path, "nothing here", start, end, &typed, &mut problems)?;
+        check_typed_list(
+            path,
+            "\n\nтри правила используют информацию о типах:** [`first-rule`]",
+            start,
+            end,
+            &typed,
+            &mut problems,
+        )?;
+        let (path, start, end) = list(AGENT_DOC);
+        check_typed_list(
+            path,
+            "Two are syntactic; `first-rule`, `second-rule` and `third-rule` read types.",
+            start,
+            end,
+            &typed,
+            &mut problems,
+        )?;
+        assert_eq!(
+            problems,
+            [
+                format!("{RULES_EN}:2: the type-aware list leaves out second-rule"),
+                format!(
+                    "{RULES_EN}:2: the type-aware list names extra-rule, which read no type information"
+                ),
+                format!(
+                    "{RULES_RU}: no type-aware rule list matches /{start_ru}/; the prose moved, so point this check at it again",
+                    start_ru = list(RULES_RU).1
+                ),
+                format!(
+                    "{RULES_RU}:3: the type-aware rule list no longer ends at `. Без неё`; point this check at it again"
                 ),
             ]
         );

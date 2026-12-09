@@ -247,8 +247,8 @@ fn confirmation_stops_when_version_remains_missing() {
         |delay| elapsed += delay,
     )
     .expect_err("an absent version must not finalize");
-    assert_eq!(checks, 8);
-    assert_eq!(elapsed, Duration::from_secs(230));
+    assert_eq!(checks, 13);
+    assert_eq!(elapsed, Duration::from_secs(530));
     assert!(error.to_string().contains("vitest-auto-spy@1.2.3"));
 }
 
