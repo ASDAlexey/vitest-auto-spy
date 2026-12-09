@@ -537,18 +537,43 @@ mod tests {
 
     #[test]
     fn reads_type_aware_rules_from_registered_source_modules() -> Result<()> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let source = read(&root, CORE_PATH)?;
-        let rules = object_entries(&source, CORE_PATH, "export const rules:")?;
+        let root = tempfile::tempdir()?;
+        let rule_dir = root.path().join("src/lib/eslint");
+        fs::create_dir_all(&rule_dir)?;
+        for (module, source) in [
+            (
+                "parser-rule",
+                "  const services = context.sourceCode.parserServices;",
+            ),
+            (
+                "checker-rule",
+                "  const services = checkerServices<Checker>(context, methods);",
+            ),
+            (
+                "syntax-rule",
+                "  const services = optionalTypeInfo(context);",
+            ),
+        ] {
+            fs::write(rule_dir.join(format!("{module}.ts")), source)?;
+        }
+        let registry = "\
+import { parserRule, unusedRule } from './parser-rule';
+import { checkerRule } from './checker-rule';
+import { syntaxRule } from './syntax-rule';
+export const rules: Rules = {
+  'parser-rule': parserRule,
+  'syntax-rule': syntaxRule,
+  'checker-rule': checkerRule,
+};";
+        let rules = object_entries(registry, CORE_PATH, "export const rules:")?;
         assert_eq!(
-            typed_rule_names(&root, &source, &rules)?,
-            [
-                "no-private-member-access",
-                "prefer-to-have-signal-value",
-                "no-mistyped-use-value",
-                "no-unknown-use-value-key",
-            ]
+            typed_rule_names(root.path(), registry, &rules)?,
+            ["parser-rule", "checker-rule"]
         );
+        assert!(typed_rule_names(root.path(), "", &rules)
+            .unwrap_err()
+            .to_string()
+            .contains("no longer imports `parserRule`"));
         Ok(())
     }
 
