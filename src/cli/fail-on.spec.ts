@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { failsOn, severityNamed } from './fail-on';
 import { writeTextFile } from './fs-scan';
@@ -11,6 +11,11 @@ import type { PerfSource } from './perf-run';
 import { readProfile } from './profile';
 import type { Finding, Severity } from './report';
 import { createTempRepo, removeTempRepos } from './temp-repo';
+
+// `runCli` imports each command on first use; importing them here keeps that cost out of a test's timeout.
+beforeAll(async () => {
+  await Promise.all([import('./doctor-command'), import('./perf-command')]);
+});
 
 beforeEach(() => {
   vi.stubEnv('NO_COLOR', '1');
