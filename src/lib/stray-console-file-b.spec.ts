@@ -14,14 +14,20 @@ import { stopGuardingConsole } from './stray-console';
 
 const failsWith = expectFailures();
 
+stopGuardingConsole();
+
 // Silenced before the guard wraps it, so the output the failing test forwards stays out of the log.
 const realError = console.error;
+const silentError = (): void => undefined;
 
-console.error = (): void => undefined;
+console.error = silentError;
 
 afterAll(() => {
   stopGuardingConsole();
+  const restoredError = console.error;
   console.error = realError;
+
+  expect(restoredError).toBe(silentError);
 });
 
 describe('the console entry under the stray-console guard (file b)', () => {
