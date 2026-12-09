@@ -364,6 +364,28 @@ function doubleData(context: RuleContext, token: EsNode | undefined, reported: E
   };
 }
 
+function handedOver(
+  context: RuleContext,
+  descriptor: EsObjectExpression,
+  target: { token: EsNode; override?: EsCallExpression },
+): { reported: EsProperty; kind: 'class-value' | 'hand-rolled' | 'stub-class' } | undefined {
+  const stubClass = stubClassProvider(context, descriptor);
+
+  if (stubClass) {
+    return { reported: stubClass, kind: 'stub-class' };
+  }
+
+  const handRolled = handRolledProvider(context, descriptor);
+
+  if (handRolled) {
+    return { reported: handRolled, kind: 'hand-rolled' };
+  }
+
+  const partial = partialServiceValue(context, descriptor, target);
+
+  return partial ? { reported: partial, kind: 'class-value' } : undefined;
+}
+
 /** `{ provide: X, useValue: { a: vi.fn() } }`, `{ provide: X, useClass: XMock }` and `TestBed.overrideProvider(X, …)` → `provideAutoSpy(X)`. */
 export const preferProvideAutoSpy: RuleModule = defineRule({
   name: 'prefer-provide-auto-spy',
@@ -383,83 +405,53 @@ export const preferProvideAutoSpy: RuleModule = defineRule({
     preferProvideAutoSpyInOverride:
       '`TestBed.overrideProvider({{token}}, …)` hands DI a hand-rolled double: its `{{slot}}` {{what}}. Pass `{{factory}}({{token}})` as the override instead; values the double must hold go in its second argument.',
   },
-  create: (context) => {
-    /**
-     * What a provider descriptor hands over, whichever of the four slots it uses.
-     *
-     * The stub-class arm is read first because the two are disjoint: `useClass` and `useExisting`
-     * are not values the object reading looks at, and a `new StubMock()` in a `useValue` is not an
-     * object literal, so neither spelling can reach `handRolledProvider` at all. Whichever answers
-     * owns the message.
-     */
-    const handedOver = (
-      descriptor: EsObjectExpression,
-      target: { token: EsNode; override?: EsCallExpression },
-    ): { reported: EsProperty; kind: 'class-value' | 'hand-rolled' | 'stub-class' } | undefined => {
-      const stubClass = stubClassProvider(context, descriptor);
+  create: (context) => ({
+    ObjectExpression: (node: EsObjectExpression): void => {
+      const provide = findProperty(node, 'provide');
 
-      if (stubClass) {
-        return { reported: stubClass, kind: 'stub-class' };
+      // A multi registration accumulates values, which provideAutoSpy cannot preserve.
+      if (!provide || findProperty(node, 'multi') || isDeclarableProvider(context, propertyValue(provide))) {
+        return;
       }
 
-      const handRolled = handRolledProvider(context, descriptor);
+      const handed = handedOver(context, node, { token: provide.value });
 
-      if (handRolled) {
-        return { reported: handRolled, kind: 'hand-rolled' };
+      if (namesActivatedRoute(propertyValue(provide))) {
+        reportRouteToken(context, node, handed?.reported);
+
+        return;
       }
 
-      const partial = partialServiceValue(context, descriptor, target);
+      if (!handed) {
+        reportLongForm(context, node);
 
-      return partial ? { reported: partial, kind: 'class-value' } : undefined;
-    };
+        return;
+      }
 
-    return {
-      ObjectExpression: (node: EsObjectExpression): void => {
-        const provide = findProperty(node, 'provide');
-        // A multi registration accumulates values, which provideAutoSpy cannot preserve.
-        if (!provide || findProperty(node, 'multi') || isDeclarableProvider(context, propertyValue(provide))) {
-          return;
-        }
+      const messageId =
+        handed.kind === 'stub-class'
+          ? 'preferProvideAutoSpyOverStubClass'
+          : handed.kind === 'hand-rolled' && providesToken(context, provide.value)
+            ? 'preferProvideAutoSpyForToken'
+            : 'preferProvideAutoSpy';
 
-        const handed = handedOver(node, { token: provide.value });
+      context.report({ node: handed.reported, messageId, data: doubleData(context, provide.value, handed.reported) });
+    },
+    // The same substitution from outside the array. One message for all four slots rather than
+    // three more: what differs at this call site is not which factory to reach for but where the
+    // replacement goes, and that paragraph is the same whichever slot the double arrived in.
+    [OVERRIDE_PROVIDER_CALL]: (node: EsCallExpression): void => {
+      const descriptor = overrideDescriptor(node);
+      const [token] = node.arguments;
+      const handed = token && descriptor && handedOver(context, descriptor, { token, override: node });
 
-        if (namesActivatedRoute(propertyValue(provide))) {
-          reportRouteToken(context, node, handed?.reported);
+      if (handed && !isDeclarableProvider(context, token)) {
+        const messageId = namesActivatedRoute(token) ? 'preferProvideActivatedRoute' : 'preferProvideAutoSpyInOverride';
 
-          return;
-        }
+        const factory = handed.kind !== 'class-value' && providesToken(context, token) ? 'provideAutoSpyForToken' : PROVIDE_AUTO_SPY;
 
-        if (!handed) {
-          reportLongForm(context, node);
-
-          return;
-        }
-
-        const messageId =
-          handed.kind === 'stub-class'
-            ? 'preferProvideAutoSpyOverStubClass'
-            : handed.kind === 'hand-rolled' && providesToken(context, provide.value)
-              ? 'preferProvideAutoSpyForToken'
-              : 'preferProvideAutoSpy';
-
-        context.report({ node: handed.reported, messageId, data: doubleData(context, provide.value, handed.reported) });
-      },
-      // The same substitution from outside the array. One message for all four slots rather than
-      // three more: what differs at this call site is not which factory to reach for but where the
-      // replacement goes, and that paragraph is the same whichever slot the double arrived in.
-      [OVERRIDE_PROVIDER_CALL]: (node: EsCallExpression): void => {
-        const descriptor = overrideDescriptor(node);
-        const [token] = node.arguments;
-        const handed = token && descriptor && handedOver(descriptor, { token, override: node });
-
-        if (handed && !isDeclarableProvider(context, token)) {
-          const messageId = namesActivatedRoute(token) ? 'preferProvideActivatedRoute' : 'preferProvideAutoSpyInOverride';
-
-          const factory = handed.kind !== 'class-value' && providesToken(context, token) ? 'provideAutoSpyForToken' : PROVIDE_AUTO_SPY;
-
-          context.report({ node: handed.reported, messageId, data: { ...doubleData(context, token, handed.reported), factory } });
-        }
-      },
-    };
-  },
+        context.report({ node: handed.reported, messageId, data: { ...doubleData(context, token, handed.reported), factory } });
+      }
+    },
+  }),
 });
