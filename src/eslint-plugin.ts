@@ -225,6 +225,7 @@ const recommendedRules: Record<string, RuleSeverity> = {
   [`${PLUGIN_NAME}/no-real-component-provider`]: 'error',
   [`${PLUGIN_NAME}/prefer-render-shallow`]: 'warn',
   [`${PLUGIN_NAME}/prefer-to-have-signal-value`]: 'warn',
+  [`${PLUGIN_NAME}/no-redundant-signal-strict`]: 'warn',
   [`${PLUGIN_NAME}/no-stub-class-double`]: 'warn',
   [`${PLUGIN_NAME}/no-structural-double`]: 'warn',
   [`${PLUGIN_NAME}/prefer-observer-stub`]: 'error',
@@ -290,6 +291,7 @@ const typeErrorRules: Record<string, RuleSeverity> = {
  * advice about adoption, not about correctness, so a suite that has adopted the plugin can drop it.
  * `no-compile-components` still reports nothing until its option says what the project's builder does, and
  * `no-redundant-mock-reset` until its options or a runner config it can read say what the runner resets.
+ * `no-redundant-signal-strict` requires an explicit guarantee about the matcher default.
  */
 const strictRules: Record<string, RuleSeverity> = Object.fromEntries(Object.keys(recommendedRules).map((id) => [id, 'error']));
 
