@@ -6650,11 +6650,12 @@ disconnected registries. CommonJS now ships only where `require()` works and nee
 The [rule's reference](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-render-shallow) says what it reports. This
 section says why it works that way and what it was measured on.
 
-**Why the whole file.** The rule looks for DOM reads anywhere in the file, not on the fixture the call
-returned. A component spec often keeps the fixture in a `let`, fills it in `beforeEach` and reads
-`debugElement` three helpers away. Following one variable would miss those, and a rule that reports
-half of them is worse than none. So the rule **under-reports by design**: it never claims a spec reads
-nothing when it does.
+**Why the whole file.** With the default `templates: 'as-needed'`, one recognized DOM read anywhere
+in the file suppresses the suggestion for every `TestBed.createComponent` call in that file. A spec
+might assign a fixture in `beforeEach` and read its `debugElement` in a helper. Scanning the whole
+file catches that read without tracing the fixture. It also suppresses suggestions for renders that
+no test reads.
+The rule recognizes common DOM reads; it does not prove that the file never touches the DOM.
 
 **Why a delegating `DOCUMENT` stand-in does not count.** A spec that swaps `location` or
 `defaultView` provides a `DOCUMENT` stand-in that delegates the rest to the real document:
@@ -6664,12 +6665,13 @@ shape is dropped, and only where the two names match: that is a delegation and n
 `document.querySelector('.row')` still counts, because that is how a fixture attached to the document
 is read.
 
-**What `'never'` cost on one project.** `'never'` turned **18 of 40** tests in a component spec red,
-and coverage fell from **100 % to 95.7 %**. Nothing was excluded from the report: with `templateUrl`
-the compiled template maps back to the `.html`, which a `*.ts` coverage glob never matched. What
-stopped running was ordinary TypeScript: the body of a method whose entry condition is a `viewChild`
-the template supplies. That code is the component's own, so no coverage setting hides it. A project
-that takes this option gives up a 100 % line threshold on its components.
+**What blanking the template cost on one project.** Setting `templates: 'never'` only changes what
+ESLint reports. When one project switched a component spec to rendering with an empty template,
+**18 of 40** tests failed and coverage fell from **100 % to 95.7 %**. With `templateUrl`, the compiled
+template maps back to an `.html` file, which the `*.ts` coverage glob already excluded. The lost
+coverage was in the component's TypeScript: without the template, a `viewChild` query no longer found
+a child, so the method skipped the code that needed it. To keep that code covered, test it in a case
+that renders the template.
 
 **Why a suggestion and not `--fix`.** `renderShallow` calls `configureTestingModule` itself, adds
 `NO_ERRORS_SCHEMA` and runs the first change detection. That is the right module for a spec that
@@ -8749,9 +8751,52 @@ Source: https://asdalexey.github.io/vitest-auto-spy/guides/testing-without-the-d
 
 # Testing without the DOM
 
-Use `renderShallow` to test Angular component behavior without checking markup. Call its methods
-and assert on its signals, outputs, and service calls. Leave markup checks to end-to-end tests. The
-example needs a small setup file, shown in [Set up the test file](#set-up-the-test-file).
+Test Angular component behavior rather than markup. `renderShallow` creates the component in
+`TestBed` with an empty template. Dependency injection and hooks like `ngOnInit` still work.
+
+## Turn the lint policy on
+
+This recipe assumes you already use ESLint flat config and have a TypeScript parser configured for
+`**/*.spec.ts`. If not, start with [ESLint plugin setup](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-plugin).
+
+If the plugin is not registered for those specs, add this import at the top of `eslint.config.js`:
+
+```js
+import autoSpy from 'vitest-auto-spy/eslint-plugin';
+```
+
+Append this object to your existing config array. Keep your parser and other entries. The rule
+warns when a test reads the DOM or tries to render markup. See **What the rule checks** below for the
+exact checks.
+
+```js
+{
+  files: ['**/*.spec.ts'],
+  plugins: { 'vitest-auto-spy': autoSpy },
+  rules: {
+    'vitest-auto-spy/prefer-render-shallow': ['warn', { templates: 'never' }],
+  },
+}
+```
+
+If a preset already registers the plugin for those specs, append just this override to the same
+config array, after the preset. It changes `prefer-render-shallow` and keeps the other preset rules.
+
+```js
+{
+  files: ['**/*.spec.ts'],
+  rules: {
+    'vitest-auto-spy/prefer-render-shallow': ['warn', { templates: 'never' }],
+  },
+}
+```
+
+Switch from `warn` to `error` when you are ready for CI to reject violations.
+
+In the test below, `CartPage` calls `CartService.load()` in `ngOnInit`. Pass `detectChanges: false`
+so you can tell the spy what to return before the hook runs. Then call `fixture.detectChanges()` to
+run `ngOnInit`. Without that option, Angular runs the hook before `renderShallow` returns. Before
+running the example, [set up RxJS support and the signal matchers](#set-up-the-test-file).
 
 ```ts
 // cart-page.spec.ts
@@ -8787,8 +8832,8 @@ describe('CartPage', () => {
 });
 ```
 
-The component subscribes to `CartService.load()` in `ngOnInit`. It has a `total` computed signal, a
-`removed` output and an async `remove(item)` method that calls `CartService.remove(id)`.
+`CartPage` exposes a `total` computed signal and a `removed` output. Its async `remove(item)`
+method calls `CartService.remove(id)`.
 
 - **`renderShallow`** creates the component in the regular `TestBed`. Child components are dropped
   and the template is blank. Signals, inputs, lifecycle hooks and dependency injection work as usual.
@@ -8796,9 +8841,6 @@ The component subscribes to `CartService.load()` in `ngOnInit`. It has a `total`
   they are set before the first change detection. It returns the component and the usual
   `ComponentFixture` as `fixture`. All options are in
   [Shallow component rendering](https://asdalexey.github.io/vitest-auto-spy/adapters/angular#shallow-component-rendering).
-- **`detectChanges: false`** stops `renderShallow` from running the first change detection (and
-  so `ngOnInit`). That gives you a moment to set the spy's answers. Then `fixture.detectChanges()`
-  runs `ngOnInit`. Without the option, `ngOnInit` has already run when `renderShallow` returns.
 - **`provideAutoSpy(CartService)`** puts a spy of `CartService` into dependency injection.
   **`injectSpy(CartService)`** gets that spy back, typed.
 - **`nextWith(items)`** makes `load()` return an `Observable` that emits `items`. It needs
@@ -8807,8 +8849,8 @@ The component subscribes to `CartService.load()` in `ngOnInit`. It has a `total`
 
 ## Set up the test file
 
-The spec needs two lines of global setup: `import 'vitest-auto-spy/rxjs'` for `nextWith`, and the
-signal matchers for `toHaveSignalValue`. Put them in one setup file:
+Use your shared test setup file, or create `src/test-setup.ts`. Import RxJS support for `nextWith`
+and register the signal matchers for `toHaveSignalValue`:
 
 ```ts
 // src/test-setup.ts
@@ -8832,56 +8874,34 @@ With the Angular CLI (`ng test`), list the file in `angular.json`:
 ```
 
 With your own `vitest.config.ts` (for example with Analog), list it in `test.setupFiles` instead.
+If the list already exists, keep its entries and add the file only if it is not already listed.
 
-## Turn the lint policy on
+<details>
+<summary>What the rule checks</summary>
 
-Add this block to `eslint.config.js`, or merge the `rules` part into the block that already applies
-the [plugin](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-plugin) to your specs:
-
-```js
-// eslint.config.js
-import autoSpy from 'vitest-auto-spy/eslint-plugin';
-
-export default [
-  {
-    files: ['**/*.spec.ts'],
-    ...autoSpy.configs.recommended,
-    rules: {
-      ...autoSpy.configs.recommended.rules,
-      'vitest-auto-spy/prefer-render-shallow': ['warn', { templates: 'never' }],
-    },
-  },
-];
-```
-
-`templates` takes two values:
-
-- `'as-needed'` (the default): if a spec renders with `TestBed.createComponent` but never reads the
-  DOM, the full render is wasted, and the rule suggests `renderShallow`.
-- `'never'`, used here: the rule reports DOM reads and real renders in every spec. The three
-  categories are listed below. Directive specs are exempt; see [Test a directive](#test-a-directive).
-
-Start with `'warn'` while you migrate existing specs. Switch to `'error'` once they are clean, so CI
-blocks new DOM reads.
+With the default `templates: 'as-needed'`, the rule suggests replacing `TestBed.createComponent`
+with `renderShallow` if nothing in the file reads the DOM. One DOM read can allow rendering in other
+tests in the same file. With `templates: 'never'`, the rule flags violations even if the file needs
+the DOM, except in [directive specs](#test-a-directive).
 
 With `'never'` and no `categories` option, the rule checks all three categories:
 
 - `'dom-access'`: DOM reads, such as `nativeElement`, `By.*`, `document`, or `inject(DOCUMENT)`.
-- `'template-rendering'`: `TestBed.createComponent`, and a `template` or `keepTemplate: true` option
-  in a `renderShallow` call. [`prepareShallow`](https://asdalexey.github.io/vitest-auto-spy/adapters/angular#the-same-options-in-every-test-—-prepareshallow) renders like `renderShallow` with options
-  shared by several tests, and its options are checked the same way. An options object kept in a
-  variable is not checked.
+- `'template-rendering'`: `TestBed.createComponent` and inline `template` or `keepTemplate: true`
+  options in calls to `renderShallow` or [`prepareShallow`](https://asdalexey.github.io/vitest-auto-spy/adapters/angular#the-same-options-in-every-test-—-prepareshallow). The rule does not check
+  options passed through a variable or overrides passed to a later `.create()` call.
 - `'test-component'`: a `@Component` with markup declared in the spec.
 
 To enable only some checks, list them: `{ templates: 'never', categories: ['dom-access'] }` reports
 only DOM reads. To give each folder its own list, add one config block per folder, as in the
 [example in the rule reference](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-render-shallow).
 
-**Expect to rewrite some tests.** In a blank template `viewChild` finds nothing, so code that
-depends on it stops running. For example, a method that starts with `if (!this.table()) return;`, where
-`table = viewChild(MatTable)`, now always returns early. Those lines are now untested. Only an
-e2e test or a spec that keeps the template covers them again; see
-[When you still need the template](#when-you-still-need-the-template). How many tests and how much coverage this cost one project: [Behind the `prefer-render-shallow` rule](https://asdalexey.github.io/vitest-auto-spy/core/performance#behind-the-prefer-render-shallow-rule).
+</details>
+
+In a blank template, `viewChild` finds nothing. For example, if `table = viewChild(MatTable)`,
+then `if (!this.table()) return;` always exits the method early. To cover the remaining code,
+[keep the template or write an end-to-end test](#when-you-still-need-the-template).
+See also [the results of one project's move to `renderShallow`](https://asdalexey.github.io/vitest-auto-spy/core/performance#behind-the-prefer-render-shallow-rule).
 
 ## Assert on the component instead of the DOM
 
@@ -8899,10 +8919,11 @@ e2e test or a spec that keeps the template covers them again; see
 A directive attaches to an element, so something has to render one. `createDirectiveHost` builds a
 host component for it. `scope` works like a component's `imports`: list the directive there.
 
-The rule makes an exception for directive specs. If a file imports `createDirectiveHost` from
-`vitest-auto-spy/angular`, the rule does not report `TestBed.createComponent`, DOM reads or test
-components with markup anywhere in that file. So you can check the element the directive changes.
-The exemption does not cover `renderShallow(X, { keepTemplate: true })`: that call is still reported.
+In `templates: 'never'` mode, a named value import of `createDirectiveHost` from
+`vitest-auto-spy/angular` or `vitest-auto-spies/angular` exempts the whole file. If you use a
+namespace import instead, call the helper (for example, `angular.createDirectiveHost(...)`).
+In either case the rule skips DOM reads, `TestBed.createComponent`, local component markup, and
+inline `template` options. It still reports inline `keepTemplate: true` options.
 
 ```ts
 // highlight.directive.spec.ts
@@ -16402,8 +16423,8 @@ preset, replace it with one below:
 
 | Config                | What it turns on                                   | Use it when                                                                                                     |
 | --------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `configs.recommended` | all 61 rules: 47 at `error`, 14 at `warn`          | you start with the plugin; this is the default                                                                  |
-| `configs.strict`      | all 61 rules at `error`                            | your specs are clean, and every finding should stop the build                                                   |
+| `configs.recommended` | all 62 rules: 47 at `error`, 15 at `warn`          | you start with the plugin; this is the default                                                                  |
+| `configs.strict`      | all 62 rules at `error`                            | your specs are clean, and every finding should stop the build                                                   |
 | `configs.typeErrors`  | `prefer-as-spy` and `no-mocked-for-spy` at `error` | together with `recommended`, in the [large-project recipe](#land-it-on-a-large-existing-suite-without-a-red-ci) |
 
 Both `typeErrors` rules are already `error` in `recommended`. You need `typeErrors` only in the
@@ -16444,7 +16465,7 @@ need different severities.
 
 ### 3. Type information is optional
 
-Fifty-six rules read only the file itself. They work without `parserOptions.project`, add no
+Fifty-seven rules read only the file itself. They work without `parserOptions.project`, add no
 noticeable lint time, and work even when your specs are not in any `tsconfig`.
 
 Five rules read TypeScript types:
@@ -16468,7 +16489,10 @@ languageOptions: {
 
 On an existing project, expect the first run to be red. The recommended preset treats 47 rules as errors.
 
-Fourteen rules are `warn`. They show up in the output but do not fail the build:
+Fifteen rules are `warn`. Warnings show up in the output but do not fail the build.
+`no-redundant-signal-strict` only reports when you set `{ strictByDefault: true }`.
+
+Here's what the warnings mean:
 
 - **A cost, not a defect:** [`prefer-render-shallow`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-render-shallow).
 - **Evidence is a guess from one file:**
@@ -16484,6 +16508,7 @@ Fourteen rules are `warn`. They show up in the output but do not fail the build:
 - **A shorter or clearer spelling of correct code:**
   [`prefer-spy-on-own-method`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-spy-on-own-method),
   [`prefer-to-have-signal-value`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-to-have-signal-value),
+  [`no-redundant-signal-strict`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-redundant-signal-strict),
   [`prefer-typed-overrides`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-typed-overrides),
   [`no-redundant-as-instance`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-redundant-as-instance).
 - **Only the author knows the fix:**
@@ -16511,9 +16536,9 @@ leave them on.
 
 | You are                                    | What the plugin does for you                                                                       |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| writing Vitest, never used Jasmine or Jest | the 57 core rules work; the four Jasmine rules never fire                                          |
+| writing Vitest, never used Jasmine or Jest | the 58 core rules work; the four Jasmine rules never fire                                          |
 | moving off `jest-auto-spies` / Jest        | the core rules do the work; `no-done-callback` and `prefer-as-spy` catch the most                  |
-| moving off `jasmine-auto-spies`            | all 61 rules; set `prefer-native-spy-api` to `'off'` until the Jasmine compatibility layer is gone |
+| moving off `jasmine-auto-spies`            | all 62 rules; set `prefer-native-spy-api` to `'off'` until the Jasmine compatibility layer is gone |
 
 ### If you never used Jasmine
 
@@ -16573,7 +16598,7 @@ For the bulk edit, run the codemod instead of a lint pass: `npx vitest-auto-spy 
 
 ### If you are coming from Jasmine
 
-All 61 rules apply, and the four Jasmine rules are written for you:
+All 62 rules apply, and the four Jasmine rules are written for you:
 
 - `no-jasmine-globals` and `no-save-arguments-by-value` report behaviour that silently changes after
   a rename.
@@ -16633,7 +16658,7 @@ last spread, as in the example, or the spreads overwrite them.
 
 Before you downgrade everything, look at what the first run really contains:
 
-- The fourteen `warn` rules are already warnings. `prefer-render-shallow` is often the loudest rule on
+- The fifteen `warn` rules are already warnings. `prefer-render-shallow` is often the loudest rule on
   a component project, so check how much of the first run it accounts for.
 - `no-compile-components`, `no-redundant-mock-reset` and `no-relative-mock-under-builder` stay
   silent until their option (or, for the last two, your config or a builder target) tells them how
@@ -16924,6 +16949,7 @@ registered.
 | [`prefer-render-shallow`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-render-shallow)                   | `TestBed.createComponent` in a file that never reads the template → `renderShallow(X)`                                                   | `warn`  | suggestion |           green           |
 | [`prefer-set-inputs`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-set-inputs)                           | `fixture.componentRef.setInput('title', v)` → `await setInputs(fixture, { title: v })`                                                   | `warn`  | suggestion |           green           |
 | [`prefer-to-have-signal-value`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-to-have-signal-value)       | `expect(component.total()).toBe(3)` → `expect(component.total).toHaveSignalValue(3)`; **needs types**                                    | `warn`  | suggestion |            red            |
+| [`no-redundant-signal-strict`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-redundant-signal-strict)         | Removes redundant `{ strict: true }` when the matcher already defaults to strict comparison; only with `{ strictByDefault: true }`       | `warn`  | `--fix`    |            red            |
 | [`no-overridden-provider`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-overridden-provider)                 | two providers for one token, or one that `TestBed.overrideProvider` replaces: the earlier one never runs                                 | `error` | suggestion |           green           |
 | [`no-inject-before-override`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-inject-before-override)           | `TestBed.inject()` / `injectSpy()` / `renderShallow()` in a hook, in a suite that still calls `override*`                                | `error` | —          |            red            |
 | [`no-dead-schemas`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-dead-schemas)                               | `schemas` on a testing module that declares nothing: the schema applies to nothing                                                       | `error` | —          | green _(by construction)_ |
@@ -16985,21 +17011,22 @@ still contains Jasmine code. **They never fire in a suite that never used Jasmin
 
 ## Which rules fix, and why so few
 
-Eight of the 61 rules rewrite code under `--fix`. Twenty-one offer the rewrite as an editor suggestion
+Nine of the 62 rules rewrite code under `--fix`. Twenty-one offer the rewrite as an editor suggestion
 that you accept by hand: four of them also have `--fix` for some shapes (in the table below), and
 seventeen offer only a suggestion. The split depends on what a wrong guess costs, not on how hard the rewrite
 is.
 
-| Rule                       | `--fix`                                                                                      | Suggestion      |
-| -------------------------- | -------------------------------------------------------------------------------------------- | --------------- |
-| `prefer-as-spy`            | always                                                                                       | —               |
-| `no-mocked-for-spy`        | a parameter, return type or cast; a variable whose value comes from this library's factories | other variables |
-| `prefer-provide-auto-spy`  | yes                                                                                          | —               |
-| `no-hand-assigned-global`  | a value written into an imported object                                                      | —               |
-| `no-redundant-mock-reset`  | a reset the runner provably already did                                                      | the other cases |
-| `prefer-spy-on-own-method` | the exact shapes                                                                             | the rest        |
-| `prefer-native-spy-api`    | when the spy provably comes from this library                                                | everywhere else |
-| `no-redundant-as-instance` | a wrapper with one plain argument and no comment inside                                      | —               |
+| Rule                         | `--fix`                                                                                      | Suggestion      |
+| ---------------------------- | -------------------------------------------------------------------------------------------- | --------------- |
+| `no-redundant-signal-strict` | a literal `strict: true` when `strictByDefault: true` is configured                          | —               |
+| `prefer-as-spy`              | always                                                                                       | —               |
+| `no-mocked-for-spy`          | a parameter, return type or cast; a variable whose value comes from this library's factories | other variables |
+| `prefer-provide-auto-spy`    | yes                                                                                          | —               |
+| `no-hand-assigned-global`    | a value written into an imported object                                                      | —               |
+| `no-redundant-mock-reset`    | a reset the runner provably already did                                                      | the other cases |
+| `prefer-spy-on-own-method`   | the exact shapes                                                                             | the rest        |
+| `prefer-native-spy-api`      | when the spy provably comes from this library                                                | everywhere else |
+| `no-redundant-as-instance`   | a wrapper with one plain argument and no comment inside                                      | —               |
 
 Seventeen rules offer only a suggestion: `no-expect-in-subscribe`, `prefer-inject-spy`,
 `no-object-define-property`, `no-overridden-provider`, `no-reflect-member-access`,
@@ -17061,7 +17088,7 @@ failure on its own. Four guard against a red test whose message is already clear
 compile error.
 
 This column is evidence, not severity. The config does not set severity from it; how loud a
-finding is belongs to your project. The fourteen `warn` rules are graded on other grounds, listed in
+finding is belongs to your project. The fifteen `warn` rules are graded on other grounds, listed in
 [What the first run looks like](#_4-what-the-first-run-looks-like).
 
 The four Jasmine rules were not probed this way, because their subject is a migration, not runner
@@ -17083,50 +17110,28 @@ Source: https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules
 
 # ESLint rules
 
-This page has one section per rule of the [ESLint plugin](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-plugin). Open it when a
-report arrives: each section shows what the rule reports, a before/after example, the options, and
-when to turn the rule off. Setup, the `files` glob and the recipe for a large existing project are on
-the [plugin page](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-plugin).
+When a `vitest-auto-spy` rule flags a test, follow the `Docs:` link in the message or look up the
+name in the [rule index](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#all-rules). For example, [`no-constant-expect`](#no-constant-expect) flags
+`expect(42).toBe(42)`: it passes even if your cart code is broken.
 
-Each section has a fixed link: the page address, `#` and the rule name. You can paste it as a comment
-next to the rule in your config, so the next reader finds the explanation:
+```ts
+import { expect, it } from 'vitest';
 
-```js
-// eslint.config.js
-{
-  // https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-bare-called-with
-  'vitest-auto-spy/no-bare-called-with': 'error',
-}
+import { calculateTotal } from './cart';
+
+it('adds item prices', () => {
+  // Before: expect(42).toBe(42);
+  expect(calculateTotal([{ price: 40 }, { price: 2 }])).toBe(42);
+  expect(calculateTotal([{ price: 10 }, { price: 15 }])).toBe(25);
+});
 ```
 
-Every message names what the rule found in your file, says in one sentence why it breaks, and gives
-one fix. It ends with `Docs:` and a link to the rule's section below. Your editor shows the same link
-on the rule name.
+To enable the rules in your project, see [ESLint plugin setup](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-plugin).
 
-Each section below follows the same order:
-
-1. The first line: default severity, whether there is a fix, and whether the rule needs type
-   information. Its terms:
-   - **`--fix`**: `eslint --fix` rewrites the code for you.
-   - **suggestion**: your editor offers the rewrite as a quick fix, and you accept it one report at a
-     time. `eslint --fix` never applies it.
-   - **no fix**: you change the code yourself.
-   - **syntax only**: the rule reads the spec file alone, so it works without type information
-     (`parserOptions.project`).
-   - **syntax and scope only**: the same, and the rule also checks where each name in the file is
-     declared.
-   - **needs types**: the rule needs `parserOptions.project`; see
-     [type information](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-plugin#_3-type-information-is-optional-and-one-rule-wants-it).
-2. What the rule reports, and why that is a problem.
-3. A ❌ example and a ✅ example.
-4. **Options**, **How to fix** and **When to disable**.
-5. **How it decides**, collapsed: the exact matching, the evidence behind the rule, and why it has
-   its severity. Open it when the rule surprises you.
-
-## The sixty-one rules
+## The sixty-two rules
 
 The rules are grouped by subject, as on the [plugin page](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-plugin#rules). Every
-rule is `error` except fourteen.
+rule is `error` except fifteen.
 
 | Rule                                                                              | Default | Reports                                                                                                                                                    |
 | --------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -17142,6 +17147,7 @@ rule is `error` except fourteen.
 | [`no-redundant-smoke-test`](#no-redundant-smoke-test)                             | `error` | a test whose whole body asserts the subject exists, beside tests that already run its setup                                                                |
 | [`no-self-called-spy`](#no-self-called-spy)                                       | `error` | a test that calls the spied method itself and then asserts that it was called                                                                              |
 | [`prefer-to-have-signal-value`](#prefer-to-have-signal-value)                     | `warn`  | `expect(signal()).toBe(…)` — the value read inline, the signal's name lost from the failure                                                                |
+| [`no-redundant-signal-strict`](#no-redundant-signal-strict)                       | `warn`  | Drops `{ strict: true }` when the configured matcher already compares strictly                                                                             |
 | [`prefer-settle-dynamic-import`](#prefer-settle-dynamic-import)                   | `error` | `await import('…')` in a test body — it waits for the module, not for the code under test                                                                  |
 | [`no-real-wait-in-test`](#no-real-wait-in-test)                                   | `warn`  | `new Promise((r) => setTimeout(r, N))` — a sleep on the real clock                                                                                         |
 | [`no-inline-test-data`](#no-inline-test-data)                                     | `warn`  | a data literal over 20 lines, or the same literal written three times in one file                                                                          |
@@ -17209,6 +17215,25 @@ rule is `error` except fourteen.
   `prefer-provide-auto-spy` still runs its syntax checks.
 - **Two rules are also in `configs.typeErrors`,** because their findings do not compile:
   [`prefer-as-spy`](#prefer-as-spy) and [`no-mocked-for-spy`](#no-mocked-for-spy).
+
+<details>
+<summary>How to read a rule entry</summary>
+
+The first line shows the default severity, how to apply a fix, and whether the rule needs type
+information:
+
+| Label                 | Meaning                                                                                                                |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `--fix`               | `eslint --fix` rewrites the code for you.                                                                              |
+| suggestion            | Apply the quick fix in your editor. `eslint --fix` skips it.                                                           |
+| no fix                | Edit the code yourself.                                                                                                |
+| syntax only           | The rule checks the test file without type information.                                                                |
+| syntax and scope only | The rule also checks where names are declared in the file.                                                             |
+| needs types           | See [how to provide type information](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-plugin#_3-type-information-is-optional-and-one-rule-wants-it). |
+
+Next come examples, options, how to fix a report, and when to disable the rule. Open **How it decides** when you need to know exactly what the rule matches or why it has that severity.
+
+</details>
 
 ## no-expect-in-subscribe
 
@@ -20479,6 +20504,45 @@ store or service from the component's own `providers`.
 **Severity.** `error`. The evidence is exact: the read and every place a replacement could be written
 are in the file.
 
+## no-redundant-signal-strict
+
+**Opt-in only** · preset severity: `warn` in `recommended`, `error` in `strict` · `--fix` · syntax and scope only
+
+This rule removes `{ strict: true }` where `toHaveSignalValue` already defaults to strict comparison.
+Neither preset reports anything for this rule until you set `strictByDefault: true` in ESLint.
+
+```ts
+expect(counter.total).toHaveSignalValue(3, { strict: true }); // before
+expect(counter.total).toHaveSignalValue(3); // after
+```
+
+| Option            | Default | Meaning                                                                            |
+| ----------------- | ------- | ---------------------------------------------------------------------------------- |
+| `strictByDefault` | `false` | `true` lets ESLint remove `{ strict: true }`. It does not set the runtime default. |
+
+In the Vitest setup file, `registerSignalMatchers({ strict: true })` sets the runtime default.
+Use this ESLint override only for specs that always run with that default. If a spec also runs in a
+Vitest project that defaults to loose comparison, leave it out of the override. Append the object
+after your ESLint preset:
+
+```js
+{
+  files: ['tests/strict/**/*.spec.ts'],
+  rules: {
+    'vitest-auto-spy/no-redundant-signal-strict': ['warn', { strictByDefault: true }],
+  },
+}
+```
+
+ESLint does not check or change the matcher default. Leave the rule unconfigured if your specs use
+loose comparison by default. If you intend to switch to strict comparison, first add `{ strict: false }`
+to assertions that need loose comparison. For example, strict comparison no longer treats
+`{ color: undefined }` and `{}` as equal, even in files outside the ESLint glob.
+
+The fixer leaves the call alone if you pass `{ strict: false }`, use dynamic options, or add a
+comment after the comma that separates the options from the expected value. Comments before that
+comma stay in place and do not block the fix.
+
 ## prefer-to-have-signal-value
 
 **`warn`** · suggestion · needs types
@@ -20505,12 +20569,15 @@ It is a suggestion, not `--fix`: the matcher exists only once a setup file calls
 `registerSignalMatchers()`, and the lint cannot see that file. Without it, the rewritten test fails
 with `toHaveSignalValue is not a function`.
 
-| Before                   | After                                    |
-| ------------------------ | ---------------------------------------- |
-| `toBe(v)` / `toEqual(v)` | `toHaveSignalValue(v)`                   |
-| `toStrictEqual(v)`       | `toHaveSignalValue(v, { strict: true })` |
-| `toBeNull()`             | `toHaveSignalValue(null)`                |
-| `toBeUndefined()`        | `toHaveSignalValue(undefined)`           |
+| Before             | After                                     |
+| ------------------ | ----------------------------------------- |
+| `toBe(v)`          | `toHaveSignalValue(v)`                    |
+| `toEqual(v)`       | `toHaveSignalValue(v, { strict: false })` |
+| `toStrictEqual(v)` | `toHaveSignalValue(v, { strict: true })`  |
+| `toBeNull()`       | `toHaveSignalValue(null)`                 |
+| `toBeUndefined()`  | `toHaveSignalValue(undefined)`            |
+
+The rule reports `toEqual` with a spread argument or multiple arguments but offers no editor suggestion.
 
 `toHaveSignalValue` names the signal in the failure. It also refuses anything that is not a
 zero-argument getter, so forgetting the parentheses fails instead of passing. A received call with
@@ -20539,9 +20606,7 @@ rewrite it would pass for any equal copy. So a `toBe` is reported only when:
 
 Any other `toBe` is left alone, since no matcher over the signal keeps the identity.
 
-**Why the rewrite is safe.** The matcher compares with the runner's deep equality, including nested
-`Set`s and `Map`s by contents, on both the loose and the strict path. That makes the rewrite an
-equivalence.
+`toEqual` keeps loose comparison even when the setup defaults to strict. `toStrictEqual` always keeps strict comparison.
 
 **Severity.** `warn`. It names a matcher that fails more clearly; the assertion it replaces is not
 wrong.
@@ -35623,6 +35688,12 @@ Vitest only. Call each registrar once, from the [setup file](https://asdalexey.g
 | `registerResourceMatchers()`       | `toBeLoading`, `toHaveResourceValue`, `toHaveResourceError`                  | [Asserting a resource](https://asdalexey.github.io/vitest-auto-spy/adapters/angular#asserting-a-resource)       |
 | `registerDirectiveMatchers()`      | `toHaveDirectiveApplied(Directive, selector?)` on a fixture                  | [`toHaveDirectiveApplied`](https://asdalexey.github.io/vitest-auto-spy/adapters/angular#tohavedirectiveapplied) |
 
+`registerSignalMatchers({ strict: true })` makes `toHaveSignalValue` compare strictly by default.
+To remove redundant `{ strict: true }` from assertions, set `strictByDefault: true` for
+[`no-redundant-signal-strict`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-redundant-signal-strict) in ESLint.
+Use the rule only if every Vitest project that runs the spec already uses the strict default.
+The ESLint option does not change how tests compare values.
+
 ## `vitest-auto-spy/angular/doubles`
 
 Ready-made doubles for Angular and Material services. Registers the Vitest adapter; does not re-export
@@ -36816,7 +36887,7 @@ it:
   keeps only mocks that outlive a file. Under `isolate: false` that `Set` makes `clearMocks` slower
   with every test. It also keeps a whole run's recorded arguments, and the component trees behind
   them, alive in one worker.
-- [Sixty-one ESLint rules](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-plugin), versioned together with the API they
+- [Sixty-two ESLint rules](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-plugin), versioned together with the API they
   recommend, and [`setupAutoSpy()`](https://asdalexey.github.io/vitest-auto-spy/utilities/setup) for the cleanup a shared test environment
   needs.
 - [Per-file `TestBed` diagnostics](https://asdalexey.github.io/vitest-auto-spy/adapters/angular#where-a-spec-spends-its-time): which specs
