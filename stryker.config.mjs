@@ -39,6 +39,7 @@ export default {
     'src/lib/stray-listeners.ts',
   ],
   ignorePatterns: [
+    '/.agents',
     '/.claude',
     '/coverage',
     '/coverage-*',
