@@ -5,6 +5,7 @@ use std::{collections::HashMap, fs, path::Path, sync::LazyLock};
 const CORE_PATH: &str = "src/lib/eslint/rules.ts";
 const JASMINE_PATH: &str = "src/lib/eslint/jasmine-rules.ts";
 const PRESET_PATH: &str = "src/eslint-plugin.ts";
+const README: &str = "README.md";
 const PLUGIN_EN: &str = "docs-site/utilities/eslint-plugin.md";
 const PLUGIN_RU: &str = "docs-site/ru/utilities/eslint-plugin.md";
 const AGENT_DOC: &str = "agent-docs/eslint.md";
@@ -21,6 +22,24 @@ static RULE_NAME: LazyLock<Regex> =
 static RULE_IMPORT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)^import \{ ([A-Za-z, ]+) \} from '\./([a-z-]+)';\r?$")
         .expect("valid local rule import pattern")
+});
+static RULE_DEFINITION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?ms)^(?:export )?const (\w+)(?:: RuleModule)? = defineRule\(\{\r?\n(.*?)^\}\);\r?$",
+    )
+    .expect("valid rule definition pattern")
+});
+static FIXABLE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^ {2}fixable: ([^,\r\n]+),").expect("valid fixable option pattern")
+});
+static LEVEL_TWO_HEADING: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^## (.+)\r?$").expect("valid catalog heading pattern"));
+static TABLE_SEPARATOR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^\|(?:[ \t]*:?-+:?[ \t]*\|)+[ \t]*$").expect("valid table separator pattern")
+});
+static RULE_ROW: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^\|[ \t]*\[`([a-z0-9]+(?:-[a-z0-9]+)+)`\](?:\([^)]+\)|\[[^\]]+\])[ \t]*\|")
+        .expect("valid catalog row pattern")
 });
 static NUMBER_SEPARATOR: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[-\s]+").expect("valid number separator pattern"));
@@ -57,6 +76,13 @@ struct Counts {
     error: usize,
     warn: usize,
     typed: usize,
+    autofix: usize,
+}
+
+struct RegisteredRule<'a> {
+    name: &'a str,
+    typed: bool,
+    autofix: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -67,16 +93,24 @@ enum Expected {
     Warn,
     FileOnly,
     Typed,
+    Autofix,
 }
-use Expected::{Core, Error, FileOnly, Total, Typed, Warn};
+use Expected::{Autofix, Core, Error, FileOnly, Total, Typed, Warn};
 
 struct Claim(&'static str, &'static [Expected]);
 
+const CATALOGS: &[(&str, &str)] = &[
+    (README, "ESLint plugin"),
+    (PLUGIN_EN, "Rules"),
+    (PLUGIN_RU, "Правила {#rules}"),
+];
+
 const SURFACES: &[(&str, &[Claim])] = &[
     (
-        "README.md",
+        README,
         &[
             Claim("has @N lint rules", &[Total]),
+            Claim("@N rules fix with `--fix`", &[Autofix]),
             Claim(
                 "In `recommended`, @N rules are `error` and @N are `warn`",
                 &[Error, Warn],
@@ -106,7 +140,10 @@ const SURFACES: &[(&str, &[Claim])] = &[
             Claim("All @N rules apply", &[Total]),
             Claim("The @N `warn` rules are already warnings", &[Warn]),
             Claim("The @N `warn` rules are graded", &[Warn]),
-            Claim("of the @N rules rewrite", &[Total]),
+            Claim(
+                "@N of the @N rules rewrite code under `--fix`",
+                &[Autofix, Total],
+            ),
             Claim("@N rules read only the file itself", &[FileOnly]),
             Claim("@N rules read TypeScript types", &[Typed]),
         ],
@@ -126,7 +163,10 @@ const SURFACES: &[(&str, &[Claim])] = &[
             Claim("Действует @N правил", &[Total]),
             Claim("@N правил[оа]? на `warn` и так", &[Warn]),
             Claim("@N правил[оа]? на `warn` выбраны", &[Warn]),
-            Claim("из @N правил[оа]? переписывают", &[Total]),
+            Claim(
+                "@N из @N правил[оа]? переписывают код под `--fix`",
+                &[Autofix, Total],
+            ),
             Claim("@N правил[оа]? читают только сам файл", &[FileOnly]),
             Claim("@N правил[оа]? читают типы TypeScript", &[Typed]),
         ],
@@ -198,12 +238,23 @@ const TYPED_LISTS: &[(&str, &str, &str)] = &[
 
 pub(crate) fn check(root: &Path) -> Result<bool> {
     let core_source = read(root, CORE_PATH)?;
-    let core_rules = object_entries(&core_source, CORE_PATH, "export const rules:")?;
-    let core = core_rules.len();
-    let typed_rules = typed_rule_names(root, &core_source, &core_rules)?;
+    let core_rules = registered_rules(root, &core_source, CORE_PATH, "export const rules:")?;
     let jasmine_source = read(root, JASMINE_PATH)?;
-    let jasmine =
-        object_entries(&jasmine_source, JASMINE_PATH, "export const jasmineRules:")?.len();
+    let jasmine_rules = registered_rules(
+        root,
+        &jasmine_source,
+        JASMINE_PATH,
+        "export const jasmineRules:",
+    )?;
+    let rules = core_rules.iter().chain(&jasmine_rules);
+    let rule_names: Vec<_> = rules.clone().map(|rule| rule.name).collect();
+    let typed_rules: Vec<_> = rules
+        .clone()
+        .filter(|rule| rule.typed)
+        .map(|rule| rule.name)
+        .collect();
+    let core = core_rules.len();
+    let jasmine = jasmine_rules.len();
     let preset_source = read(root, PRESET_PATH)?;
     let recommended = object_entries(&preset_source, PRESET_PATH, "const recommendedRules:")?;
     let warn_rules: Vec<_> = recommended
@@ -220,6 +271,7 @@ pub(crate) fn check(root: &Path) -> Result<bool> {
             .count(),
         warn: warn_rules.len(),
         typed: typed_rules.len(),
+        autofix: rules.filter(|rule| rule.autofix).count(),
     };
 
     let mut problems = Vec::new();
@@ -227,6 +279,9 @@ pub(crate) fn check(root: &Path) -> Result<bool> {
         let text = read(root, path)?;
         for claim in claims {
             check_claim(path, &text, claim, &counts, &mut problems)?;
+        }
+        if let Some(&(_, heading)) = CATALOGS.iter().find(|&&(catalog, _)| catalog == path) {
+            check_catalog(path, &text, heading, &rule_names, &mut problems);
         }
     }
     for &(path, start, end) in TYPED_LISTS {
@@ -251,8 +306,8 @@ pub(crate) fn check(root: &Path) -> Result<bool> {
 
     if problems.is_empty() {
         println!(
-            "check-rule-counts: {} rules ({} core, {jasmine} jasmine), recommended {} error / {} warn",
-            counts.total, counts.core, counts.error, counts.warn
+            "check-rule-counts: {} rules ({} core, {jasmine} jasmine), recommended {} error / {} warn, {} autofix",
+            counts.total, counts.core, counts.error, counts.warn, counts.autofix
         );
         Ok(true)
     } else {
@@ -299,11 +354,12 @@ fn object_entries<'a>(
         .collect())
 }
 
-fn typed_rule_names<'a>(
+fn registered_rules<'a>(
     root: &Path,
-    registry: &str,
-    rules: &[(&'a str, &str)],
-) -> Result<Vec<&'a str>> {
+    registry: &'a str,
+    path: &str,
+    declaration: &str,
+) -> Result<Vec<RegisteredRule<'a>>> {
     let imports: HashMap<_, _> = RULE_IMPORT
         .captures_iter(registry)
         .flat_map(|entry| {
@@ -311,22 +367,40 @@ fn typed_rule_names<'a>(
             bindings.split(", ").map(move |binding| (binding, module))
         })
         .collect();
-    let mut typed = Vec::new();
-    for &(name, binding) in rules {
-        let module = imports.get(binding).with_context(|| {
-            format!("check-rule-counts: {CORE_PATH} no longer imports `{binding}` for `{name}`")
-        })?;
-        let source = read(root, &format!("src/lib/eslint/{module}.ts"))?;
-        // Inspect direct parser-service reads, not optional type checks behind imported helpers.
-        if source.lines().map(str::trim_start).any(|line| {
-            line.starts_with("const ")
-                && (line.ends_with(" = context.sourceCode.parserServices;")
-                    || line.contains(" = checkerServices<"))
-        }) {
-            typed.push(name);
-        }
-    }
-    Ok(typed)
+    object_entries(registry, path, declaration)?
+        .into_iter()
+        .map(|(name, binding)| {
+            let imported;
+            let (source, source_path) = if let Some(module) = imports.get(binding) {
+                let module_path = format!("src/lib/eslint/{module}.ts");
+                imported = read(root, &module_path)?;
+                (imported.as_str(), module_path)
+            } else {
+                (registry, path.to_owned())
+            };
+            let definition = RULE_DEFINITION
+                .captures_iter(source)
+                .map(|entry| entry.extract::<2>().1)
+                .find_map(|[candidate, options]| (candidate == binding).then_some(options))
+                .with_context(|| {
+                    format!("check-rule-counts: {source_path}: no defineRule declaration for `{binding}` (`{name}`)")
+                })?;
+            let autofix = match FIXABLE.captures(definition).as_ref().map(|entry| &entry[1]) {
+                None | Some("false") => false,
+                Some("true") => true,
+                Some(value) => anyhow::bail!(
+                    "check-rule-counts: {source_path}: unsupported `fixable` option `{value}` for `{binding}`"
+                ),
+            };
+            // Direct type reads can live in functions alongside the rule definition.
+            let typed = source.lines().map(str::trim_start).any(|line| {
+                line.starts_with("const ")
+                    && (line.ends_with(" = context.sourceCode.parserServices;")
+                        || line.contains(" = checkerServices<"))
+            });
+            Ok(RegisteredRule { name, typed, autofix })
+        })
+        .collect()
 }
 
 fn number_word(word: &str) -> Option<usize> {
@@ -413,6 +487,53 @@ fn line_at(text: &str, offset: usize) -> usize {
         .count()
 }
 
+fn catalog_rows(section: &str) -> Vec<&str> {
+    let mut rows = Vec::new();
+    let mut lines = section.lines().peekable();
+    let mut in_table = false;
+    while let Some(line) = lines.next() {
+        if !line.starts_with('|') {
+            in_table = false;
+        } else if lines
+            .peek()
+            .is_some_and(|line| TABLE_SEPARATOR.is_match(line))
+        {
+            lines.next();
+            in_table = true;
+        } else if in_table {
+            rows.extend(RULE_ROW.captures(line).map(|row| row.extract::<1>().1[0]));
+        }
+    }
+    rows
+}
+
+fn check_catalog(
+    path: &str,
+    text: &str,
+    heading: &str,
+    expected: &[&str],
+    problems: &mut Vec<String>,
+) {
+    let mut headings = LEVEL_TWO_HEADING.captures_iter(text);
+    let Some(start) = headings.find(|entry| entry[1].trim_end() == heading) else {
+        problems.push(format!("{path}: no `## {heading}` rule catalog section"));
+        return;
+    };
+    let start = start.get(0).expect("full heading match");
+    let end = headings.next().map_or(text.len(), |entry| {
+        entry.get(0).expect("full heading match").start()
+    });
+    let listed = catalog_rows(&text[start.end()..end]);
+    check_rule_list(
+        &format!("{path}:{}", line_at(text, start.start())),
+        "rule catalog",
+        &listed,
+        expected,
+        "which are not registered rules",
+        problems,
+    );
+}
+
 fn check_typed_list(
     path: &str,
     text: &str,
@@ -458,6 +579,7 @@ impl Expected {
             Warn => counts.warn,
             FileOnly => counts.total - counts.typed,
             Typed => counts.typed,
+            Autofix => counts.autofix,
         }) as f64
     }
 }
@@ -604,6 +726,7 @@ mod tests {
             error: 1,
             warn: 2,
             typed: 1,
+            autofix: 1,
         };
         let text = "starts here\nall three rules: one at `error`, two at `warn`\nall 4 rules: two at `error`, two at `warn`\n";
         check_claim(PLUGIN_EN, text, &SURFACES[3].1[0], &counts, &mut problems)?;
@@ -635,15 +758,15 @@ mod tests {
         for (module, source) in [
             (
                 "parser-rule",
-                "  const services = context.sourceCode.parserServices;",
+                "const services = context.sourceCode.parserServices;\nexport const parserRule: RuleModule = defineRule({\n  fixable: true,\n});",
             ),
             (
                 "checker-rule",
-                "  const services = checkerServices<Checker>(context, methods);",
+                "const services = checkerServices<Checker>(context, methods);\nexport const checkerRule = defineRule({\n});",
             ),
             (
                 "syntax-rule",
-                "  const services = optionalTypeInfo(context);",
+                "const services = optionalTypeInfo(context);\nexport const syntaxRule = defineRule({\n});",
             ),
         ] {
             fs::write(rule_dir.join(format!("{module}.ts")), source)?;
@@ -657,18 +780,170 @@ export const rules: Rules = {
   'syntax-rule': syntaxRule,
   'checker-rule': checkerRule,
 };";
-        let rules = object_entries(registry, CORE_PATH, "export const rules:")?;
+        let rules = registered_rules(root.path(), registry, CORE_PATH, "export const rules:")?;
         assert_eq!(
-            typed_rule_names(root.path(), registry, &rules)?,
+            rules
+                .iter()
+                .filter(|rule| rule.typed)
+                .map(|rule| rule.name)
+                .collect::<Vec<_>>(),
             ["parser-rule", "checker-rule"]
         );
+        assert!(rules[0].autofix);
+        let registry = registry.replace(
+            "import { parserRule, unusedRule } from './parser-rule';",
+            "",
+        );
         assert!(
-            typed_rule_names(root.path(), "", &rules)
-                .unwrap_err()
+            registered_rules(root.path(), &registry, CORE_PATH, "export const rules:")
+                .err()
+                .expect("missing rule definition")
                 .to_string()
-                .contains("no longer imports `parserRule`")
+                .contains("no defineRule declaration for `parserRule`")
         );
         Ok(())
+    }
+
+    #[test]
+    fn counts_autofixes_only_on_the_registered_bindings_in_a_shared_module() -> Result<()> {
+        let registry = "\
+const noFixRule = defineRule({\r
+  hasSuggestions: true,\r
+});\r
+const unusedRule = defineRule({
+  fixable: true,
+});
+const fixRule = defineRule({
+  fixable: true,
+});
+const disabledFixRule = defineRule({
+  fixable: false,
+});
+export const jasmineRules: Rules = {
+  'no-fix-rule': noFixRule,
+  'fix-rule': fixRule,
+  'disabled-fix-rule': disabledFixRule,
+};";
+        let rules = registered_rules(
+            Path::new("."),
+            registry,
+            JASMINE_PATH,
+            "export const jasmineRules:",
+        )?;
+        assert_eq!(rules.len(), 3);
+        assert_eq!(
+            rules
+                .iter()
+                .filter(|rule| rule.autofix)
+                .map(|rule| rule.name)
+                .collect::<Vec<_>>(),
+            ["fix-rule"]
+        );
+        let registry = registry.replace("fixable: false", "fixable: unknownValue");
+        assert!(
+            registered_rules(
+                Path::new("."),
+                &registry,
+                JASMINE_PATH,
+                "export const jasmineRules:"
+            )
+            .err()
+            .expect("unsupported fixable option")
+            .to_string()
+            .contains("unsupported `fixable` option `unknownValue` for `disabledFixRule`")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_stale_autofix_claims_on_all_catalog_surfaces() -> Result<()> {
+        let counts = Counts {
+            total: 62,
+            core: 58,
+            error: 47,
+            warn: 15,
+            typed: 5,
+            autofix: 9,
+        };
+        for (path, current, stale) in [
+            (README, "Nine rules fix with `--fix`", "Eight"),
+            (
+                PLUGIN_EN,
+                "Nine of the 62 rules rewrite code under `--fix`",
+                "8",
+            ),
+            (
+                PLUGIN_RU,
+                "Девять из 62 правил переписывают код под `--fix`",
+                "Восемь",
+            ),
+        ] {
+            let claim = SURFACES
+                .iter()
+                .find(|&&(surface, _)| surface == path)
+                .expect("documented surface")
+                .1
+                .iter()
+                .find(|claim| claim.1.first().is_some_and(|item| matches!(item, Autofix)))
+                .expect("autofix claim");
+            let mut problems = Vec::new();
+            check_claim(path, current, claim, &counts, &mut problems)?;
+            assert!(problems.is_empty(), "{problems:?}");
+            let (_, rest) = current.split_once(' ').expect("count and prose");
+            check_claim(
+                path,
+                &format!("intro\n{stale} {rest}"),
+                claim,
+                &counts,
+                &mut problems,
+            )?;
+            assert_eq!(
+                problems,
+                [format!("{path}:2: states \"{stale}\", the source gives 9")]
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn detects_missing_catalog_rows_even_when_the_rule_is_mentioned_elsewhere() {
+        for &(path, heading) in CATALOGS {
+            let text = format!(
+                "## Introduction\n\n## {heading}\n\n### Topic\n\n`absent-rule` also applies.\n\n| Rule | Notes |\n| --- | --- |\n| [`present-rule`](#present-rule) | Mentions [`absent-rule`](#absent-rule). |\n\n| [`absent-rule`](#absent-rule) | Stray row. |\n\n## Another section\n\n| Rule | Notes |\n| --- | --- |\n| [`absent-rule`](#absent-rule) | Not a catalog row. |\n"
+            );
+            let rules = ["present-rule", "absent-rule"];
+            let mut problems = Vec::new();
+            check_catalog(
+                path,
+                &text.replace("## Another section", "### Another topic"),
+                heading,
+                &rules,
+                &mut problems,
+            );
+            assert!(problems.is_empty(), "{problems:?}");
+            check_catalog(path, &text, heading, &rules, &mut problems);
+            assert_eq!(
+                problems,
+                [format!("{path}:3: the rule catalog leaves out absent-rule")]
+            );
+        }
+    }
+
+    #[test]
+    fn reports_unknown_catalog_rows_and_a_missing_section() {
+        let mut problems = Vec::new();
+        let text = "## ESLint plugin\r\n\r\n| Rule | Notes |\r\n| --- | --- |\r\n| [`unknown-rule`][rule-link] | Not registered. |\r\n\r\n[rule-link]: #unknown-rule\r\n";
+        check_catalog(README, text, "ESLint plugin", &[], &mut problems);
+        check_catalog(PLUGIN_EN, text, "Rules", &[], &mut problems);
+        assert_eq!(
+            problems,
+            [
+                format!(
+                    "{README}:1: the rule catalog names unknown-rule, which are not registered rules"
+                ),
+                format!("{PLUGIN_EN}: no `## Rules` rule catalog section"),
+            ]
+        );
     }
 
     #[test]
@@ -679,6 +954,7 @@ export const rules: Rules = {
             error: 3,
             warn: 2,
             typed: 2,
+            autofix: 1,
         };
         let mut problems = Vec::new();
         for (path, text) in [
@@ -757,6 +1033,7 @@ export const rules: Rules = {
             error: 3,
             warn: 2,
             typed: 5,
+            autofix: 1,
         };
         let mut problems = Vec::new();
         for (path, text) in [
