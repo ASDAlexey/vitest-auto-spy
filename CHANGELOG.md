@@ -10,6 +10,15 @@ The latest released version here must always match the one published on
 
 ## [Unreleased]
 
+### Added
+
+- `/eslint-plugin`: If `toHaveSignalValue` already compares strictly by default, set `{ strictByDefault: true }` on the ESLint rule `no-redundant-signal-strict` to remove redundant `{ strict: true }` arguments. The rule leaves `strict: false` and unknown defaults alone.
+
+### Fixed
+
+- `/eslint-plugin`: `prefer-to-have-signal-value` preserves loose `toEqual` semantics even when the matcher defaults to strict comparison.
+- The coverage runner reports an interrupted Vitest process instead of treating the missing summary as a parsing error.
+
 ## [5.75.0] - 2026-12-09
 
 ### Added

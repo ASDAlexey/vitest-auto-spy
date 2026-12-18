@@ -1,14 +1,56 @@
 ---
 title: Тесты без DOM
-description: Спеки Angular-компонентов, которые не читают разметку - проверки по сигналам, выходам и спаям, рендер через renderShallow и правило линта с опцией templates 'never'.
+description: Как проверить поведение Angular-компонента без чтения разметки и включить правило ESLint для таких тестов.
 ---
 
 # Тесты без DOM
 
-Используйте `renderShallow`, чтобы проверить поведение Angular-компонента без разметки. Вызывайте
-методы компонента и проверяйте сигналы, выходы и вызовы сервисов. Проверку разметки оставьте
-сквозным тестам. Для примера нужен небольшой сетап-файл, он показан в разделе
-[Настроить сетап-файл](#set-up-the-test-file).
+Проверяйте поведение Angular-компонента, а не его разметку. `renderShallow` создаёт компонент
+в `TestBed` с пустым шаблоном. Внедрение зависимостей и хуки, например `ngOnInit`, работают как обычно.
+
+## Включить правило линтера {#turn-the-lint-policy-on}
+
+Здесь предполагается, что вы уже используете плоскую конфигурацию ESLint (flat config) и настроили
+парсер TypeScript для `**/*.spec.ts`. Если нет, начните с [настройки плагина ESLint](/ru/utilities/eslint-plugin).
+
+Если плагин ещё не подключён для этих спек, добавьте этот импорт в начало `eslint.config.js`:
+
+```js
+import autoSpy from 'vitest-auto-spy/eslint-plugin';
+```
+
+Добавьте объект ниже в конец существующего массива конфигурации. Сохраните настройки парсера и
+остальные элементы массива. Правило предупреждает, когда тест читает DOM или пытается отрисовать
+разметку. Точные проверки перечислены ниже, в блоке «Что проверяет правило».
+
+```js
+{
+  files: ['**/*.spec.ts'],
+  plugins: { 'vitest-auto-spy': autoSpy },
+  rules: {
+    'vitest-auto-spy/prefer-render-shallow': ['warn', { templates: 'never' }],
+  },
+}
+```
+
+Если пресет уже подключает плагин для этих спек, добавьте в тот же массив только объект ниже,
+после пресета. Он меняет `prefer-render-shallow`, не затрагивая остальные правила пресета.
+
+```js
+{
+  files: ['**/*.spec.ts'],
+  rules: {
+    'vitest-auto-spy/prefer-render-shallow': ['warn', { templates: 'never' }],
+  },
+}
+```
+
+Переключите `warn` на `error`, когда CI должен будет отклонять нарушения.
+
+В тесте ниже `CartPage` вызывает `CartService.load()` при запуске `ngOnInit`. Передайте
+`detectChanges: false`, чтобы задать ответ спая до запуска хука. Затем вызовите `fixture.detectChanges()`,
+чтобы запустить `ngOnInit`. Без этой опции Angular запустит хук до того, как `renderShallow`
+вернёт компонент. Перед запуском примера [подключите поддержку RxJS и матчеры сигналов](#set-up-the-test-file).
 
 ```ts
 // cart-page.spec.ts
@@ -44,18 +86,14 @@ describe('CartPage', () => {
 });
 ```
 
-Компонент подписывается на `CartService.load()` в `ngOnInit`. У него есть вычисляемый сигнал
-`total`, выход `removed` и асинхронный метод `remove(item)`, который вызывает `CartService.remove(id)`.
+У `CartPage` есть вычисляемый сигнал `total` и выход `removed`. Асинхронный метод `remove(item)`
+вызывает `CartService.remove(id)`.
 
 - **`renderShallow`** создаёт компонент в обычном `TestBed`. Дочерние компоненты отбрасываются,
   шаблон пустой. Сигналы, входы, хуки жизненного цикла и DI работают как обычно. Входы задаёт
   опция `inputs`, например `renderShallow(ProfileComponent, { inputs: { userId: 1 } })`; они
   задаются до первого запуска change detection. Возвращает компонент и привычный `ComponentFixture` в поле `fixture`. Все опции — в разделе
   [Поверхностный рендер компонента](/ru/adapters/angular#shallow-component-rendering).
-- **`detectChanges: false`** не даёт `renderShallow` запустить первый change detection (а с ним
-  `ngOnInit`). Так вы успеваете задать, что вернут методы спая. Затем `fixture.detectChanges()`
-  запускает `ngOnInit`. Без этой опции `ngOnInit` уже выполнен к моменту, когда `renderShallow`
-  возвращает результат.
 - **`provideAutoSpy(CartService)`** кладёт в DI спай `CartService`. **`injectSpy(CartService)`**
   возвращает этот спай с типами.
 - **`nextWith(items)`** заставляет `load()` вернуть `Observable`, который выдаёт `items`. Для этого
@@ -64,8 +102,8 @@ describe('CartPage', () => {
 
 ## Настроить сетап-файл {#set-up-the-test-file}
 
-Спеке нужны две строки, подключённые один раз на весь прогон: `import 'vitest-auto-spy/rxjs'` для
-`nextWith` и сигнальные матчеры для `toHaveSignalValue`. Положите их в один сетап-файл:
+Используйте общий файл настройки тестов или создайте `src/test-setup.ts`. Подключите поддержку
+RxJS для `nextWith` и зарегистрируйте матчеры сигналов для `toHaveSignalValue`:
 
 ```ts
 // src/test-setup.ts
@@ -89,58 +127,34 @@ registerSignalMatchers();
 ```
 
 Со своим `vitest.config.ts` (например, с Analog) укажите его в `test.setupFiles`.
+Если список уже есть, сохраните его и добавьте файл, только если его ещё нет в списке.
 
-## Включить правило линтера {#turn-the-lint-policy-on}
+<details>
+<summary>Что проверяет правило</summary>
 
-Добавьте этот блок в `eslint.config.js` или перенесите часть `rules` в блок, который уже подключает
-[плагин](/ru/utilities/eslint-plugin) к вашим спекам:
-
-```js
-// eslint.config.js
-import autoSpy from 'vitest-auto-spy/eslint-plugin';
-
-export default [
-  {
-    files: ['**/*.spec.ts'],
-    ...autoSpy.configs.recommended,
-    rules: {
-      ...autoSpy.configs.recommended.rules,
-      'vitest-auto-spy/prefer-render-shallow': ['warn', { templates: 'never' }],
-    },
-  },
-];
-```
-
-У `templates` два значения:
-
-- `'as-needed'` (по умолчанию): если спека рендерит через `TestBed.createComponent`, но ни разу не
-  читает DOM, полный рендер не нужен, и правило предлагает `renderShallow`.
-- `'never'`, как здесь: правило сообщает о чтениях DOM и настоящих рендерах в любой спеке. Три
-  категории перечислены ниже. Спеки директив — исключение; см. [Проверить директиву](#test-a-directive).
-
-Пока переписываете существующие спеки, оставьте `'warn'`. Когда они станут чистыми, переключите на
-`'error'`, чтобы CI не пропускал новые чтения DOM.
+В режиме по умолчанию `templates: 'as-needed'` правило предлагает заменить `TestBed.createComponent`
+на `renderShallow`, если нигде в файле нет чтения DOM. Одно чтение DOM может разрешить рендеринг
+и в других тестах того же файла. В режиме `templates: 'never'` правило сообщает о нарушениях даже
+в файлах, которым нужен DOM. Исключение — [спеки директив](#test-a-directive).
 
 При `'never'` без опции `categories` правило проверяет все три категории:
 
 - `'dom-access'`: чтения DOM, например `nativeElement`, `By.*`, `document` или `inject(DOCUMENT)`;
-- `'template-rendering'`: `TestBed.createComponent`, а также опция `template` или `keepTemplate: true`
-  в вызове `renderShallow`. [`prepareShallow`](/ru/adapters/angular#the-same-options-in-every-test-—-prepareshallow) рендерит так же, как `renderShallow`, с
-  общими опциями для нескольких тестов, и его опции проверяются так же. Объект опций из переменной не
-  проверяется;
+- `'template-rendering'`: `TestBed.createComponent`, а также опции `template` и `keepTemplate: true`,
+  заданные прямо в вызове `renderShallow` или [`prepareShallow`](/ru/adapters/angular#the-same-options-in-every-test-—-prepareshallow). Правило не проверяет
+  опции из переменных и переопределения в последующем вызове `.create()`;
 - `'test-component'`: `@Component` с разметкой, объявленный в спеке.
 
 Чтобы включить только часть проверок, перечислите их: `{ templates: 'never', categories: ['dom-access'] }`
 сообщает только о чтениях DOM. Чтобы задать каждой папке свой список, добавьте по блоку конфига на папку, как в
 [примере в справочнике правила](/ru/utilities/eslint-rules#prefer-render-shallow).
 
-**Часть тестов придётся переписать.** В пустом шаблоне `viewChild` ничего не находит, поэтому код,
-который от него зависит, перестаёт выполняться. Например, метод, который начинается с
-`if (!this.table()) return;`, где `table = viewChild(MatTable)`, теперь всегда выходит сразу. Эти
-строки больше не покрыты тестами. Покрыть их снова может только e2e-тест или спека, которая
-оставляет шаблон; см. [Когда шаблон всё-таки нужен](#when-you-still-need-the-template). Сколько тестов и покрытия это стоило
-одному проекту — в разделе
-[Как устроено правило `prefer-render-shallow`](/ru/core/performance#behind-the-prefer-render-shallow-rule).
+</details>
+
+В пустом шаблоне `viewChild` ничего не находит. Например, если `table = viewChild(MatTable)`,
+то `if (!this.table()) return;` всегда завершит метод раньше времени. Чтобы проверить остальной
+код, [оставьте шаблон или напишите сквозной тест](#when-you-still-need-the-template).
+См. также [результаты перехода на `renderShallow` в одном проекте](/ru/core/performance#behind-the-prefer-render-shallow-rule).
 
 ## Проверять компонент, а не DOM {#assert-on-the-component-instead-of-the-dom}
 
@@ -158,11 +172,11 @@ export default [
 Директива прикрепляется к элементу, поэтому элемент кто-то должен отрендерить. `createDirectiveHost`
 строит для неё хост-компонент. `scope` работает как `imports` компонента: перечислите там директиву.
 
-Для спек директив правило делает исключение. Если файл импортирует `createDirectiveHost` из
-`vitest-auto-spy/angular`, правило не сообщает о `TestBed.createComponent`, чтении DOM и тестовых
-компонентах с разметкой во всём этом файле. Поэтому можно проверить элемент, который меняет
-директива. Исключение не распространяется на `renderShallow(X, { keepTemplate: true })`: об этом вызове правило
-сообщает.
+В режиме `templates: 'never'` именованный импорт значения `createDirectiveHost` из
+`vitest-auto-spy/angular` или `vitest-auto-spies/angular` даёт исключение для всего файла.
+При импорте пространства имён вызовите хелпер, например `angular.createDirectiveHost(...)`.
+В обоих случаях правило пропускает чтение DOM, `TestBed.createComponent`, разметку компонентов из
+этого файла и опцию `template` в вызове. Но опцию `keepTemplate: true` в вызове оно по-прежнему отмечает.
 
 ```ts
 // highlight.directive.spec.ts

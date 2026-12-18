@@ -1771,11 +1771,12 @@ disconnected registries. CommonJS now ships only where `require()` works and nee
 The [rule's reference](/utilities/eslint-rules#prefer-render-shallow) says what it reports. This
 section says why it works that way and what it was measured on.
 
-**Why the whole file.** The rule looks for DOM reads anywhere in the file, not on the fixture the call
-returned. A component spec often keeps the fixture in a `let`, fills it in `beforeEach` and reads
-`debugElement` three helpers away. Following one variable would miss those, and a rule that reports
-half of them is worse than none. So the rule **under-reports by design**: it never claims a spec reads
-nothing when it does.
+**Why the whole file.** With the default `templates: 'as-needed'`, one recognized DOM read anywhere
+in the file suppresses the suggestion for every `TestBed.createComponent` call in that file. A spec
+might assign a fixture in `beforeEach` and read its `debugElement` in a helper. Scanning the whole
+file catches that read without tracing the fixture. It also suppresses suggestions for renders that
+no test reads.
+The rule recognizes common DOM reads; it does not prove that the file never touches the DOM.
 
 **Why a delegating `DOCUMENT` stand-in does not count.** A spec that swaps `location` or
 `defaultView` provides a `DOCUMENT` stand-in that delegates the rest to the real document:
@@ -1785,12 +1786,13 @@ shape is dropped, and only where the two names match: that is a delegation and n
 `document.querySelector('.row')` still counts, because that is how a fixture attached to the document
 is read.
 
-**What `'never'` cost on one project.** `'never'` turned **18 of 40** tests in a component spec red,
-and coverage fell from **100 % to 95.7 %**. Nothing was excluded from the report: with `templateUrl`
-the compiled template maps back to the `.html`, which a `*.ts` coverage glob never matched. What
-stopped running was ordinary TypeScript: the body of a method whose entry condition is a `viewChild`
-the template supplies. That code is the component's own, so no coverage setting hides it. A project
-that takes this option gives up a 100 % line threshold on its components.
+**What blanking the template cost on one project.** Setting `templates: 'never'` only changes what
+ESLint reports. When one project switched a component spec to rendering with an empty template,
+**18 of 40** tests failed and coverage fell from **100 % to 95.7 %**. With `templateUrl`, the compiled
+template maps back to an `.html` file, which the `*.ts` coverage glob already excluded. The lost
+coverage was in the component's TypeScript: without the template, a `viewChild` query no longer found
+a child, so the method skipped the code that needed it. To keep that code covered, test it in a case
+that renders the template.
 
 **Why a suggestion and not `--fix`.** `renderShallow` calls `configureTestingModule` itself, adds
 `NO_ERRORS_SCHEMA` and runs the first change detection. That is the right module for a spec that

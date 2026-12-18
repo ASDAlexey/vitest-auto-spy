@@ -1,13 +1,56 @@
 ---
 title: Testing without the DOM
-description: Write Angular component specs that never read markup - assert on signals, outputs and spies, render with renderShallow, and enforce it with the templates 'never' lint option.
+description: Test Angular component behavior without checking markup and enforce the policy with ESLint.
 ---
 
 # Testing without the DOM
 
-Use `renderShallow` to test Angular component behavior without checking markup. Call its methods
-and assert on its signals, outputs, and service calls. Leave markup checks to end-to-end tests. The
-example needs a small setup file, shown in [Set up the test file](#set-up-the-test-file).
+Test Angular component behavior rather than markup. `renderShallow` creates the component in
+`TestBed` with an empty template. Dependency injection and hooks like `ngOnInit` still work.
+
+## Turn the lint policy on
+
+This recipe assumes you already use ESLint flat config and have a TypeScript parser configured for
+`**/*.spec.ts`. If not, start with [ESLint plugin setup](/utilities/eslint-plugin).
+
+If the plugin is not registered for those specs, add this import at the top of `eslint.config.js`:
+
+```js
+import autoSpy from 'vitest-auto-spy/eslint-plugin';
+```
+
+Append this object to your existing config array. Keep your parser and other entries. The rule
+warns when a test reads the DOM or tries to render markup. See **What the rule checks** below for the
+exact checks.
+
+```js
+{
+  files: ['**/*.spec.ts'],
+  plugins: { 'vitest-auto-spy': autoSpy },
+  rules: {
+    'vitest-auto-spy/prefer-render-shallow': ['warn', { templates: 'never' }],
+  },
+}
+```
+
+If a preset already registers the plugin for those specs, append just this override to the same
+config array, after the preset. It changes `prefer-render-shallow` and keeps the other preset rules.
+
+```js
+{
+  files: ['**/*.spec.ts'],
+  rules: {
+    'vitest-auto-spy/prefer-render-shallow': ['warn', { templates: 'never' }],
+  },
+}
+```
+
+Switch from `warn` to `error` when you are ready for CI to reject violations.
+
+In the test below, `CartPage` calls `CartService.load()` in `ngOnInit`. Pass `detectChanges: false`
+so you can tell the spy what to return before the hook runs. Then call `fixture.detectChanges()` to
+run `ngOnInit`. Without that option, Angular runs the hook before `renderShallow` returns. Before
+running the example, [set up RxJS support and the signal matchers](#set-up-the-test-file).
 
 ```ts
 // cart-page.spec.ts
@@ -43,8 +86,8 @@ describe('CartPage', () => {
 });
 ```
 
-The component subscribes to `CartService.load()` in `ngOnInit`. It has a `total` computed signal, a
-`removed` output and an async `remove(item)` method that calls `CartService.remove(id)`.
+`CartPage` exposes a `total` computed signal and a `removed` output. Its async `remove(item)`
+method calls `CartService.remove(id)`.
 
 - **`renderShallow`** creates the component in the regular `TestBed`. Child components are dropped
   and the template is blank. Signals, inputs, lifecycle hooks and dependency injection work as usual.
@@ -52,9 +95,6 @@ The component subscribes to `CartService.load()` in `ngOnInit`. It has a `total`
   they are set before the first change detection. It returns the component and the usual
   `ComponentFixture` as `fixture`. All options are in
   [Shallow component rendering](/adapters/angular#shallow-component-rendering).
-- **`detectChanges: false`** stops `renderShallow` from running the first change detection (and
-  so `ngOnInit`). That gives you a moment to set the spy's answers. Then `fixture.detectChanges()`
-  runs `ngOnInit`. Without the option, `ngOnInit` has already run when `renderShallow` returns.
 - **`provideAutoSpy(CartService)`** puts a spy of `CartService` into dependency injection.
   **`injectSpy(CartService)`** gets that spy back, typed.
 - **`nextWith(items)`** makes `load()` return an `Observable` that emits `items`. It needs
@@ -63,8 +103,8 @@ The component subscribes to `CartService.load()` in `ngOnInit`. It has a `total`
 
 ## Set up the test file
 
-The spec needs two lines of global setup: `import 'vitest-auto-spy/rxjs'` for `nextWith`, and the
-signal matchers for `toHaveSignalValue`. Put them in one setup file:
+Use your shared test setup file, or create `src/test-setup.ts`. Import RxJS support for `nextWith`
+and register the signal matchers for `toHaveSignalValue`:
 
 ```ts
 // src/test-setup.ts
@@ -88,56 +128,34 @@ With the Angular CLI (`ng test`), list the file in `angular.json`:
 ```
 
 With your own `vitest.config.ts` (for example with Analog), list it in `test.setupFiles` instead.
+If the list already exists, keep its entries and add the file only if it is not already listed.
 
-## Turn the lint policy on
+<details>
+<summary>What the rule checks</summary>
 
-Add this block to `eslint.config.js`, or merge the `rules` part into the block that already applies
-the [plugin](/utilities/eslint-plugin) to your specs:
-
-```js
-// eslint.config.js
-import autoSpy from 'vitest-auto-spy/eslint-plugin';
-
-export default [
-  {
-    files: ['**/*.spec.ts'],
-    ...autoSpy.configs.recommended,
-    rules: {
-      ...autoSpy.configs.recommended.rules,
-      'vitest-auto-spy/prefer-render-shallow': ['warn', { templates: 'never' }],
-    },
-  },
-];
-```
-
-`templates` takes two values:
-
-- `'as-needed'` (the default): if a spec renders with `TestBed.createComponent` but never reads the
-  DOM, the full render is wasted, and the rule suggests `renderShallow`.
-- `'never'`, used here: the rule reports DOM reads and real renders in every spec. The three
-  categories are listed below. Directive specs are exempt; see [Test a directive](#test-a-directive).
-
-Start with `'warn'` while you migrate existing specs. Switch to `'error'` once they are clean, so CI
-blocks new DOM reads.
+With the default `templates: 'as-needed'`, the rule suggests replacing `TestBed.createComponent`
+with `renderShallow` if nothing in the file reads the DOM. One DOM read can allow rendering in other
+tests in the same file. With `templates: 'never'`, the rule flags violations even if the file needs
+the DOM, except in [directive specs](#test-a-directive).
 
 With `'never'` and no `categories` option, the rule checks all three categories:
 
 - `'dom-access'`: DOM reads, such as `nativeElement`, `By.*`, `document`, or `inject(DOCUMENT)`.
-- `'template-rendering'`: `TestBed.createComponent`, and a `template` or `keepTemplate: true` option
-  in a `renderShallow` call. [`prepareShallow`](/adapters/angular#the-same-options-in-every-test-—-prepareshallow) renders like `renderShallow` with options
-  shared by several tests, and its options are checked the same way. An options object kept in a
-  variable is not checked.
+- `'template-rendering'`: `TestBed.createComponent` and inline `template` or `keepTemplate: true`
+  options in calls to `renderShallow` or [`prepareShallow`](/adapters/angular#the-same-options-in-every-test-—-prepareshallow). The rule does not check
+  options passed through a variable or overrides passed to a later `.create()` call.
 - `'test-component'`: a `@Component` with markup declared in the spec.
 
 To enable only some checks, list them: `{ templates: 'never', categories: ['dom-access'] }` reports
 only DOM reads. To give each folder its own list, add one config block per folder, as in the
 [example in the rule reference](/utilities/eslint-rules#prefer-render-shallow).
 
-**Expect to rewrite some tests.** In a blank template `viewChild` finds nothing, so code that
-depends on it stops running. For example, a method that starts with `if (!this.table()) return;`, where
-`table = viewChild(MatTable)`, now always returns early. Those lines are now untested. Only an
-e2e test or a spec that keeps the template covers them again; see
-[When you still need the template](#when-you-still-need-the-template). How many tests and how much coverage this cost one project: [Behind the `prefer-render-shallow` rule](/core/performance#behind-the-prefer-render-shallow-rule).
+</details>
+
+In a blank template, `viewChild` finds nothing. For example, if `table = viewChild(MatTable)`,
+then `if (!this.table()) return;` always exits the method early. To cover the remaining code,
+[keep the template or write an end-to-end test](#when-you-still-need-the-template).
+See also [the results of one project's move to `renderShallow`](/core/performance#behind-the-prefer-render-shallow-rule).
 
 ## Assert on the component instead of the DOM
 
@@ -155,10 +173,11 @@ e2e test or a spec that keeps the template covers them again; see
 A directive attaches to an element, so something has to render one. `createDirectiveHost` builds a
 host component for it. `scope` works like a component's `imports`: list the directive there.
 
-The rule makes an exception for directive specs. If a file imports `createDirectiveHost` from
-`vitest-auto-spy/angular`, the rule does not report `TestBed.createComponent`, DOM reads or test
-components with markup anywhere in that file. So you can check the element the directive changes.
-The exemption does not cover `renderShallow(X, { keepTemplate: true })`: that call is still reported.
+In `templates: 'never'` mode, a named value import of `createDirectiveHost` from
+`vitest-auto-spy/angular` or `vitest-auto-spies/angular` exempts the whole file. If you use a
+namespace import instead, call the helper (for example, `angular.createDirectiveHost(...)`).
+In either case the rule skips DOM reads, `TestBed.createComponent`, local component markup, and
+inline `template` options. It still reports inline `keepTemplate: true` options.
 
 ```ts
 // highlight.directive.spec.ts

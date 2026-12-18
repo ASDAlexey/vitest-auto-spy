@@ -564,6 +564,11 @@ In [`agent-docs/eslint.md`](./agent-docs/eslint.md). Read it when configuring `v
 for conflicting default and argument-based answers, and `prefer-typed-overrides` for Angular overrides.
 Use `prefer-render-shallow` with `templates: 'never'` and `categories` to choose template checks by file glob.
 
+`no-redundant-signal-strict` removes `{ strict: true }` from `toHaveSignalValue` when strict comparison
+is already the default. Opt in with `['warn', { strictByDefault: true }]` in an ESLint `files` block.
+Include a spec only if every Vitest project that runs it calls `registerSignalMatchers({ strict: true })`.
+See the [ESLint rule table](./agent-docs/eslint.md#16-eslint-plugin-flat-config-only).
+
 <!-- agents-outline: agent-docs/eslint.md -->
 <!-- /agents-outline -->
 
