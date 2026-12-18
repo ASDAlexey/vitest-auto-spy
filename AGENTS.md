@@ -559,15 +559,13 @@ calls a custom parameter factory by index with its recorded data. Both come from
 
 ## 16. ESLint plugin (flat config only)
 
-In [`agent-docs/eslint.md`](./agent-docs/eslint.md). Read it when configuring `vitest-auto-spy/eslint-plugin` or fixing one of its reports. For `vitest/require-hook`, spread `autoSpy.hookRegisteringHelpers`, `autoSpy.matcherRegisteringHelpers` and
-`autoSpy.installOnceHelpers` into `allowedFunctionCalls`. See `no-mock-return-value-over-called-with`
-for conflicting default and argument-based answers, and `prefer-typed-overrides` for Angular overrides.
-Use `prefer-render-shallow` with `templates: 'never'` and `categories` to choose template checks by file glob.
+See [`agent-docs/eslint.md`](./agent-docs/eslint.md) for setup and rule fixes. For `vitest/require-hook`,
+spread `autoSpy.hookRegisteringHelpers`, `autoSpy.matcherRegisteringHelpers` and
+`autoSpy.installOnceHelpers` into `allowedFunctionCalls`.
 
-`no-redundant-signal-strict` removes `{ strict: true }` from `toHaveSignalValue` when strict comparison
-is already the default. Opt in with `['warn', { strictByDefault: true }]` in an ESLint `files` block.
-Include a spec only if every Vitest project that runs it calls `registerSignalMatchers({ strict: true })`.
-See the [ESLint rule table](./agent-docs/eslint.md#16-eslint-plugin-flat-config-only).
+`prefer-render-shallow` picks template checks by file glob with `templates: 'never'` and `categories`.
+`no-redundant-signal-strict` removes `{ strict: true }` from `toHaveSignalValue`. Set the rule option
+`strictByDefault: true` only for specs that default to strict in every Vitest project that runs them.
 
 <!-- agents-outline: agent-docs/eslint.md -->
 <!-- /agents-outline -->

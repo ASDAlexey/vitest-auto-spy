@@ -3723,6 +3723,7 @@ Rolling it out on a large suite, and the options each rule takes:
 | Rule                                                                                                                                      | Recommended | Fix               | What it reports                                                                                                                       |
 | ----------------------------------------------------------------------------------------------------------------------------------------- | :---------: | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | [`prefer-provide-auto-spy`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-provide-auto-spy)                   |   `error`   | fix               | Provide a spied service with provideAutoSpy() instead of a hand-rolled useValue object or stub class                                  |
+| [`prefer-typed-overrides`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-typed-overrides)                     |   `warn`    | —                 | Check a `provideAutoSpy` overrides object where you declare it with `satisfies DeepPartial<T>`                                        |
 | [`prefer-create-spy-from-class`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-create-spy-from-class)         |   `error`   | —                 | Build a spy from the class (createSpyFromClass / createAutoMock) instead of an object of vi.fn()s                                     |
 | [`no-stub-class-double`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-stub-class-double)                         |   `warn`    | —                 | Build a double from the class (createSpyFromClass / createAutoMock) instead of a stub class of vi.fn() fields                         |
 | [`no-structural-double`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-structural-double)                         |   `warn`    | —                 | Build a double from the type it stands in for, not from an object type of Vitest Mocks                                                |
@@ -3735,6 +3736,7 @@ Rolling it out on a large suite, and the options each rule takes:
 | [`no-done-callback`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-done-callback)                                 |   `error`   | —                 | Vitest has no done callback — the first parameter of a test or hook is its TestContext                                                |
 | [`no-floating-assertion`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-floating-assertion)                       |   `error`   | —                 | Await or return a promise chain that asserts, instead of leaving the .then() callback floating                                        |
 | [`no-bare-called-with`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-bare-called-with)                           |   `error`   | —                 | Continue a calledWith / mustBeCalledWith chain — on its own it configures nothing and asserts nothing                                 |
+| [`no-mock-return-value-over-called-with`][no-mock-return-value-over-called-with]                                                          |   `error`   | —                 | Do not use `mockReturnValue()` on a spy with a `calledWith` stub; use `returns` for the default                                       |
 | [`no-overridden-provider`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-overridden-provider)                     |   `error`   | suggest           | Register a token once — a second provider for it in the same array silently replaces the first                                        |
 | [`no-inject-before-override`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-inject-before-override)               |   `error`   | —                 | Do not instantiate the TestBed in a hook when the suite still needs to override a provider                                            |
 | [`no-private-member-access`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-private-member-access)                 |   `error`   | —                 | Do not reach a private or protected member from a spec; test through the public surface                                               |
@@ -3795,6 +3797,8 @@ every line of the compatibility layer.
 
 Every rule, with examples and the reasoning behind it:
 [ESLint rules](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules).
+
+[no-mock-return-value-over-called-with]: https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-mock-return-value-over-called-with
 
 ## Editor diagnostics — WebStorm & VS Code
 
