@@ -10,6 +10,8 @@ The latest released version here must always match the one published on
 
 ## [Unreleased]
 
+## [5.76.0] - 2026-12-18
+
 ### Added
 
 - `/eslint-plugin`: If `toHaveSignalValue` already compares strictly by default, set `{ strictByDefault: true }` on the ESLint rule `no-redundant-signal-strict` to remove redundant `{ strict: true }` arguments. The rule leaves `strict: false` and unknown defaults alone.
@@ -10715,7 +10717,8 @@ by hand there, in more than one place, by more than one person.
   `mockAccessorsProp`.
 - Dual ESM + CJS build with type declarations; 100% test coverage.
 
-[Unreleased]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.75.0...HEAD
+[Unreleased]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.76.0...HEAD
+[5.76.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.75.0...v5.76.0
 [5.75.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.74.0...v5.75.0
 [5.74.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.73.0...v5.74.0
 [5.73.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.72.0...v5.73.0
