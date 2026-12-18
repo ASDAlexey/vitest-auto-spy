@@ -10,10 +10,10 @@
 // every spec green, blaming a different handful of lines each run. That was the provider losing
 // covered blocks while merging the workers' raw script coverages, not a hole — the suite now runs
 // on istanbul, which instruments the source and sums counters, and reports the same numbers in
-// every mode. Measurements: tasks/2026-09-06-session/coverage-flake.md. So there is nothing left to
-// retry: a red run here is a real hole or a real test failure.
+// every mode. Measurements: tasks/2026-09-06-session/coverage-flake.md. Report failures without retrying.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
+import { constants } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const vitestCli = fileURLToPath(new URL('../node_modules/vitest/vitest.mjs', import.meta.url));
@@ -39,7 +39,12 @@ function runVitest(args) {
     process.stdout.write('::endgroup::\n');
   }
 
-  return { status: result.status ?? 1, text: `${result.stdout ?? ''}\n${result.stderr ?? ''}`.replace(ANSI, '') };
+  return {
+    status: result.status ?? 1,
+    error: result.error,
+    signal: result.signal,
+    text: `${result.stdout ?? ''}\n${result.stderr ?? ''}`.replace(ANSI, ''),
+  };
 }
 
 /** `ERROR: Coverage for branches (99.84%) does not meet global threshold (100%)` → the three parts. */
@@ -99,8 +104,33 @@ function writeJobSummary(lines) {
   }
 }
 
+function explainInterruption(headline, advice) {
+  process.stdout.write(`\nrun-coverage: FAILED — ${headline}\n${advice}\n`);
+  annotate('Coverage interrupted', `${headline}\n${advice}`);
+  writeJobSummary(['### `Test + coverage` interrupted', '', `**${headline}**`, '', advice]);
+}
+
 /** The block every failing exit ends with, so the reason is the last thing in the log. */
 function explain(result) {
+  if (result.error?.code === 'ENOBUFS') {
+    explainInterruption('Vitest output exceeded the capture limit', 'Check the run output above for excessive logging.');
+    return;
+  }
+
+  const signal = result.signal ?? Object.keys(constants.signals).find((name) => 128 + constants.signals[name] === result.status);
+
+  if (signal) {
+    const headline = result.signal
+      ? `Vitest was killed by ${signal}`
+      : `Vitest exited with code ${result.status} (consistent with ${signal})`;
+    const advice = ['SIGTERM', 'SIGKILL'].includes(signal)
+      ? 'If a memory guard may have stopped the run, check its logs and retry with `npm run check -- --serial`.'
+      : 'Check the run output above for the reason.';
+
+    explainInterruption(headline, advice);
+    return;
+  }
+
   const misses = thresholdMisses(result.text);
   const rows = shortfalls(result.text);
   const files = testFileCount(result.text);
@@ -162,9 +192,7 @@ function explain(result) {
 
 const result = runVitest(process.argv.slice(2));
 
-if (result.status === 0) {
-  process.exit(0);
+if (result.status !== 0) {
+  explain(result);
 }
-
-explain(result);
-process.exit(result.status);
+process.exitCode = result.status;
