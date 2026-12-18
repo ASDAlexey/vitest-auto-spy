@@ -4,7 +4,7 @@
  * puts back. The happy path is one assertion; the rest of this file is the restraint.
  */
 import { execFileSync } from 'node:child_process';
-import { chmodSync, symlinkSync } from 'node:fs';
+import { chmodSync, readFileSync, symlinkSync } from 'node:fs';
 import { join, parse } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -556,7 +556,13 @@ describe('the target table', () => {
   });
 
   it('keeps the map it sends an agent to read whole inside the 32 KB a Codex chain holds', () => {
-    expect(Buffer.byteLength(readTextFile(join(ownPackageRoot() ?? '', 'AGENTS.md')) ?? '')).toBeLessThanOrEqual(32_768);
+    const root = ownPackageRoot();
+
+    if (!root) {
+      throw new Error('Could not locate the package root');
+    }
+
+    expect(readFileSync(join(root, 'AGENTS.md')).byteLength).toBeLessThanOrEqual(32_768);
   });
 });
 
