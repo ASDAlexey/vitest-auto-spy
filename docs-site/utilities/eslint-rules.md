@@ -1,54 +1,32 @@
 ---
 title: ESLint rules
-description: One section per rule of the ESLint plugin - what it reports, a before and after example, its options, how to fix a report and when to turn the rule off.
+description: An ESLint rule reference with examples, options, and fixes.
 ---
 
 # ESLint rules
 
-This page has one section per rule of the [ESLint plugin](/utilities/eslint-plugin). Open it when a
-report arrives: each section shows what the rule reports, a before/after example, the options, and
-when to turn the rule off. Setup, the `files` glob and the recipe for a large existing project are on
-the [plugin page](/utilities/eslint-plugin).
+When a `vitest-auto-spy` rule flags a test, follow the `Docs:` link in the message or look up the
+name in the [rule index](/utilities/eslint-rules#all-rules). For example, [`no-constant-expect`](#no-constant-expect) flags
+`expect(42).toBe(42)`: it passes even if your cart code is broken.
 
-Each section has a fixed link: the page address, `#` and the rule name. You can paste it as a comment
-next to the rule in your config, so the next reader finds the explanation:
+```ts
+import { expect, it } from 'vitest';
 
-```js
-// eslint.config.js
-{
-  // https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-bare-called-with
-  'vitest-auto-spy/no-bare-called-with': 'error',
-}
+import { calculateTotal } from './cart';
+
+it('adds item prices', () => {
+  // Before: expect(42).toBe(42);
+  expect(calculateTotal([{ price: 40 }, { price: 2 }])).toBe(42);
+  expect(calculateTotal([{ price: 10 }, { price: 15 }])).toBe(25);
+});
 ```
 
-Every message names what the rule found in your file, says in one sentence why it breaks, and gives
-one fix. It ends with `Docs:` and a link to the rule's section below. Your editor shows the same link
-on the rule name.
+To enable the rules in your project, see [ESLint plugin setup](/utilities/eslint-plugin).
 
-Each section below follows the same order:
-
-1. The first line: default severity, whether there is a fix, and whether the rule needs type
-   information. Its terms:
-   - **`--fix`**: `eslint --fix` rewrites the code for you.
-   - **suggestion**: your editor offers the rewrite as a quick fix, and you accept it one report at a
-     time. `eslint --fix` never applies it.
-   - **no fix**: you change the code yourself.
-   - **syntax only**: the rule reads the spec file alone, so it works without type information
-     (`parserOptions.project`).
-   - **syntax and scope only**: the same, and the rule also checks where each name in the file is
-     declared.
-   - **needs types**: the rule needs `parserOptions.project`; see
-     [type information](/utilities/eslint-plugin#_3-type-information-is-optional-and-one-rule-wants-it).
-2. What the rule reports, and why that is a problem.
-3. A ❌ example and a ✅ example.
-4. **Options**, **How to fix** and **When to disable**.
-5. **How it decides**, collapsed: the exact matching, the evidence behind the rule, and why it has
-   its severity. Open it when the rule surprises you.
-
-## The sixty-one rules {#all-rules}
+## The sixty-two rules {#all-rules}
 
 The rules are grouped by subject, as on the [plugin page](/utilities/eslint-plugin#rules). Every
-rule is `error` except fourteen.
+rule is `error` except fifteen.
 
 | Rule                                                                              | Default | Reports                                                                                                                                                    |
 | --------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -64,6 +42,7 @@ rule is `error` except fourteen.
 | [`no-redundant-smoke-test`](#no-redundant-smoke-test)                             | `error` | a test whose whole body asserts the subject exists, beside tests that already run its setup                                                                |
 | [`no-self-called-spy`](#no-self-called-spy)                                       | `error` | a test that calls the spied method itself and then asserts that it was called                                                                              |
 | [`prefer-to-have-signal-value`](#prefer-to-have-signal-value)                     | `warn`  | `expect(signal()).toBe(…)` — the value read inline, the signal's name lost from the failure                                                                |
+| [`no-redundant-signal-strict`](#no-redundant-signal-strict)                       | `warn`  | Drops `{ strict: true }` when the configured matcher already compares strictly                                                                             |
 | [`prefer-settle-dynamic-import`](#prefer-settle-dynamic-import)                   | `error` | `await import('…')` in a test body — it waits for the module, not for the code under test                                                                  |
 | [`no-real-wait-in-test`](#no-real-wait-in-test)                                   | `warn`  | `new Promise((r) => setTimeout(r, N))` — a sleep on the real clock                                                                                         |
 | [`no-inline-test-data`](#no-inline-test-data)                                     | `warn`  | a data literal over 20 lines, or the same literal written three times in one file                                                                          |
@@ -131,6 +110,25 @@ rule is `error` except fourteen.
   `prefer-provide-auto-spy` still runs its syntax checks.
 - **Two rules are also in `configs.typeErrors`,** because their findings do not compile:
   [`prefer-as-spy`](#prefer-as-spy) and [`no-mocked-for-spy`](#no-mocked-for-spy).
+
+<details>
+<summary>How to read a rule entry</summary>
+
+The first line shows the default severity, how to apply a fix, and whether the rule needs type
+information:
+
+| Label                 | Meaning                                                                                                                |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `--fix`               | `eslint --fix` rewrites the code for you.                                                                              |
+| suggestion            | Apply the quick fix in your editor. `eslint --fix` skips it.                                                           |
+| no fix                | Edit the code yourself.                                                                                                |
+| syntax only           | The rule checks the test file without type information.                                                                |
+| syntax and scope only | The rule also checks where names are declared in the file.                                                             |
+| needs types           | See [how to provide type information](/utilities/eslint-plugin#_3-type-information-is-optional-and-one-rule-wants-it). |
+
+Next come examples, options, how to fix a report, and when to disable the rule. Open **How it decides** when you need to know exactly what the rule matches or why it has that severity.
+
+</details>
 
 ## no-expect-in-subscribe
 
@@ -3436,6 +3434,45 @@ store or service from the component's own `providers`.
 are in the file.
 :::
 
+## no-redundant-signal-strict
+
+**Opt-in only** · preset severity: `warn` in `recommended`, `error` in `strict` · `--fix` · syntax and scope only
+
+This rule removes `{ strict: true }` where `toHaveSignalValue` already defaults to strict comparison.
+Neither preset reports anything for this rule until you set `strictByDefault: true` in ESLint.
+
+```ts
+expect(counter.total).toHaveSignalValue(3, { strict: true }); // before
+expect(counter.total).toHaveSignalValue(3); // after
+```
+
+| Option            | Default | Meaning                                                                            |
+| ----------------- | ------- | ---------------------------------------------------------------------------------- |
+| `strictByDefault` | `false` | `true` lets ESLint remove `{ strict: true }`. It does not set the runtime default. |
+
+In the Vitest setup file, `registerSignalMatchers({ strict: true })` sets the runtime default.
+Use this ESLint override only for specs that always run with that default. If a spec also runs in a
+Vitest project that defaults to loose comparison, leave it out of the override. Append the object
+after your ESLint preset:
+
+```js
+{
+  files: ['tests/strict/**/*.spec.ts'],
+  rules: {
+    'vitest-auto-spy/no-redundant-signal-strict': ['warn', { strictByDefault: true }],
+  },
+}
+```
+
+ESLint does not check or change the matcher default. Leave the rule unconfigured if your specs use
+loose comparison by default. If you intend to switch to strict comparison, first add `{ strict: false }`
+to assertions that need loose comparison. For example, strict comparison no longer treats
+`{ color: undefined }` and `{}` as equal, even in files outside the ESLint glob.
+
+The fixer leaves the call alone if you pass `{ strict: false }`, use dynamic options, or add a
+comment after the comma that separates the options from the expected value. Comments before that
+comma stay in place and do not block the fix.
+
 ## prefer-to-have-signal-value
 
 **`warn`** · suggestion · needs types
@@ -3462,12 +3499,15 @@ It is a suggestion, not `--fix`: the matcher exists only once a setup file calls
 `registerSignalMatchers()`, and the lint cannot see that file. Without it, the rewritten test fails
 with `toHaveSignalValue is not a function`.
 
-| Before                   | After                                    |
-| ------------------------ | ---------------------------------------- |
-| `toBe(v)` / `toEqual(v)` | `toHaveSignalValue(v)`                   |
-| `toStrictEqual(v)`       | `toHaveSignalValue(v, { strict: true })` |
-| `toBeNull()`             | `toHaveSignalValue(null)`                |
-| `toBeUndefined()`        | `toHaveSignalValue(undefined)`           |
+| Before             | After                                     |
+| ------------------ | ----------------------------------------- |
+| `toBe(v)`          | `toHaveSignalValue(v)`                    |
+| `toEqual(v)`       | `toHaveSignalValue(v, { strict: false })` |
+| `toStrictEqual(v)` | `toHaveSignalValue(v, { strict: true })`  |
+| `toBeNull()`       | `toHaveSignalValue(null)`                 |
+| `toBeUndefined()`  | `toHaveSignalValue(undefined)`            |
+
+The rule reports `toEqual` with a spread argument or multiple arguments but offers no editor suggestion.
 
 `toHaveSignalValue` names the signal in the failure. It also refuses anything that is not a
 zero-argument getter, so forgetting the parentheses fails instead of passing. A received call with
@@ -3496,9 +3536,7 @@ rewrite it would pass for any equal copy. So a `toBe` is reported only when:
 
 Any other `toBe` is left alone, since no matcher over the signal keeps the identity.
 
-**Why the rewrite is safe.** The matcher compares with the runner's deep equality, including nested
-`Set`s and `Map`s by contents, on both the loose and the strict path. That makes the rewrite an
-equivalence.
+`toEqual` keeps loose comparison even when the setup defaults to strict. `toStrictEqual` always keeps strict comparison.
 
 **Severity.** `warn`. It names a matcher that fails more clearly; the assertion it replaces is not
 wrong.

@@ -53,8 +53,8 @@ preset, replace it with one below:
 
 | Config                | What it turns on                                   | Use it when                                                                                                     |
 | --------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `configs.recommended` | all 61 rules: 47 at `error`, 14 at `warn`          | you start with the plugin; this is the default                                                                  |
-| `configs.strict`      | all 61 rules at `error`                            | your specs are clean, and every finding should stop the build                                                   |
+| `configs.recommended` | all 62 rules: 47 at `error`, 15 at `warn`          | you start with the plugin; this is the default                                                                  |
+| `configs.strict`      | all 62 rules at `error`                            | your specs are clean, and every finding should stop the build                                                   |
 | `configs.typeErrors`  | `prefer-as-spy` and `no-mocked-for-spy` at `error` | together with `recommended`, in the [large-project recipe](#land-it-on-a-large-existing-suite-without-a-red-ci) |
 
 Both `typeErrors` rules are already `error` in `recommended`. You need `typeErrors` only in the
@@ -95,7 +95,7 @@ need different severities.
 
 ### 3. Type information is optional {#_3-type-information-is-optional-and-one-rule-wants-it}
 
-Fifty-six rules read only the file itself. They work without `parserOptions.project`, add no
+Fifty-seven rules read only the file itself. They work without `parserOptions.project`, add no
 noticeable lint time, and work even when your specs are not in any `tsconfig`.
 
 Five rules read TypeScript types:
@@ -119,7 +119,10 @@ languageOptions: {
 
 On an existing project, expect the first run to be red. The recommended preset treats 47 rules as errors.
 
-Fourteen rules are `warn`. They show up in the output but do not fail the build:
+Fifteen rules are `warn`. Warnings show up in the output but do not fail the build.
+`no-redundant-signal-strict` only reports when you set `{ strictByDefault: true }`.
+
+Here's what the warnings mean:
 
 - **A cost, not a defect:** [`prefer-render-shallow`](/utilities/eslint-rules#prefer-render-shallow).
 - **Evidence is a guess from one file:**
@@ -135,6 +138,7 @@ Fourteen rules are `warn`. They show up in the output but do not fail the build:
 - **A shorter or clearer spelling of correct code:**
   [`prefer-spy-on-own-method`](/utilities/eslint-rules#prefer-spy-on-own-method),
   [`prefer-to-have-signal-value`](/utilities/eslint-rules#prefer-to-have-signal-value),
+  [`no-redundant-signal-strict`](/utilities/eslint-rules#no-redundant-signal-strict),
   [`prefer-typed-overrides`](/utilities/eslint-rules#prefer-typed-overrides),
   [`no-redundant-as-instance`](/utilities/eslint-rules#no-redundant-as-instance).
 - **Only the author knows the fix:**
@@ -162,9 +166,9 @@ leave them on.
 
 | You are                                    | What the plugin does for you                                                                       |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| writing Vitest, never used Jasmine or Jest | the 57 core rules work; the four Jasmine rules never fire                                          |
+| writing Vitest, never used Jasmine or Jest | the 58 core rules work; the four Jasmine rules never fire                                          |
 | moving off `jest-auto-spies` / Jest        | the core rules do the work; `no-done-callback` and `prefer-as-spy` catch the most                  |
-| moving off `jasmine-auto-spies`            | all 61 rules; set `prefer-native-spy-api` to `'off'` until the Jasmine compatibility layer is gone |
+| moving off `jasmine-auto-spies`            | all 62 rules; set `prefer-native-spy-api` to `'off'` until the Jasmine compatibility layer is gone |
 
 ### If you never used Jasmine
 
@@ -224,7 +228,7 @@ For the bulk edit, run the codemod instead of a lint pass: `npx vitest-auto-spy 
 
 ### If you are coming from Jasmine
 
-All 61 rules apply, and the four Jasmine rules are written for you:
+All 62 rules apply, and the four Jasmine rules are written for you:
 
 - `no-jasmine-globals` and `no-save-arguments-by-value` report behaviour that silently changes after
   a rename.
@@ -284,7 +288,7 @@ last spread, as in the example, or the spreads overwrite them.
 
 Before you downgrade everything, look at what the first run really contains:
 
-- The fourteen `warn` rules are already warnings. `prefer-render-shallow` is often the loudest rule on
+- The fifteen `warn` rules are already warnings. `prefer-render-shallow` is often the loudest rule on
   a component project, so check how much of the first run it accounts for.
 - `no-compile-components`, `no-redundant-mock-reset` and `no-relative-mock-under-builder` stay
   silent until their option (or, for the last two, your config or a builder target) tells them how
@@ -575,6 +579,7 @@ registered.
 | [`prefer-render-shallow`](/utilities/eslint-rules#prefer-render-shallow)                   | `TestBed.createComponent` in a file that never reads the template → `renderShallow(X)`                                                   | `warn`  | suggestion |           green           |
 | [`prefer-set-inputs`](/utilities/eslint-rules#prefer-set-inputs)                           | `fixture.componentRef.setInput('title', v)` → `await setInputs(fixture, { title: v })`                                                   | `warn`  | suggestion |           green           |
 | [`prefer-to-have-signal-value`](/utilities/eslint-rules#prefer-to-have-signal-value)       | `expect(component.total()).toBe(3)` → `expect(component.total).toHaveSignalValue(3)`; **needs types**                                    | `warn`  | suggestion |            red            |
+| [`no-redundant-signal-strict`](/utilities/eslint-rules#no-redundant-signal-strict)         | Removes redundant `{ strict: true }` when the matcher already defaults to strict comparison; only with `{ strictByDefault: true }`       | `warn`  | `--fix`    |            red            |
 | [`no-overridden-provider`](/utilities/eslint-rules#no-overridden-provider)                 | two providers for one token, or one that `TestBed.overrideProvider` replaces: the earlier one never runs                                 | `error` | suggestion |           green           |
 | [`no-inject-before-override`](/utilities/eslint-rules#no-inject-before-override)           | `TestBed.inject()` / `injectSpy()` / `renderShallow()` in a hook, in a suite that still calls `override*`                                | `error` | —          |            red            |
 | [`no-dead-schemas`](/utilities/eslint-rules#no-dead-schemas)                               | `schemas` on a testing module that declares nothing: the schema applies to nothing                                                       | `error` | —          | green _(by construction)_ |
@@ -636,21 +641,22 @@ still contains Jasmine code. **They never fire in a suite that never used Jasmin
 
 ## Which rules fix, and why so few
 
-Eight of the 61 rules rewrite code under `--fix`. Twenty-one offer the rewrite as an editor suggestion
+Nine of the 62 rules rewrite code under `--fix`. Twenty-one offer the rewrite as an editor suggestion
 that you accept by hand: four of them also have `--fix` for some shapes (in the table below), and
 seventeen offer only a suggestion. The split depends on what a wrong guess costs, not on how hard the rewrite
 is.
 
-| Rule                       | `--fix`                                                                                      | Suggestion      |
-| -------------------------- | -------------------------------------------------------------------------------------------- | --------------- |
-| `prefer-as-spy`            | always                                                                                       | —               |
-| `no-mocked-for-spy`        | a parameter, return type or cast; a variable whose value comes from this library's factories | other variables |
-| `prefer-provide-auto-spy`  | yes                                                                                          | —               |
-| `no-hand-assigned-global`  | a value written into an imported object                                                      | —               |
-| `no-redundant-mock-reset`  | a reset the runner provably already did                                                      | the other cases |
-| `prefer-spy-on-own-method` | the exact shapes                                                                             | the rest        |
-| `prefer-native-spy-api`    | when the spy provably comes from this library                                                | everywhere else |
-| `no-redundant-as-instance` | a wrapper with one plain argument and no comment inside                                      | —               |
+| Rule                         | `--fix`                                                                                      | Suggestion      |
+| ---------------------------- | -------------------------------------------------------------------------------------------- | --------------- |
+| `no-redundant-signal-strict` | a literal `strict: true` when `strictByDefault: true` is configured                          | —               |
+| `prefer-as-spy`              | always                                                                                       | —               |
+| `no-mocked-for-spy`          | a parameter, return type or cast; a variable whose value comes from this library's factories | other variables |
+| `prefer-provide-auto-spy`    | yes                                                                                          | —               |
+| `no-hand-assigned-global`    | a value written into an imported object                                                      | —               |
+| `no-redundant-mock-reset`    | a reset the runner provably already did                                                      | the other cases |
+| `prefer-spy-on-own-method`   | the exact shapes                                                                             | the rest        |
+| `prefer-native-spy-api`      | when the spy provably comes from this library                                                | everywhere else |
+| `no-redundant-as-instance`   | a wrapper with one plain argument and no comment inside                                      | —               |
 
 Seventeen rules offer only a suggestion: `no-expect-in-subscribe`, `prefer-inject-spy`,
 `no-object-define-property`, `no-overridden-provider`, `no-reflect-member-access`,
@@ -712,7 +718,7 @@ failure on its own. Four guard against a red test whose message is already clear
 compile error.
 
 This column is evidence, not severity. The config does not set severity from it; how loud a
-finding is belongs to your project. The fourteen `warn` rules are graded on other grounds, listed in
+finding is belongs to your project. The fifteen `warn` rules are graded on other grounds, listed in
 [What the first run looks like](#_4-what-the-first-run-looks-like).
 
 The four Jasmine rules were not probed this way, because their subject is a migration, not runner

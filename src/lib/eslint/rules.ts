@@ -74,6 +74,7 @@ import { noInjectBeforeOverride } from './no-inject-before-override';
 import { noMockReturnValueOverCalledWith } from './no-mock-return-value-over-called-with';
 import { noMockedForSpy } from './no-mocked-for-spy';
 import { noObjectDefineProperty } from './no-object-define-property';
+import { noRedundantSignalStrict } from './no-redundant-signal-strict';
 import { noResetAllMocks } from './no-reset-all-mocks';
 import { noSharedModuleLevelMock } from './no-shared-module-level-mock';
 import { noUnregisteredInjectSpy } from './no-unregistered-inject-spy';
@@ -134,6 +135,7 @@ export const rules: Record<string, RuleModule> = {
   'no-real-component-provider': noRealComponentProvider,
   'prefer-render-shallow': preferRenderShallow,
   'prefer-to-have-signal-value': preferToHaveSignalValue,
+  'no-redundant-signal-strict': noRedundantSignalStrict,
   'prefer-observer-stub': preferObserverStub,
   'no-hand-assigned-global': noHandAssignedGlobal,
   'prefer-stub-response': preferStubResponse,

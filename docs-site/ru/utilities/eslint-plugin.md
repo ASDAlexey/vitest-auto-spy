@@ -53,8 +53,8 @@ export default [{ files: ['**/*.{spec,test}.{ts,tsx}'], ...autoSpy.configs.recom
 
 | Конфиг                | Что включает                                     | Когда брать                                                                                                   |
 | --------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `configs.recommended` | все 61 правило: 47 на `error`, 14 на `warn`      | вы начинаете работать с плагином; это вариант по умолчанию                                                    |
-| `configs.strict`      | все 61 правило на `error`                        | ваши спеки чисты, и любая находка должна останавливать сборку                                                 |
+| `configs.recommended` | все 62 правила: 47 на `error`, 15 на `warn`      | вы начинаете работать с плагином; это вариант по умолчанию                                                    |
+| `configs.strict`      | все 62 правила на `error`                        | ваши спеки чисты, и любая находка должна останавливать сборку                                                 |
 | `configs.typeErrors`  | `prefer-as-spy` и `no-mocked-for-spy` на `error` | вместе с `recommended`, в [рецепте для большого проекта](#land-it-on-a-large-existing-suite-without-a-red-ci) |
 
 Оба правила из `typeErrors` уже стоят на `error` в `recommended`. `typeErrors` нужен только в рецепте,
@@ -94,7 +94,7 @@ files: ['**/*.{spec,test}.{ts,tsx}', '**/test/**/*.ts'],  // и то и друг
 
 ### 3. Информация о типах не обязательна {#_3-type-information-is-optional-and-one-rule-wants-it}
 
-Пятьдесят шесть правил читают только сам файл. Они работают без `parserOptions.project`, заметно не
+Пятьдесят семь правил читают только сам файл. Они работают без `parserOptions.project`, заметно не
 замедляют линт и работают, даже если ваших спек нет ни в одном `tsconfig`.
 
 Пять правил читают типы TypeScript:
@@ -118,7 +118,10 @@ languageOptions: {
 
 На существующем проекте первый прогон, скорее всего, будет красным. В рекомендуемой конфигурации 47 правил считают нарушения ошибками.
 
-Четырнадцать правил стоят на `warn`. Они попадают в вывод, но не валят сборку:
+Пятнадцать правил стоят на `warn`. Предупреждения видны в выводе, но не приводят к сбою сборки.
+`no-redundant-signal-strict` срабатывает, только если указать `{ strictByDefault: true }`.
+
+Что означают предупреждения:
 
 - **Цена, а не дефект:** [`prefer-render-shallow`](/ru/utilities/eslint-rules#prefer-render-shallow).
 - **Правило судит по догадке из одного файла:**
@@ -134,6 +137,7 @@ languageOptions: {
 - **Более короткое или понятное написание корректного кода:**
   [`prefer-spy-on-own-method`](/ru/utilities/eslint-rules#prefer-spy-on-own-method),
   [`prefer-to-have-signal-value`](/ru/utilities/eslint-rules#prefer-to-have-signal-value),
+  [`no-redundant-signal-strict`](/ru/utilities/eslint-rules#no-redundant-signal-strict),
   [`prefer-typed-overrides`](/ru/utilities/eslint-rules#prefer-typed-overrides),
   [`no-redundant-as-instance`](/ru/utilities/eslint-rules#no-redundant-as-instance).
 - **Как исправить, знает только автор:**
@@ -162,9 +166,9 @@ npx eslint . --format stylish | tail -30   # в сводке видно, как�
 
 | Вы                                                    | Что плагин делает для вас                                                                                 |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| пишете на Vitest, никогда не трогали Jasmine или Jest | работают 57 основных правил; четыре правила про Jasmine никогда не срабатывают                            |
+| пишете на Vitest, никогда не трогали Jasmine или Jest | работают 58 основных правил; четыре правила про Jasmine никогда не срабатывают                            |
 | переезжаете с `jest-auto-spies` / Jest                | работу делают основные правила; больше всего ловят `no-done-callback` и `prefer-as-spy`                   |
-| переезжаете с `jasmine-auto-spies`                    | все 61 правило; поставьте `prefer-native-spy-api` в `'off'`, пока не уберёте слой совместимости с Jasmine |
+| переезжаете с `jasmine-auto-spies`                    | все 62 правила; поставьте `prefer-native-spy-api` в `'off'`, пока не уберёте слой совместимости с Jasmine |
 
 ### Если вы никогда не пользовались Jasmine {#if-you-never-used-jasmine}
 
@@ -226,7 +230,7 @@ export default [
 
 ### Если вы приходите из Jasmine {#if-you-are-coming-from-jasmine}
 
-Действует 61 правило, а четыре правила про Jasmine написаны прямо для вас:
+Действует 62 правила, а четыре правила про Jasmine написаны прямо для вас:
 
 - `no-jasmine-globals` и `no-save-arguments-by-value` сообщают о поведении, которое молча меняется
   после переименования.
@@ -289,7 +293,7 @@ export default [
 
 Прежде чем понижать всё, посмотрите, что на самом деле в первом прогоне:
 
-- Четырнадцать правил на `warn` и так дают предупреждения. На проекте с компонентами
+- Пятнадцать правил на `warn` и так дают предупреждения. На проекте с компонентами
   `prefer-render-shallow` часто самое громкое правило, так что проверьте, какую часть первого
   прогона даёт оно.
 - `no-compile-components`, `no-redundant-mock-reset` и `no-relative-mock-under-builder` молчат, пока
@@ -584,6 +588,7 @@ export default [
 | [`prefer-render-shallow`](/ru/utilities/eslint-rules#prefer-render-shallow)                   | `TestBed.createComponent` в файле, который ни разу не читает шаблон → `renderShallow(X)`                                                | `warn`       | подсказка |          зелено          |
 | [`prefer-set-inputs`](/ru/utilities/eslint-rules#prefer-set-inputs)                           | `fixture.componentRef.setInput('title', v)` → `await setInputs(fixture, { title: v })`                                                  | `warn`       | подсказка |          зелено          |
 | [`prefer-to-have-signal-value`](/ru/utilities/eslint-rules#prefer-to-have-signal-value)       | `expect(component.total()).toBe(3)` → `expect(component.total).toHaveSignalValue(3)`; **нужны типы**                                    | `warn`       | подсказка |          красно          |
+| [`no-redundant-signal-strict`](/ru/utilities/eslint-rules#no-redundant-signal-strict)         | Убирает лишнее `{ strict: true }`, если матчер уже сравнивает строго по умолчанию; только с `{ strictByDefault: true }`                 | `warn`       | `--fix`   |          красно          |
 | [`no-overridden-provider`](/ru/utilities/eslint-rules#no-overridden-provider)                 | два провайдера на один токен или провайдер, который заменяет `TestBed.overrideProvider`: более ранний не выполняется                    | `error`      | подсказка |          зелено          |
 | [`no-inject-before-override`](/ru/utilities/eslint-rules#no-inject-before-override)           | `TestBed.inject()` / `injectSpy()` / `renderShallow()` в хуке, в тестах, которые ещё вызывают `override*`                               | `error`      | —         |          красно          |
 | [`no-dead-schemas`](/ru/utilities/eslint-rules#no-dead-schemas)                               | `schemas` на тестовом модуле, который ничего не объявляет: схеме не к чему применяться                                                  | `error`      | —         | зелено _(по построению)_ |
@@ -645,21 +650,22 @@ export default [
 
 ## Какие правила чинят и почему их так мало {#which-rules-fix-and-why-so-few}
 
-Восемь из 61 правила переписывают код под `--fix`. Двадцать одно предлагает правку как подсказку в
+Девять из 62 правил переписывают код под `--fix`. Двадцать одно предлагает правку как подсказку в
 редакторе, которую вы принимаете вручную: у четырёх из них для некоторых форм есть и `--fix` (в
 таблице ниже), а семнадцать предлагают только подсказку. Граница зависит от того, чего стоит ошибочная догадка, а не
 от того, насколько сложна правка.
 
-| Правило                    | `--fix`                                                                                          | Подсказка                |
-| -------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------ |
-| `prefer-as-spy`            | всегда                                                                                           | —                        |
-| `no-mocked-for-spy`        | параметр, возвращаемый тип или каст; переменная, чьё значение приходит из фабрик этой библиотеки | остальные переменные     |
-| `prefer-provide-auto-spy`  | да                                                                                               | —                        |
-| `no-hand-assigned-global`  | значение, записанное в импортированный объект                                                    | —                        |
-| `no-redundant-mock-reset`  | сброс, который раннер доказуемо уже сделал                                                       | остальные случаи         |
-| `prefer-spy-on-own-method` | точные формы                                                                                     | остальное                |
-| `prefer-native-spy-api`    | когда спай доказуемо создан этой библиотекой                                                     | во всех остальных местах |
-| `no-redundant-as-instance` | обёртка с одним обычным аргументом и без комментария внутри                                      | —                        |
+| Правило                      | `--fix`                                                                                          | Подсказка                |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------ |
+| `no-redundant-signal-strict` | `strict: true`, если включена опция `strictByDefault: true`                                      | —                        |
+| `prefer-as-spy`              | всегда                                                                                           | —                        |
+| `no-mocked-for-spy`          | параметр, возвращаемый тип или каст; переменная, чьё значение приходит из фабрик этой библиотеки | остальные переменные     |
+| `prefer-provide-auto-spy`    | да                                                                                               | —                        |
+| `no-hand-assigned-global`    | значение, записанное в импортированный объект                                                    | —                        |
+| `no-redundant-mock-reset`    | сброс, который раннер доказуемо уже сделал                                                       | остальные случаи         |
+| `prefer-spy-on-own-method`   | точные формы                                                                                     | остальное                |
+| `prefer-native-spy-api`      | когда спай доказуемо создан этой библиотекой                                                     | во всех остальных местах |
+| `no-redundant-as-instance`   | обёртка с одним обычным аргументом и без комментария внутри                                      | —                        |
 
 Семнадцать правил предлагают только подсказку: `no-expect-in-subscribe`, `prefer-inject-spy`,
 `no-object-define-property`, `no-overridden-provider`, `no-reflect-member-access`,
@@ -720,7 +726,7 @@ export default [
 ошибки компиляции.
 
 Эта колонка — доказательство, а не уровень серьёзности. Конфиг не выводит из неё серьёзность: насколько
-громкой должна быть находка, решает ваш проект. Четырнадцать правил на `warn` выбраны по другим
+громкой должна быть находка, решает ваш проект. Пятнадцать правил на `warn` выбраны по другим
 признакам, перечисленным в разделе [Как выглядит первый прогон](#_4-what-the-first-run-looks-like).
 
 Четыре правила про Jasmine так не проверяли: их предмет — миграция, а не поведение раннера. Два из них

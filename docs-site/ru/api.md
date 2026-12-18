@@ -327,6 +327,12 @@ expect(log.events.map(({ type }) => type)).toEqual(['subscribe', 'unsubscribe'])
 | `registerResourceMatchers()`       | `toBeLoading`, `toHaveResourceValue`, `toHaveResourceError`                   | [Проверка ресурса](/ru/adapters/angular#asserting-a-resource)   |
 | `registerDirectiveMatchers()`      | `toHaveDirectiveApplied(Directive, selector?)` на фикстуре                    | [Матчер директивы](/ru/adapters/angular#tohavedirectiveapplied) |
 
+`registerSignalMatchers({ strict: true })` включает строгое сравнение по умолчанию для `toHaveSignalValue`.
+Чтобы убрать лишнее `{ strict: true }` из проверок, задайте `strictByDefault: true` для правила ESLint
+[`no-redundant-signal-strict`](/ru/utilities/eslint-rules#no-redundant-signal-strict).
+Включайте правило для спека, только если все проекты Vitest, которые его запускают, уже сравнивают сигналы строго по умолчанию.
+Настройка ESLint не меняет сравнение значений в тестах.
+
 ## `vitest-auto-spy/angular/doubles` {#vitest-auto-spy-angular-doubles}
 
 Готовые подмены сервисов Angular и Material. Регистрирует адаптер Vitest; ядро не реэкспортирует.

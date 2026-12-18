@@ -430,12 +430,18 @@ use `createFunctionSpy` from the core and configure that value explicitly.
   it took to stderr, with where the first three were scheduled; `onStrayTimers` receives every one's
   file and frames in `timers` instead of the warning.
 - **Never assert a signal with `toBeTruthy()`** — every signal is truthy. Use
-  `toHaveSignalValue(v)` after `registerSignalMatchers()` from `vitest-auto-spy/angular/matchers`
-  (`toEqual` semantics; `toHaveSignalValue(v, { strict: true })` for `toStrictEqual`'s, or
-  `registerSignalMatchers({ strict: true })` for the whole suite). The type-aware
+  `toHaveSignalValue(v)` after `registerSignalMatchers()` from `vitest-auto-spy/angular/matchers`.
+  The matcher compares like `toEqual` by default. When replacing an assertion by hand, use
+  `toHaveSignalValue(v, { strict: false })` for `toEqual` and
+  `toHaveSignalValue(v, { strict: true })` for `toStrictEqual`. You can set a strict default with
+  `registerSignalMatchers({ strict: true })`. The type-aware
   `prefer-to-have-signal-value` lint rule suggests the matcher for `expect(sig()).toBe(v)`, `.toBeNull()` and
   `.toBeUndefined()` (an editor suggestion, not `--fix`), except a `toBe` that checks an object's identity, which the
-  deep matcher cannot keep.
+  deep matcher cannot keep. To remove redundant `{ strict: true }` options, opt in to
+  [`no-redundant-signal-strict`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-redundant-signal-strict)
+  with `['warn', { strictByDefault: true }]` in an ESLint `files` block. Include only specs whose
+  Vitest projects all call `registerSignalMatchers({ strict: true })`. The rule does not change
+  the matcher's default.
 - **Never assert a resource with `expect(r.value()).toEqual(...)` alone** — an unresolved resource
   still holds its _default_, so that passes while proving nothing. `toHaveResourceValue(v)` after
   `registerResourceMatchers()`, from the same `/angular/matchers` entry, fails unless the resource
@@ -539,7 +545,7 @@ npx vitest-auto-spy codemod --verify  # after a migration: anything the transfor
 Most of this library's guarantees are type-level, so a green run that does not type-check is not
 done. Report failures with their output rather than describing them as passing.
 
-**After any `eslint --fix` over specs, run `npx tsc --noEmit`.** The sixty-one rules in
+**After any `eslint --fix` over specs, run `npx tsc --noEmit`.** The sixty-two rules in
 `vitest-auto-spy/eslint-plugin` are lint, not typecheck: `no-mocked-for-spy` rewrites a declaration
 to `Spy<T>` and cannot see what the name is assigned two lines below, so a clean lint pass is not
 evidence that the types still hold. Where it cannot prove the rename it downgrades to a suggestion —

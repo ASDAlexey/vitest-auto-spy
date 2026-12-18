@@ -56,6 +56,9 @@ features:
   - title: Lint rules and a codemod
     details: 'Flag unsafe stubs, choose Angular template checks by folder, allow setup calls in vitest/require-hook, and preview jest-auto-spies migrations.'
     link: /utilities/eslint-plugin
+  - title: Remove redundant strict options from signal assertions
+    details: 'Enable this ESLint autofix only for specs whose signal assertions already compare strictly by default.'
+    link: /utilities/eslint-rules#no-redundant-signal-strict
   - title: Leaks fail the test that left them
     details: 'setupAutoSpy catches what one test leaves behind for the next - unrestored globals, stray timers, console output, real network requests. Each report names the test, the file and the fix.'
     link: /utilities/setup
@@ -253,7 +256,7 @@ detection and compilation. `--code-quality` writes the findings for the GitLab m
   <div class="vas-fact"><dt>Runtime dependencies</dt><dd>0</dd></div>
   <div class="vas-fact"><dt>Runtimes sharing one core</dt><dd>4</dd></div>
   <div class="vas-fact"><dt>Framework adapters</dt><dd>5</dd></div>
-  <div class="vas-fact"><dt>Lint rules</dt><dd>61</dd></div>
+  <div class="vas-fact"><dt>Lint rules</dt><dd>62</dd></div>
   <div class="vas-fact"><dt>Core test coverage</dt><dd>100%</dd></div>
 </dl>
 

@@ -258,21 +258,14 @@ export interface EsSourceCode {
   getAllComments(): EsComment[];
   /** The source of one node, or — with no argument — of the whole file. */
   getText(node?: EsNode): string;
-  /**
-   * The token after a node, comments skipped.
-   *
-   * Declared as always returning one, which is true of every call made here: the only node this is
-   * asked about is an array element that another element of the same array follows, so the token is
-   * the comma between them.
-   */
+  /** The next token, skipping comments. The callers always have a following separator or closing delimiter. */
   getTokenAfter(node: EsNode): EsNode;
-  /**
-   * The token before a node, comments skipped.
-   *
-   * Declared as always returning one for the same reason: the only node this is asked about is the
-   * first argument of a call, so the token is that call's opening parenthesis.
-   */
+  /** The token before a call argument, comments skipped. A parenthesis or a comma always precedes it. */
   getTokenBefore(node: EsNode): EsNode;
+  /** The tokens strictly between the two bounds. */
+  getTokensBetween(left: EsNode, right: EsNode, options: { includeComments: boolean }): EsNode[];
+  /** The final token of a call, its closing parenthesis. */
+  getLastToken(node: EsCallExpression): EsNode;
   /** The `Program` node, for a question asked of the whole file. */
   readonly ast: EsNode;
   /**

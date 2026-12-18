@@ -4,10 +4,10 @@
  *
  * `toHaveSignalValue` — the matcher `registerSignalMatchers()` registers — asserts the same value
  * and reports which signal was wrong, while refusing anything that is not a zero-argument getter,
- * so the "forgot the parentheses" mistake fails instead of silently passing. The rule rewrites the
- * assertions a signal value is usually spelled with: `toBe` and `toEqual` become
- * `toHaveSignalValue`, `toStrictEqual` passes `{ strict: true }` and keeps the comparison it had;
- * `toBeNull()` and `toBeUndefined()` become `toHaveSignalValue(null)` / `toHaveSignalValue(undefined)`.
+ * so the "forgot the parentheses" mistake fails instead of silently passing. `toEqual` and
+ * `toStrictEqual` pass `{ strict: false }` and `{ strict: true }` respectively, preserving equality
+ * regardless of the matcher's default. `toBeNull()` and `toBeUndefined()` become
+ * `toHaveSignalValue(null)` / `toHaveSignalValue(undefined)`.
  *
  * **The signal is recognised by its type, not by its name.** A getter, a plain function or a
  * no-argument method call must stay unreported, and only the checker tells them apart: Angular
@@ -17,8 +17,8 @@
  * `projectService` absent) it reports nothing at all rather than guessing, like every type-aware
  * rule here.
  *
- * The repair is two text edits — drop the parentheses, rename the matcher — offered as a suggestion, not
- * applied by `--fix`: the matcher exists only once a setup file this lint cannot see calls
+ * The repair drops the parentheses, renames the matcher and adds options where needed. It is offered
+ * as a suggestion, not applied by `--fix`: the matcher exists only once a setup file this lint can’t see calls
  * `registerSignalMatchers()`, and without it the edit turns a green test into `toHaveSignalValue is not a
  * function`. It is offered only for a received call without type arguments of its own, which a text move
  * would silently drop. A received call with arguments is never a signal read, so it is not asked about.
@@ -32,8 +32,10 @@ import { excerpt } from './message-data';
 import {
   type EsCallExpression,
   type EsFix,
+  type EsFixer,
   type EsIdentifier,
   type EsNode,
+  type EsSourceCode,
   type RuleContext,
   type RuleModule,
   isCallExpression,
@@ -163,6 +165,24 @@ function identityIsMoot(context: RuleContext, node: EsCallExpression, shape: Sig
   return services !== undefined && askChecker(() => primitiveValue(services, shape.received)) === true;
 }
 
+function looseOptionFix(node: EsCallExpression, sourceCode: EsSourceCode, fixer: EsFixer): EsFix {
+  let last = node.arguments.at(0);
+  const closingParen = node.range[1] - 1;
+
+  if (last === undefined) {
+    return fixer.insertTextBeforeRange([closingParen, closingParen], 'void 0, { strict: false }');
+  }
+
+  let next = sourceCode.getTokenAfter(last);
+
+  while (next.range[0] < closingParen && sourceCode.getText(next) === ')') {
+    last = next;
+    next = sourceCode.getTokenAfter(last);
+  }
+
+  return fixer.insertTextBeforeRange([last.range[1], last.range[1]], ', { strict: false }');
+}
+
 /** Assert the signal itself, and let `toHaveSignalValue` read it. */
 export const preferToHaveSignalValue: RuleModule = defineRule({
   name: 'prefer-to-have-signal-value',
@@ -180,11 +200,16 @@ export const preferToHaveSignalValue: RuleModule = defineRule({
         return;
       }
 
+      const isToEqual = shape.matcher.name === 'toEqual';
+      const canSuggest =
+        shape.received.typeArguments === undefined &&
+        (!isToEqual || (node.arguments.length <= 1 && node.arguments[0]?.type !== 'SpreadElement'));
+
       context.report({
         node,
         messageId: 'preferToHaveSignalValue',
         data: { signal: excerpt(context, shape.received.callee, 40) },
-        ...(shape.received.typeArguments === undefined && {
+        ...(canSuggest && {
           suggest: [
             {
               desc: 'Assert the signal with toHaveSignalValue (needs registerSignalMatchers() in a setup file)',
@@ -198,7 +223,9 @@ export const preferToHaveSignalValue: RuleModule = defineRule({
                 ];
                 const last = node.arguments.at(-1);
 
-                if (shape.strict && last !== undefined) {
+                if (isToEqual) {
+                  fixes.push(looseOptionFix(node, context.sourceCode, fixer));
+                } else if (shape.strict && last !== undefined) {
                   fixes.push(fixer.insertTextBeforeRange([last.range[1], last.range[1]], ', { strict: true }'));
                 }
 

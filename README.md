@@ -57,6 +57,7 @@ Use `createSpyFromClass()` instead of writing a `vi.fn()` for each method. Set a
   `installOnceHelpers` lists to allow setup calls in `vitest/require-hook`.
 - **Angular template linting by folder**: choose which `prefer-render-shallow` checks each set of
   specs runs. See the [ESLint plugin](#eslint-plugin).
+- **Shorter signal assertions**: opt in to [`no-redundant-signal-strict`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-redundant-signal-strict) to remove `{ strict: true }` where signal matchers already compare strictly by default.
 - **Zero runtime dependencies.**
 
 ## Contents
@@ -3674,7 +3675,7 @@ Full page: [Observer stubs](https://asdalexey.github.io/vitest-auto-spy/utilitie
 
 ## ESLint plugin
 
-`vitest-auto-spy/eslint-plugin` has 61 lint rules that catch test code which passes but checks
+`vitest-auto-spy/eslint-plugin` has 62 lint rules that catch test code which passes but checks
 nothing, or drifts from the real class. Each message links to the fix.
 
 `no-mock-return-value-over-called-with` reports a plain return stub that bypasses an argument-specific
@@ -3695,11 +3696,11 @@ export default [{ files: ['**/*.spec.ts'], ...autoSpy.configs.recommended }];
 - Flat config only. The legacy `.eslintrc` `plugins: [...]` form cannot load a subpath export.
 - Scope it to spec files yourself: `Object.defineProperty` or an object of `vi.fn()`s is fine in
   application code.
-- In `recommended`, 47 rules are `error` and 14 are `warn`. The `warn` rules either name a migration a
-  project takes file by file (`prefer-render-shallow`, `prefer-set-inputs`) or decide on a heuristic.
+- In `recommended`, 47 rules are `error` and 15 are `warn`. Warnings flag gradual migrations
+  (`prefer-render-shallow`, `prefer-set-inputs`), heuristic matches, or simplifications that preserve behavior.
 - `autoSpy.configs.typeErrors` holds the rules whose findings are compile errors (`prefer-as-spy`,
   `no-mocked-for-spy`). Spread it after a blanket downgrade so they keep their severity.
-- Eight rules fix with `--fix`; twenty-one offer editor suggestions.
+- Nine rules fix with `--fix`; twenty-one offer editor suggestions.
 - Set `templates: 'never'` with `categories` to choose which Angular template checks run for each file glob.
   See the [`prefer-render-shallow` flat config example](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-render-shallow).
 
@@ -3744,6 +3745,7 @@ Rolling it out on a large suite, and the options each rule takes:
 | [`no-real-component-provider`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-real-component-provider)             |   `error`   | —                 | Do not read a component's own provider from the fixture unless the file replaced it with a spy                                        |
 | [`prefer-render-shallow`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-render-shallow)                       |   `warn`    | suggest           | Render through renderShallow() when the spec never reads the rendered template                                                        |
 | [`prefer-to-have-signal-value`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-to-have-signal-value)           |   `warn`    | suggest           | Assert a signal with toHaveSignalValue instead of reading it inline into toBe/toEqual/toBeNull                                        |
+| [`no-redundant-signal-strict`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#no-redundant-signal-strict)             |   `warn`    | `--fix`           | With `{ strictByDefault: true }`, remove explicit `strict: true` when your signal matchers already compare strictly                   |
 | [`prefer-set-inputs`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-set-inputs)                               |   `warn`    | suggest           | Move a rendered component’s inputs with setInputs(), which resolves every name before it writes one                                   |
 | [`prefer-spy-on-own-method`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-spy-on-own-method)                 |   `warn`    | `--fix` / suggest | Spy one method of a real object with spyOnOwnMethod / spyOnVoidMethod instead of a one-method createSpyFromInstance                   |
 | [`prefer-observer-stub`](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-observer-stub)                         |   `error`   | —                 | Install an observer global with stubIntersectionObserver / stubResizeObserver / stubMutationObserver instead of writing one by hand   |

@@ -43,6 +43,7 @@ describe('the plugin', () => {
       'no-mocked-for-spy',
       'no-redundant-as-instance',
       'no-redundant-mock-reset',
+      'no-redundant-signal-strict',
       'prefer-as-spy',
       'prefer-native-spy-api',
       'prefer-provide-auto-spy',
@@ -136,7 +137,8 @@ describe('the plugin', () => {
     expect(plugin.configs.recommended.rules['vitest-auto-spy/no-inline-test-data']).toBe('warn');
     expect(plugin.configs.recommended.rules['vitest-auto-spy/no-redundant-as-instance']).toBe('warn');
     expect(plugin.configs.recommended.rules['vitest-auto-spy/prefer-typed-overrides']).toBe('warn');
-    expect(levels.filter((level) => level !== 'error')).toHaveLength(14);
+    expect(plugin.configs.recommended.rules['vitest-auto-spy/no-redundant-signal-strict']).toBe('warn');
+    expect(levels.filter((level) => level !== 'error')).toHaveLength(15);
     expect(levels).toHaveLength(Object.keys(rules).length);
   });
 

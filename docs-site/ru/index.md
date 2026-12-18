@@ -56,6 +56,9 @@ features:
   - title: Правила линтера и кодмод
     details: 'Находите небезопасные стабы, выбирайте проверки шаблонов Angular по папкам, разрешайте вызовы настройки в vitest/require-hook и смотрите правки перед миграцией с jest-auto-spies.'
     link: /ru/utilities/eslint-plugin
+  - title: Уберите лишний strict из проверок сигналов
+    details: 'Это автоисправление ESLint подходит только для спеков, где сигналы уже сравниваются строго по умолчанию.'
+    link: /ru/utilities/eslint-rules#no-redundant-signal-strict
   - title: Утечку ловит тот тест, который её оставил
     details: 'setupAutoSpy ловит то, что один тест оставил следующему - глобальные значения, которые не вернули, забытые таймеры, вывод в консоль, настоящие сетевые запросы. Каждый отчёт называет тест, файл и способ исправить.'
     link: /ru/utilities/setup
@@ -255,7 +258,7 @@ request в GitLab.
   <div class="vas-fact"><dt>Зависимости времени выполнения</dt><dd>0</dd></div>
   <div class="vas-fact"><dt>Среды запуска с общим ядром</dt><dd>4</dd></div>
   <div class="vas-fact"><dt>Адаптеры фреймворков</dt><dd>5</dd></div>
-  <div class="vas-fact"><dt>Правила линтера</dt><dd>61</dd></div>
+  <div class="vas-fact"><dt>Правила линтера</dt><dd>62</dd></div>
   <div class="vas-fact"><dt>Покрытие ядра тестами</dt><dd>100%</dd></div>
 </dl>
 

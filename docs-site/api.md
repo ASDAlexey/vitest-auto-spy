@@ -327,6 +327,12 @@ Vitest only. Call each registrar once, from the [setup file](/glossary). Does no
 | `registerResourceMatchers()`       | `toBeLoading`, `toHaveResourceValue`, `toHaveResourceError`                  | [Asserting a resource](/adapters/angular#asserting-a-resource)       |
 | `registerDirectiveMatchers()`      | `toHaveDirectiveApplied(Directive, selector?)` on a fixture                  | [`toHaveDirectiveApplied`](/adapters/angular#tohavedirectiveapplied) |
 
+`registerSignalMatchers({ strict: true })` makes `toHaveSignalValue` compare strictly by default.
+To remove redundant `{ strict: true }` from assertions, set `strictByDefault: true` for
+[`no-redundant-signal-strict`](/utilities/eslint-rules#no-redundant-signal-strict) in ESLint.
+Use the rule only if every Vitest project that runs the spec already uses the strict default.
+The ESLint option does not change how tests compare values.
+
 ## `vitest-auto-spy/angular/doubles`
 
 Ready-made doubles for Angular and Material services. Registers the Vitest adapter; does not re-export

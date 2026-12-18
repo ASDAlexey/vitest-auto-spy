@@ -87,7 +87,8 @@ each test, so don't add them to `allowedFunctionCalls`. For `vitest/expect-expec
 | `no-real-component-provider` | `error` | — | `fixture.debugElement.injector.get(X)` for a component-level provider nothing in the file replaced → the real store under a component spec; `overrideComponentProvider(CartComponent, X)` — the fix names the class `By.directive(…)` found or the one class the file creates, `Component` when there are several; `{ ignoreTokens }` for an intended integration test; `{ childInjectors: true }` also reads `query(…)`, `queryAll(…)[i]` and `children[i]` injectors, leaving classes named in `By.directive(…)` alone; classes the spec declares itself are doubles and never reported |
 | `prefer-render-shallow` | `warn` | suggest | `TestBed.createComponent` in a file that never reads the template → `renderShallow(X)`. With `templates: 'never'`, `categories` selects which restrictions to report; see [the rule options](https://asdalexey.github.io/vitest-auto-spy/utilities/eslint-rules#prefer-render-shallow) |
 | `prefer-set-inputs` | `warn` | suggest | a run of `fixture.componentRef.setInput('title', v)` on one fixture → `await setInputs(fixture, { title: v })` — the name is resolved against the compiled definition before the first write (an undeclared one is an `NG0303` and no change) and the value is typed. The run collapses into one call and a `detectChanges()` under it goes; offered, not applied, because `stable()` ticks and a zone.js suite answers that with `NG0101`; silent in a file with no render anywhere (`detectChanges`, `whenStable`, `stable`, `autoDetectChanges`, `ComponentFixtureAutoDetect`, `TestBed.tick()`, `render`, `renderShallow`, `setInputs`) |
-| `prefer-to-have-signal-value` | `warn` | suggest | `expect(component.total()).toBe(3)` / `toEqual(…)` → `expect(component.total).toHaveSignalValue(3)`, `toStrictEqual` → `{ strict: true }`, `toBeNull()` / `toBeUndefined()` → `toHaveSignalValue(null)` / `(undefined)`; the matcher names the signal in the failure and refuses a value that is not one. A suggestion, not `--fix`: the matcher exists only once a setup file calls `registerSignalMatchers()`, which the lint cannot see. **Type-aware**: the signal is recognised by Angular's brand on its type, so methods, functions and getters are never reported, and without `parserOptions.project` it reports nothing. A `toBe` against an object-typed signal (`expect(list.items()).toBe(items)`) is an identity check the deep matcher would lose, so it is reported only when the expected value is a primitive literal or the signal's type is primitive |
+| `prefer-to-have-signal-value` | `warn` | suggest | `expect(component.total()).toBe(3)` → `expect(component.total).toHaveSignalValue(3)`, `toEqual` → `{ strict: false }`, `toStrictEqual` → `{ strict: true }`, `toBeNull()` / `toBeUndefined()` → `toHaveSignalValue(null)` / `(undefined)`; the matcher names the signal in the failure and refuses a value that is not one. A suggestion, not `--fix`: the matcher exists only once a setup file calls `registerSignalMatchers()`, which the lint cannot see. **Type-aware**: the signal is recognised by Angular's brand on its type, so methods, functions and getters are never reported, and without `parserOptions.project` it reports nothing. A `toBe` against an object-typed signal (`expect(list.items()).toBe(items)`) is an identity check the deep matcher would lose, so it is reported only when the expected value is a primitive literal or the signal's type is primitive |
+| `no-redundant-signal-strict` | `warn` | `--fix` | **Silent until** `['warn', { strictByDefault: true }]`. Scope the option to files that use `registerSignalMatchers({ strict: true })` and keep that default. Removes a plain `{ strict: true }` from `toHaveSignalValue`; leaves `strict: false` and dynamic options alone. Does not inspect setup files |
 | `prefer-spy-on-own-method` | `warn` | `--fix` / suggest | `createSpyFromInstance(x, { onlyMethodsToSpyOn: ['m'], passthrough: true })` read for `m` alone — `.m` on the call, `const { m } = …`, a bare statement, or a name read only as `v.m` → `spyOnOwnMethod(x, 'm')`; the same whitelist with `returns: { m: undefined }` → `spyOnVoidMethod(x, 'm')`. Both fix, import and all; a `Spy<X>` annotation becomes `Spy<X>['m']` in a suggestion. A bare `returns: { m: undefined }` seed is a suggestion, offered only on a real event or element — `new MouseEvent(…)`, `document.createElement(…)`, `fixture.nativeElement` — never on a double |
 | `prefer-observer-stub` | `error` | — | a hand-rolled observer global → `stubIntersectionObserver()` / `stubResizeObserver()` / `stubMutationObserver()`; the manual save-and-restore goes too, `restoreMockedProps()` runs the undo |
 | `no-hand-assigned-global` | `error` | `--fix` | a double assigned to a global (`global.fetch = vi.fn()`, `window.matchMedia = vi.fn()`, `window.localStorage = { getItem: vi.fn() }`) with no restore in `afterEach` / `afterAll` / `onTestFinished` → `mockValueProp(globalThis, name, value)` or `vi.stubGlobal` + `unstubGlobals`; for `fetch`, `spyOnGlobal('fetch').mockImplementation(async () => stubResponse({ body }))`; `blockNetwork()` for the other network globals, `stubWebStorage()` for the storages, `stubWorker({ respond })` for `Worker`; the three observers stay with `prefer-observer-stub`; any value written into an imported object (`environment.production = true`) → `mockValueProp(environment, 'production', true)`, fixed in a test or `beforeEach` |
@@ -149,11 +150,11 @@ called. A local or unrelated symbol with that name does not count. The exemption
 `TestBed.createComponent`, local `@Component` markup, and the inline `template` option, but not inline
 `keepTemplate: true`.
 
-Sixty-one rules, **every one an `error` except `prefer-render-shallow`,
+Sixty-two rules, **every one an `error` except `prefer-render-shallow`,
 `no-stub-class-double`, `no-structural-double`, `prefer-create-mock`, `no-instance-lifecycle-spy`,
 `prefer-set-inputs`, `no-unasserted-argument`, `prefer-spy-on-own-method`, `prefer-to-have-signal-value`,
-`no-unasserted-console-spy`, `no-real-wait-in-test`, `no-inline-test-data`, `prefer-typed-overrides` and
-`no-redundant-as-instance`**; eight fix on their own, twenty-one offer suggestions. Fifty-six are syntactic;
+`no-redundant-signal-strict`, `no-unasserted-console-spy`, `no-real-wait-in-test`, `no-inline-test-data`, `prefer-typed-overrides` and
+`no-redundant-as-instance`**; nine fix on their own, twenty-one offer suggestions. Fifty-seven are syntactic;
 `prefer-provide-auto-spy`, `no-private-member-access`, `no-mistyped-use-value`,
 `no-unknown-use-value-key`, and `prefer-to-have-signal-value` also read types. Without a TypeScript
 program, the partial-value check in `prefer-provide-auto-spy` is silent, but its earlier checks still
@@ -162,14 +163,14 @@ run. `no-private-member-access` can still report spies set through a prototype.
 builder the project has — and reports nothing until `{ builder: 'inline-resources' }` states it;
 `no-relative-mock-under-builder` waits for a builder target serving the file, or `{ builder: 'unit-test' }`.
 
-The fourteen `warn`s do not rank findings by importance. Each names something other than a defect: a
+The fifteen `warn`s do not rank findings by importance. Each names something other than a defect: a
 cheaper render (`prefer-render-shallow`), a heuristic reading with no `provide:` to settle it
 (`no-stub-class-double`, `no-structural-double`, `no-instance-lifecycle-spy`), a repair that turns
 many files red at once (`prefer-create-mock`), a question only the author can answer
 (`no-unasserted-argument`, `no-unasserted-console-spy`, `no-real-wait-in-test`), a place data should
 live rather than a defect (`no-inline-test-data`), or a preferred spelling
 of working code (`prefer-spy-on-own-method`, `prefer-set-inputs`, `prefer-to-have-signal-value`,
-`prefer-typed-overrides`, `no-redundant-as-instance`). Set
+`prefer-typed-overrides`, `no-redundant-as-instance`, `no-redundant-signal-strict`). Set
 any of the `warn`s to `'error'` once the batch is done.
 
 Three rules can report on a _correct_ project, and only one has an option:

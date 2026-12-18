@@ -81,8 +81,8 @@ describe('prefer-to-have-signal-value — the shapes it must report', () => {
 
 describe('prefer-to-have-signal-value — the suggestion', () => {
   /** Every report's suggestion applied, one at a time, the way an editor's quick fix would. */
-  const autofix = (fixture: string): { output: string; messages: LintMessage[] } => {
-    let output = FIXTURES[fixture] ?? '';
+  const applySuggestions = (fixture: string, source = FIXTURES[fixture] ?? ''): { output: string; messages: LintMessage[] } => {
+    let output = source;
 
     for (;;) {
       const messages = runRule(RULE, output, { filename: fixture, ...typedOptions() });
@@ -109,20 +109,52 @@ describe('prefer-to-have-signal-value — the suggestion', () => {
     expect(lintTyped('called-with-arguments.spec.ts')).toStrictEqual([]);
   });
 
-  it('rewrites toBe and toEqual into toHaveSignalValue over the signal itself', () => {
-    expect(autofix('signal-to-be.spec.ts').output).toBe(
+  it('rewrites toBe into toHaveSignalValue over the signal itself', () => {
+    expect(applySuggestions('signal-to-be.spec.ts').output).toBe(
       "import { Counter } from './counter';\ndeclare const counter: Counter;\nexpect(counter.total).toHaveSignalValue(3);\n",
     );
-    expect(autofix('signal-to-equal.spec.ts').output).toBe(
-      "import { Counter } from './counter';\ndeclare const counter: Counter;\nexpect(counter.doubled).toHaveSignalValue(6);\n",
-    );
-    expect(autofix('negated.spec.ts').output).toBe(
+    expect(applySuggestions('negated.spec.ts').output).toBe(
       "import { Counter } from './counter';\ndeclare const counter: Counter;\nexpect(counter.total).not.toHaveSignalValue(3);\n",
     );
   });
 
+  it('adds an explicit strict: false option to the suggested replacement for toEqual', () => {
+    expect(applySuggestions('signal-to-equal.spec.ts').output).toBe(
+      "import { Counter } from './counter';\ndeclare const counter: Counter;\nexpect(counter.doubled).toHaveSignalValue(6, { strict: false });\n",
+    );
+  });
+
+  it('adds strict: false after the parenthesized expected argument in the suggestion', () => {
+    const fixture = 'object-to-equal.spec.ts';
+    const prefix = "import { Counter } from './counter';\ndeclare const counter: Counter;\ndeclare const list: readonly string[];\n";
+    const fixed = applySuggestions(fixture, `${prefix}expect(counter.items()).not.toEqual((list),);\n`);
+
+    expect(fixed.output).toBe(`${prefix}expect(counter.items).not.toHaveSignalValue((list), { strict: false },);\n`);
+    expect(fixed.messages).toStrictEqual([]);
+  });
+
+  it('suggests void 0 for an omitted expected argument when undefined is shadowed', () => {
+    const fixture = 'object-to-equal.spec.ts';
+    const prefix = "import { Counter } from './counter';\ndeclare const counter: Counter;\n";
+    const fixed = applySuggestions(fixture, `${prefix}function check(undefined = ['item']) { expect(counter.items()).toEqual(); }\n`);
+
+    expect(fixed.output).toBe(
+      `${prefix}function check(undefined = ['item']) { expect(counter.items).toHaveSignalValue(void 0, { strict: false }); }\n`,
+    );
+    expect(fixed.messages).toStrictEqual([]);
+  });
+
+  it.each(['.toEqual(list, "note")', '.toEqual(...list)'])('reports but does not suggest rewriting %s', (matcher) => {
+    const fixture = 'object-to-equal.spec.ts';
+    const source = (FIXTURES[fixture] ?? '').replace('.toEqual(list)', matcher);
+    const [message] = runRule(RULE, source, { filename: fixture, ...typedOptions() });
+
+    expect(message?.ruleId).toBe(`vitest-auto-spy/${RULE}`);
+    expect(message?.suggestions).toBeUndefined();
+  });
+
   it('rewrites a toBe whose signal holds a primitive or whose expected value is a primitive literal', () => {
-    expect(autofix('primitive-to-be.spec.ts').output).toBe(
+    expect(applySuggestions('primitive-to-be.spec.ts').output).toBe(
       "import { Counter } from './counter';\n" +
         'declare const counter: Counter;\n' +
         'declare const three: number;\n' +
@@ -134,7 +166,7 @@ describe('prefer-to-have-signal-value — the suggestion', () => {
   });
 
   it('rewrites toBeNull and toBeUndefined into toHaveSignalValue with the value they assert, .not included', () => {
-    const fixed = autofix('signal-to-be-null.spec.ts');
+    const fixed = applySuggestions('signal-to-be-null.spec.ts');
 
     expect(fixed.messages).toStrictEqual([]);
     expect(fixed.output).toBe(
@@ -146,10 +178,10 @@ describe('prefer-to-have-signal-value — the suggestion', () => {
   });
 
   it('keeps the strict comparison a toStrictEqual had', () => {
-    expect(autofix('signal-to-strict-equal.spec.ts').output).toBe(
+    expect(applySuggestions('signal-to-strict-equal.spec.ts').output).toBe(
       "import { Counter } from './counter';\ndeclare const counter: Counter;\nexpect(counter.total).toHaveSignalValue(3, { strict: true });\n",
     );
-    expect(autofix('strict-equal-no-arguments.spec.ts').output).toBe(
+    expect(applySuggestions('strict-equal-no-arguments.spec.ts').output).toBe(
       "import { Counter } from './counter';\ndeclare const counter: Counter;\nexpect(counter.total).toHaveSignalValue();\n",
     );
   });
