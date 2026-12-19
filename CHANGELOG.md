@@ -10,6 +10,8 @@ The latest released version here must always match the one published on
 
 ## [Unreleased]
 
+## [5.76.1] - 2026-12-19
+
 ### Fixed
 
 - Corrected the npm alias release instructions for Trusted Publisher validation after restoring `vitest-auto-spies`. Use a newer release tag to avoid moving the alias's `latest` tag backwards.
@@ -10720,7 +10722,8 @@ by hand there, in more than one place, by more than one person.
   `mockAccessorsProp`.
 - Dual ESM + CJS build with type declarations; 100% test coverage.
 
-[Unreleased]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.76.0...HEAD
+[Unreleased]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.76.1...HEAD
+[5.76.1]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.76.0...v5.76.1
 [5.76.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.75.0...v5.76.0
 [5.75.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.74.0...v5.75.0
 [5.74.0]: https://github.com/ASDAlexey/vitest-auto-spy/compare/v5.73.0...v5.74.0

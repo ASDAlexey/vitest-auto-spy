@@ -116,7 +116,7 @@
     }
   },
   "released": {
-    "version": "5.76.0",
+    "version": "5.76.1",
     "entries": {
       ".": {
         "modules": 2,
