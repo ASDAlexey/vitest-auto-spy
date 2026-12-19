@@ -5,15 +5,16 @@
  *
  * Usage:
  *   node scripts/agents-sync.mjs          # rewrite the files
- *   node scripts/agents-sync.mjs --check  # fail if any of them is out of date or a link is broken
+ *   node scripts/agents-sync.mjs --check  # check index size, formatting, outlines and links
  */
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { format, resolveConfig } from 'prettier';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const INDEX = 'AGENTS.md';
+const MAX_INDEX_BYTES = 32_768;
 const TOPICS_DIR = 'agent-docs';
 const OUTLINE = /(<!-- agents-outline: (\S+) -->\n)[\s\S]*?(<!-- \/agents-outline -->)/g;
 
@@ -116,6 +117,16 @@ async function formatted(path, source) {
 
 async function main() {
   const check = process.argv.includes('--check');
+
+  if (check) {
+    const { size } = statSync(join(ROOT, INDEX));
+
+    if (size > MAX_INDEX_BYTES) {
+      console.error(`${INDEX} is ${size} bytes; the limit is ${MAX_INDEX_BYTES} bytes. Move details to agent-docs/.`);
+      process.exit(1);
+    }
+  }
+
   const problems = [];
   const topicNames = existsSync(join(ROOT, TOPICS_DIR)) ? readdirSync(join(ROOT, TOPICS_DIR)).filter((name) => name.endsWith('.md')) : [];
   const sources = new Map(
