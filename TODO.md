@@ -62,18 +62,6 @@ IDs: the Vitest 5, coverage and Angular-builder checks came later.
       how many recorded runs a file needs before its band is trusted (the regression check asks for
       three), and what a file new to the history gets meanwhile.
 
-## Release infrastructure — check npm account settings
-
-The main package and alias publish through Trusted Publishing. The alias's first OIDC release was
-[`vitest-auto-spies@5.76.1`](https://github.com/ASDAlexey/vitest-auto-spy/actions/runs/50540023827).
-
-- [ ] **Check and remove stale credentials.** No workflow reads `secrets.NPM_TOKEN`. Before deleting
-      the repository secret or revoking the npm token, confirm it is not in use elsewhere. The manual
-      npm login is the fallback; the old secret is not.
-- [ ] **Verify publishing access in npm.** For the main package, confirm that bypass-2FA tokens are
-      disallowed and enable the restriction if needed. Do the same for the alias.
-      Trusted Publishing still works with this restriction. These settings require maintainer access.
-
 ## Official plugin directory — maintainer submission
 
 - [ ] **Submit the plugin bundle via the [Developer Portal](https://claude.ai/directory/manage).**
