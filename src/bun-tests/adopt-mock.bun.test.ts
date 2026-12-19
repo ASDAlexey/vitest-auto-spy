@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, mock } from 'bun:test';
 
-import { adoptMock, moduleNamespace, resetAutoSpy } from '../bun';
+import { adoptMock, createDeferred, moduleNamespace, resetAutoSpy } from '../bun';
 
 describe('adoptMock on bun:test', () => {
   it('takes over a mock in place, keeping its calls and its implementation', () => {
@@ -25,12 +25,13 @@ describe('adoptMock on bun:test', () => {
 
   it('keeps mock.settledResults aligned with the calls recorded before adoption', async () => {
     const reason = new Error('boom');
+    const deferred = createDeferred<number>();
     const load = mock((id: number): number | Promise<number> => {
       if (id === 1) {
         throw reason;
       }
 
-      return id === 2 ? Promise.resolve(20) : id;
+      return id === 2 ? deferred.promise : id;
     });
 
     load(0);
@@ -49,6 +50,7 @@ describe('adoptMock on bun:test', () => {
       { type: 'fulfilled', value: 30 },
     ]);
 
+    deferred.resolve(20);
     await pending;
 
     expect(adopted.mock.settledResults[2]).toEqual({ type: 'fulfilled', value: 20 });
