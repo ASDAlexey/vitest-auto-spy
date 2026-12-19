@@ -62,16 +62,11 @@ IDs: the Vitest 5, coverage and Angular-builder checks came later.
       how many recorded runs a file needs before its band is trusted (the regression check asks for
       three), and what a file new to the history gets meanwhile.
 
-## Release infrastructure — validate the npm alias and check account settings
+## Release infrastructure — check npm account settings
 
-The main package already publishes through Trusted Publishing. The npm provenance for `5.73.0`
-links to the successful [Auto Release run](https://github.com/ASDAlexey/vitest-auto-spy/actions/runs/47050199159).
-The planned January 2027 change to bypass-2FA tokens does not block that workflow. The alias was restored
-at `5.76.0`, and its Trusted Publisher is pending validation. Automatic alias publishing is off.
+The main package and alias publish through Trusted Publishing. The alias's first OIDC release was
+[`vitest-auto-spies@5.76.1`](https://github.com/ASDAlexey/vitest-auto-spy/actions/runs/50540023827).
 
-- [ ] **Verify the alias publishes through OIDC before turning automation back on.** Run `alias_ref`
-      on the next canonical release using the [alias release instructions](./CONTRIBUTING.md#the-vitest-auto-spies-alias).
-      Confirm that the publisher is no longer pending validation.
 - [ ] **Check and remove stale credentials.** No workflow reads `secrets.NPM_TOKEN`. Before deleting
       the repository secret or revoking the npm token, confirm it is not in use elsewhere. The manual
       npm login is the fallback; the old secret is not.

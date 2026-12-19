@@ -9,9 +9,6 @@ name: Publish alias
 # hand is what let it sit at 1.9.3 for two majors, without `/bun-angular`, `/setup`, `/zone` or
 # `/eslint-plugin`.
 #
-# The alias needs a successful OIDC publish before the automatic call is re-enabled.
-# For now, use a manual `alias_ref` dispatch in `auto-release.yml`.
-#
 # Configure `auto-release.yml` as the alias's Trusted Publisher, not this file. npm
 # validates the workflow that *entered* the run, and for a reusable workflow that is the caller.
 # Which is why there is no `workflow_dispatch` here — a hand-started run of this file would present

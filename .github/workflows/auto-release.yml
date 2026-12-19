@@ -454,7 +454,7 @@ jobs:
   # Auto Release runs after CI, so its failure never turns the commit red on its own; 5.74.0
   # silently did not ship that way. Mirror the outcome as a commit status and keep one open issue.
   report:
-    needs: [build, release-tool, publish, deploy-docs]
+    needs: [build, release-tool, publish, deploy-docs, publish-alias]
     if: >-
       ${{ always()
       && inputs.alias_ref == ''
@@ -511,15 +511,12 @@ jobs:
   #
   # `always()` because the `publish` job is deliberately skipped on the alias-only dispatch, and a
   # skipped dependency would otherwise skip this job with it.
-  #
-  # The alias is manual until the package is restored and a new version publishes through OIDC.
-  # An already published version skips the handshake. After verification, restore this clause:
-  #     || (needs.publish.result == 'success' && needs.build.outputs.bump != 'none')
   publish-alias:
     needs: [build, publish]
     if: >-
       always()
-      && inputs.alias_ref != ''
+      && (inputs.alias_ref != ''
+      || (needs.publish.result == 'success' && needs.build.outputs.version != ''))
     # The ceiling for the called workflow: without it GitHub rejects this whole file at startup.
     permissions:
       contents: read
