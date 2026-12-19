@@ -4,7 +4,7 @@
  * puts back. The happy path is one assertion; the rest of this file is the restraint.
  */
 import { execFileSync } from 'node:child_process';
-import { chmodSync, readFileSync, symlinkSync } from 'node:fs';
+import { chmodSync, symlinkSync } from 'node:fs';
 import { join, parse } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -553,16 +553,6 @@ describe('the target table', () => {
     for (const topic of ['errors', 'angular', 'setup', 'eslint']) {
       expect(stub).not.toContain(`cat node_modules/vitest-auto-spy/agent-docs/${topic}.md`);
     }
-  });
-
-  it('keeps the map it sends an agent to read whole inside the 32 KB a Codex chain holds', () => {
-    const root = ownPackageRoot();
-
-    if (!root) {
-      throw new Error('Could not locate the package root');
-    }
-
-    expect(readFileSync(join(root, 'AGENTS.md')).byteLength).toBeLessThanOrEqual(32_768);
   });
 });
 

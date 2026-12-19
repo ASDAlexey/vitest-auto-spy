@@ -16,17 +16,36 @@ export const ELU_SUITE = {
   'serial.test.js': `
     import { performance } from 'node:perf_hooks';
     import { setTimeout as wait } from 'node:timers/promises';
-    import { beforeEach, describe, test } from 'vitest';
-    const block = () => {
-      const until = performance.now() + 120;
-      while (performance.now() < until) {}
-    };
-    describe('with a slow hook', () => {
-      beforeEach(block);
+    import { afterAll, beforeAll, beforeEach, describe, test, vi } from 'vitest';
+
+    describe('with a slow hook and a controlled clock', () => {
+      let active = 0;
+      let idle = 0;
+      const block = () => { active += 120; };
+      beforeAll(() => {
+        vi.spyOn(performance, 'now').mockImplementation(() => active + idle);
+        vi.spyOn(performance, 'eventLoopUtilization').mockImplementation((baseline) => {
+          const activeDelta = active - (baseline?.active ?? 0);
+          const idleDelta = idle - (baseline?.idle ?? 0);
+          return { active: activeDelta, idle: idleDelta, utilization: activeDelta / (activeDelta + idleDelta) || 0 };
+        });
+      });
+      afterAll(() => vi.restoreAllMocks());
+      beforeEach(async () => {
+        // The reporter's case filter also needs a slow Vitest diagnostic.
+        await wait(120);
+        block();
+      });
+
       test('short callback', () => {});
-      test('waits', () => wait(135));
+      test('waits', async () => {
+        await Promise.resolve();
+        active += 15;
+        idle += 120;
+      });
+      test('blocks', block);
     });
-    test('blocks', block);
+    test('waits on a real timer', () => wait(135));
   `,
   'attempts.test.js': `
     import { setTimeout as wait } from 'node:timers/promises';

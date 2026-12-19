@@ -215,10 +215,11 @@ describe('the reporter, worker event-loop utilization', () => {
       files?.find(({ file }) => file.endsWith(`/${name}.test.js`))?.cases;
     const serial = casesOf('serial');
 
-    expect(serial).toHaveLength(3);
-    expect(serial?.find(({ name }) => name.endsWith('waits'))?.eventLoopUtilization).toBeLessThan(0.35);
-    expect(serial?.find(({ name }) => name.endsWith('blocks'))?.eventLoopUtilization).toBeGreaterThan(0.95);
+    expect(serial).toHaveLength(4);
+    expect(serial?.find(({ name }) => name.endsWith('waits'))?.eventLoopUtilization).toBe(15 / 135);
+    expect(serial?.find(({ name }) => name.endsWith('blocks'))?.eventLoopUtilization).toBe(1);
     expect(serial?.find(({ name }) => name.endsWith('short callback'))).not.toHaveProperty('eventLoopUtilization');
+    expect(serial?.find(({ name }) => name.endsWith('real timer'))?.eventLoopUtilization).toBeTypeOf('number');
     expect(casesOf('mixed')?.map(({ eventLoopUtilization }) => eventLoopUtilization)).toStrictEqual([undefined, undefined, undefined]);
     expect(casesOf('attempts')?.map(({ eventLoopUtilization }) => eventLoopUtilization)).toStrictEqual([undefined, undefined, undefined]);
   }, 15_000);
