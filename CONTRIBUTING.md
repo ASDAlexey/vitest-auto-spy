@@ -510,10 +510,11 @@ npm does not trust.
 **Validate OIDC or catch up the alias:**
 
 1. Pick a release that is already on npm for `vitest-auto-spy` and is newer than `vitest-auto-spies@latest`.
-   The workflow publishes to `latest`, so an older tag can move `latest` backwards.
+   The workflow publishes to `latest`, so an older tag can move `latest` backwards. Check the exact
+   alias version too, for example `npm view vitest-auto-spies@5.76.1 version`. A version can exist
+   without being tagged `latest`. If npm returns that version, pick a later release for OIDC validation.
 2. Open **Actions → Auto Release → Run workflow** on `master`. Set `alias_ref` to that release tag
-   (for example, `v5.76.1`) and leave `release_artifact_id` empty. If the alias version already exists,
-   the workflow skips publication.
+   (for example, `v5.76.1`) and leave `release_artifact_id` empty.
 3. Check that the workflow published the alias and that npm no longer shows **Pending validation**.
    If npm shows a validation deadline, publish before it expires.
 4. After validation, restore the automatic condition documented above the `publish-alias` job in
