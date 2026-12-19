@@ -403,19 +403,19 @@ mints a short-lived OIDC token from `id-token: write`, npm checks the claims in 
 publisher registered on the package, and hands back a credential that expires with the job. Nothing
 in the repository can publish on its own, and there is no secret to leak or rotate.
 
-The main package has its own publisher. If the alias is restored, register a separate publisher for
-it with the **same** workflow file:
+Each npm package needs its own publisher. Both publishers use the **same** workflow file:
 
-| npm package         | Publisher      | Organization or user | Repository        | Workflow filename  | Environment | Allowed actions |
-| ------------------- | -------------- | -------------------- | ----------------- | ------------------ | ----------- | --------------- |
-| `vitest-auto-spy`   | GitHub Actions | `ASDAlexey`          | `vitest-auto-spy` | `auto-release.yml` | _(empty)_   | `npm publish`   |
-| `vitest-auto-spies` | GitHub Actions | `ASDAlexey`          | `vitest-auto-spy` | `auto-release.yml` | _(empty)_   | `npm publish`   |
+| npm package         | Publisher      | Organization or user | Repository        | Workflow filename  | Environment | Enable        |
+| ------------------- | -------------- | -------------------- | ----------------- | ------------------ | ----------- | ------------- |
+| `vitest-auto-spy`   | GitHub Actions | `ASDAlexey`          | `vitest-auto-spy` | `auto-release.yml` | _(empty)_   | `npm publish` |
+| `vitest-auto-spies` | GitHub Actions | `ASDAlexey`          | `vitest-auto-spy` | `auto-release.yml` | _(empty)_   | `npm publish` |
 
 Manage publishers at npmjs.com → the package → **Settings** → _Trusted Publisher_ or with
 [`npm trust`](https://docs.npmjs.com/cli/v11/commands/npm-trust/) for an existing package. This
-requires write access and any account verification npm requests.
+requires write access and any account verification npm requests. npm always allows `npm stage publish`.
+Enable `npm publish` for direct releases and leave `npm dist-tag` disabled.
 
-Four things this table is easy to get wrong:
+Check these fields before saving:
 
 - **`Repository` is the GitHub repo, not the npm package.** The alias lives in this repository, so
   it is `vitest-auto-spy` for both rows.
@@ -449,11 +449,9 @@ npm is retiring granular access tokens that bypass 2FA, in two steps:
 - **~2027-01, announced** — it loses direct publish too: _"Their publishing surface will reduce to
   reading private packages and staging a publish, which a maintainer approves with 2FA."_
 
-**The main package is not affected.** Its Trusted Publishing path is already in use. The unpublished
-alias is a separate task; its workflow is ready but has no verified OIDC publish. The
-alternative npm offers — _staged publishing_, where CI prepares a release and a human approves it
-with 2FA — would turn an automatic release into a manual one, which is why the trusted publishers
-above allow `npm publish` and deliberately do **not** allow `npm stage publish`.
+**The main package is not affected.** It already publishes through OIDC. The alias workflow also
+uses direct publishing, but its OIDC publish still needs validation. Staged publishing would require
+manual approval with 2FA, so neither workflow uses it.
 
 What would put us back in scope is reintroducing a token: an `NPM_TOKEN` secret, a `NODE_AUTH_TOKEN`
 in a workflow, or a publish from a laptop as the normal path. A one-off manual publish to recover
@@ -500,25 +498,30 @@ It re-checks `alias:sync:check`, skips a version that is already published, and 
 before the canonical package is on npm (the alias depends on it by an exact caret range, so an alias
 published first would be uninstallable).
 
-> **Automatic alias publishing is off.** On 2026-12-06 npm returned 404 for `vitest-auto-spies/latest`.
-> This confirms there is no public release, not whether the maintainer can publish to the name.
-> The maintainer must first publish an unused version and then register the alias's publisher.
-> Verify a subsequent, unpublished version through **Auto Release** with `alias_ref` before
-> re-enabling the automatic call. Running the already published bootstrap version is a no-op.
+> **Automatic alias publishing is off.** The alias was restored by a manual publish of `5.76.0`.
+> Validate Trusted Publishing on the next canonical release before re-enabling the automatic call.
+> Publishing `5.76.0` again is a no-op and does not validate the publisher.
 
 It is `workflow_call`-only on purpose. npm validates the workflow that **entered** the run, and for
 a reusable workflow that is the caller — so the trusted publisher for `vitest-auto-spies`
 names `auto-release.yml`, and a run started directly on _Publish alias_ would present a workflow ref
 npm does not trust.
 
-Two cases still need a human:
+**Validate OIDC or catch up the alias:**
 
-- **Catching up a version that was released without the alias** — Actions → _Auto Release_ → _Run
-  workflow_, with `alias_ref` set to the tag (e.g. `v3.9.0`). That skips the whole canonical release
-  and only republishes the alias; it is a no-op if that version is already on npm.
-- **npm is down or the OIDC exchange is rejected** — the fallback is `cd alias && npm publish`, which
-  needs a local login (`npm login`; a stale `~/.npmrc` token fails as a **404 on PUT**, not as a 401,
-  because npm hides unauthorised writes behind "not found").
+1. Pick a release that is already on npm for `vitest-auto-spy` and is newer than `vitest-auto-spies@latest`.
+   The workflow publishes to `latest`, so an older tag can move `latest` backwards.
+2. Open **Actions → Auto Release → Run workflow** on `master`. Set `alias_ref` to that release tag
+   (for example, `v5.76.1`) and leave `release_artifact_id` empty. If the alias version already exists,
+   the workflow skips publication.
+3. Check that the workflow published the alias and that npm no longer shows **Pending validation**.
+   If npm shows a validation deadline, publish before it expires.
+4. After validation, restore the automatic condition documented above the `publish-alias` job in
+   [Auto Release](./.github/workflows/auto-release.yml).
+
+If npm rejects the OIDC publish, check the Trusted Publisher settings before retrying. For a manual
+fallback, use a checkout of the intended release tag and run `npm run alias:sync:check`, then
+`npm login` and `npm publish ./alias --access public`. Validate OIDC on a later, unpublished version.
 
 ### Release checklist — these four must always match
 

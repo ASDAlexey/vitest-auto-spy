@@ -62,27 +62,21 @@ IDs: the Vitest 5, coverage and Angular-builder checks came later.
       how many recorded runs a file needs before its band is trusted (the regression check asks for
       three), and what a file new to the history gets meanwhile.
 
-## Release infrastructure — restore the npm alias and check account settings
+## Release infrastructure — validate the npm alias and check account settings
 
 The main package already publishes through Trusted Publishing. The npm provenance for `5.73.0`
 links to the successful [Auto Release run](https://github.com/ASDAlexey/vitest-auto-spy/actions/runs/47050199159).
-The planned January 2027 change to bypass-2FA tokens does not block that workflow. The alias workflow
-also uses OIDC, but automatic alias publishing is disabled and an OIDC publish has not been verified.
+The planned January 2027 change to bypass-2FA tokens does not block that workflow. The alias was restored
+at `5.76.0`, and its Trusted Publisher is pending validation. Automatic alias publishing is off.
 
-- [ ] **Decide whether to restore `vitest-auto-spies`.** The name was unpublished on 2026-08-29.
-      On 2026-12-06, npm returned 404 for `vitest-auto-spies/latest`. That confirms no public release,
-      not whether this account can publish to the name. To restore it, the maintainer publishes an
-      unused version and registers the alias's Trusted Publisher using the values in
-      [CONTRIBUTING.md](./CONTRIBUTING.md#how-the-two-packages-authenticate-to-npm). If npm rejects the
-      first publish, use the actual error to determine whether npm Support is needed.
-- [ ] **Verify the alias publishes through OIDC before turning automation back on.** Use an `alias_ref`
-      whose version exists for the canonical package but has never been published under the alias.
-      Re-running the bootstrap version skips publication and does not test the handshake.
+- [ ] **Verify the alias publishes through OIDC before turning automation back on.** Run `alias_ref`
+      on the next canonical release using the [alias release instructions](./CONTRIBUTING.md#the-vitest-auto-spies-alias).
+      Confirm that the publisher is no longer pending validation.
 - [ ] **Check and remove stale credentials.** No workflow reads `secrets.NPM_TOKEN`. Before deleting
       the repository secret or revoking the npm token, confirm it is not in use elsewhere. The manual
       npm login is the fallback; the old secret is not.
 - [ ] **Verify publishing access in npm.** For the main package, confirm that bypass-2FA tokens are
-      disallowed and enable the restriction if needed. Do the same for the alias if it is restored.
+      disallowed and enable the restriction if needed. Do the same for the alias.
       Trusted Publishing still works with this restriction. These settings require maintainer access.
 
 ## Official plugin directory — maintainer submission

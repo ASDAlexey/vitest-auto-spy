@@ -10,6 +10,9 @@ The latest released version here must always match the one published on
 
 ## [Unreleased]
 
+### Fixed
+
+- Corrected the npm alias release instructions for Trusted Publisher validation after restoring `vitest-auto-spies`. Use a newer release tag to avoid moving the alias's `latest` tag backwards.
 ## [5.76.0] - 2026-12-18
 
 ### Added
