@@ -264,6 +264,10 @@ The `doctor` checks that read source code were designed against this repository'
   the runtime one in `src/type-tests/`.
 - **Match the existing style** — the codebase mirrors the `jest-auto-spies` API surface.
 - **One logical change per PR.** Small, focused PRs get reviewed faster.
+- **Fix small, confirmed, local issues as you work** if the fix is safe and quick to verify.
+  Record larger, uncertain, or time-consuming issues as tech debt. In a review-only run, report
+  findings without editing unless fixes were explicitly requested. Keep the usual checks and leave
+  commits to the maintainer.
 - **Every user-facing change updates [`CHANGELOG.md`](./CHANGELOG.md) in the same PR** under
   the `## [Unreleased]` heading (`Added` / `Changed` / `Fixed` / `Removed`). The release
   automation stamps that section with the version, but it does **not** write its content — so if
