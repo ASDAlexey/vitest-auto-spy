@@ -8,8 +8,8 @@
  * ESM-only — a promise the canonical package does not make and cannot keep.
  *
  * So the entry list, the condition shapes, the peer range and the version all come from
- * `package.json` here, and `--check` fails CI the moment they diverge. Publishing the alias stays
- * manual (`cd alias && npm publish`), because it is a different package on npm.
+ * `package.json` here, and `--check` fails CI the moment they diverge.
+ * See CONTRIBUTING.md for the separate alias release process.
  *
  * Usage:
  *   node scripts/sync-alias.mjs           # write
