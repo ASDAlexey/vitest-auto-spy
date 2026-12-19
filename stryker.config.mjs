@@ -50,6 +50,7 @@ export default {
     '/articles',
     '/tasks',
     '/review',
+    '/release-audit-surface',
     '/bench-results*.json',
     '/.cache',
     '/.vitest',
