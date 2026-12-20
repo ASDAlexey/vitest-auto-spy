@@ -1341,25 +1341,25 @@ nothing.
 
 ## Bundle size
 
-The badge says 32.8 kB min+gzip, and that is the whole core entry bundled together. Each subpath is
+The badge says 33.3 kB min+gzip, and that is the whole core entry bundled together. Each subpath is
 a separate entry, and a project pays only for the ones it imports:
 
-| Imported                                      |    min+gzip |
-| --------------------------------------------- | ----------: |
-| `.` — the core entry, what the badge measures | **32.8 kB** |
-| `vitest-auto-spy/angular` on its own          |     42.2 kB |
-| `vitest-auto-spy/angular/doubles`             |     27.0 kB |
-| `vitest-auto-spy/angular/diagnostics`         |      8.2 kB |
-| `vitest-auto-spy/angular/matchers`            |      3.2 kB |
-| `vitest-auto-spy/react` / `/vue` / `/svelte`  |     32.8 kB |
-| `vitest-auto-spy/setup`                       |     32.8 kB |
-| `vitest-auto-spy/node`                        |     32.1 kB |
-| `vitest-auto-spy/dom-stubs`                   |     13.6 kB |
-| `vitest-auto-spy/rxjs`                        |      3.2 kB |
-| `vitest-auto-spy/angular-router`              |     12.7 kB |
-| `vitest-auto-spy/angular-http`                |      4.4 kB |
-| `vitest-auto-spy/signal-forms`                |      1.3 kB |
-| `vitest-auto-spy/zone`                        |      1.2 kB |
+| Imported                                      |     min+gzip |
+| --------------------------------------------- | -----------: |
+| `.` — the core entry, what the badge measures |  **33.3 kB** |
+| `vitest-auto-spy/angular` on its own          |      42.3 kB |
+| `vitest-auto-spy/angular/doubles`             |      27.2 kB |
+| `vitest-auto-spy/angular/diagnostics`         |       8.2 kB |
+| `vitest-auto-spy/angular/matchers`            |       3.2 kB |
+| `vitest-auto-spy/react` / `/vue` / `/svelte`  | 33.3–33.4 kB |
+| `vitest-auto-spy/setup`                       |      32.8 kB |
+| `vitest-auto-spy/node`                        |      32.6 kB |
+| `vitest-auto-spy/dom-stubs`                   |      13.6 kB |
+| `vitest-auto-spy/rxjs`                        |       3.2 kB |
+| `vitest-auto-spy/angular-router`              |      12.7 kB |
+| `vitest-auto-spy/angular-http`                |       4.4 kB |
+| `vitest-auto-spy/signal-forms`                |       1.3 kB |
+| `vitest-auto-spy/zone`                        |       1.2 kB |
 
 None of this reaches a production bundle: the package is a devDependency.
 
@@ -1375,7 +1375,7 @@ None of this reaches a production bundle: the package is a devDependency.
   re-exports of the root (`/vue` adds `provideAutoSpy`). A process that loads the root next to one
   of them loads the core once.
 
-Every figure is the committed size baseline, which the badge also reads. The repository's gate fails
+The table and badge figures come from the built `dist/`. The repository's gate fails
 when a row stops matching it. Growth of more than 3 % over the last release fails the size check
 until the changelog says what the bytes are for. A separate check prints all twenty-six entries
 against the baseline. An entry that quietly gains a second copy of the core fails it.

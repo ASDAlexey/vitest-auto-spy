@@ -1327,11 +1327,13 @@ export const aUser = { id: 1, name: 'Ada' };
 
 #### `dead-runner-config`
 
-**Reports** `jest.config.*` or `karma.conf.*` for a runner that is not installed. Warning.
+**Reports** unused Jest or Karma config files when the repository no longer installs or runs that
+runner. For Jest, this warning also covers a top-level `"jest"` object in the root `package.json`.
 
-**Why it matters:** it is the first file a newcomer, or a coding agent, reads to learn how tests run.
+**Why it matters:** The old config can look like it still controls how tests run.
 
-**Fix:** delete it.
+**Fix:** Verify that local and CI commands no longer use the configuration. Remove the unused file,
+or remove only the `"jest"` block from `package.json`.
 
 #### `orphan-runner-file`
 
@@ -1520,8 +1522,11 @@ parameters. From 2.9.0 it checks defaulted `@Injectable` parameters. It checks d
 parameters on both sides of that boundary.
 
 **Why it matters:** without a token Angular can throw `NG0202` when it creates the service or
-component. Upgrading to 2.9.0 fixes only the service parameters known by type. See
-[Analog #2821](https://github.com/analogjs/analog/issues/2821) for defaults.
+component. Analog 2.9.0 restores metadata for service parameters without defaults. With Angular
+22.2.0, Analog 3.1.0 also preserves runtime class tokens for typed defaults in components and
+`@Optional()` service parameters ([Analog #2821](https://github.com/analogjs/analog/issues/2821)).
+Inferred defaults such as `dep = inject(Dependency)` can still fail in components and services. The scan cannot prove
+that an annotation resolves to a runtime token, so it still reports defaults without an explicit one.
 
 **Fix:** use one of these:
 

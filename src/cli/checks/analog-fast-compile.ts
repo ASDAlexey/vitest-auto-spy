@@ -1,8 +1,9 @@
+import { compareVersions, parseVersion } from '../../lib/angular-build-notice';
 import type { Profile } from '../profile';
 import type { Finding } from '../report';
 import { type SourceGraph, type TextPass, codeOnly, inOnePass } from './graph';
 import type { Span } from './literals';
-import { installedVersionOf, isBelow, isKey, isRunnerConfig, runnerConfigKeys } from './vitest-5-facts';
+import { installedVersionOf, isKey, isRunnerConfig, runnerConfigKeys } from './vitest-5-facts';
 
 const ANGULAR_DECORATORS = new Set(['Injectable', 'Service', 'Component']);
 const DECORATOR = /@\s*(?:([$A-Z_a-z][\w$]*)|(?=\())/y;
@@ -21,6 +22,7 @@ const NAMED_BINDING = /^(type\s+)?([$A-Z_a-z][\w$]*|" *"|' *')(?:\s+as\s+([$A-Z_
 const SHOWN = 10;
 const ANALOG_PLUGIN = '@analogjs/vite-plugin-angular';
 const CTOR_PARAMETERS_FROM = [2, 9, 0];
+const TYPED_DEFAULTS_FROM = [3, 1, 0];
 
 const OPENERS = new Set(['(', '[', '{']);
 const CLOSERS = new Set([')', ']', '}']);
@@ -411,7 +413,9 @@ export function analogFastCompilePass(graph: SourceGraph, profile?: Profile): Te
   }
 
   const analog = profile === undefined ? undefined : installedVersionOf(profile.cwd, ANALOG_PLUGIN);
-  const legacy = analog === undefined || isBelow(analog, CTOR_PARAMETERS_FROM);
+  const version = parseVersion(analog ?? '');
+  const legacy = analog === undefined || (version !== undefined && compareVersions(version, CTOR_PARAMETERS_FROM) < 0);
+  const typedDefaults = version !== undefined && compareVersions(version, TYPED_DEFAULTS_FROM) >= 0;
   const classes: string[] = [];
 
   return {
@@ -424,7 +428,8 @@ export function analogFastCompilePass(graph: SourceGraph, profile?: Profile): Te
         );
       }
     },
-    finish: (): Finding[] => (legacy ? fastCompileFindings(configs, classes) : defaultedFindings(configs, classes, String(analog))),
+    finish: (): Finding[] =>
+      legacy ? fastCompileFindings(configs, classes) : defaultedFindings(configs, classes, String(analog), typedDefaults),
   };
 }
 
@@ -440,7 +445,19 @@ function fastCompileFindings(configs: readonly string[], classes: readonly strin
   );
 }
 
-function defaultedFindings(configs: readonly string[], classes: readonly string[], analog: string): Finding[] {
+function defaultedFindings(configs: readonly string[], classes: readonly string[], analog: string, typedDefaults: boolean): Finding[] {
+  if (typedDefaults) {
+    return findings(
+      configs,
+      classes,
+      `a constructor parameter with a default value and no explicit DI token. ${ANALOG_PLUGIN} ${analog} is installed. ` +
+        'With Angular 22.2.0, Analog 3.1.0 preserves runtime class tokens for typed defaults in components and `@Optional()` service parameters. ' +
+        'Inferred defaults such as `dep = inject(Dependency)` still lack a token and can cause NG0202 in both. ' +
+        'This scan cannot tell whether an annotation supplies a runtime DI token.',
+      `If the parameter causes NG0202, ${INJECT_FIELDS}; or turn \`fastCompile\` off (analogjs/analog#2821).`,
+    );
+  }
+
   return findings(
     configs,
     classes,

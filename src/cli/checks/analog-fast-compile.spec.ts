@@ -372,28 +372,75 @@ describe('checkAnalogFastCompile', () => {
     expect(findingsIn({ 'vite.config.ts': FAST, 'src/cart.service.ts': CART }, '2.8.1')[0]?.fix).toContain(
       'Upgrade `@analogjs/vite-plugin-angular` to 2.9.0 or newer',
     );
-    expect(findingsIn({ 'vite.config.ts': FAST, 'src/cart.service.ts': CART }, 'next')).toEqual([]);
 
     const profile = readProfile(createTempRepo({ 'package.json': '{}', 'vite.config.ts': FAST, 'src/cart.service.ts': CART }));
 
     expect(checkAnalogFastCompile(buildGraph(profile))).toHaveLength(1);
   });
 
-  it('from 2.9.0 reports defaulted parameters instead of type-only ones', () => {
+  it.each(['2.9.0-beta.1', '2.9.0', '3.0.1', 'next'])('on %s reports defaulted parameters instead of type-only ones', (analog) => {
     const defaulted = CART.replace('private readonly tax: TaxService', 'private readonly tax = inject(TaxService)');
 
-    expect(findingsIn({ 'vite.config.ts': FAST, 'src/cart.service.ts': CART }, '2.9.0')).toEqual([]);
+    expect(findingsIn({ 'vite.config.ts': FAST, 'src/cart.service.ts': CART }, analog)).toEqual([]);
 
-    const [finding] = findingsIn({ 'vite.config.ts': FAST, 'src/cart.service.ts': defaulted }, '3.0.1');
+    const findings = findingsIn({ 'vite.config.ts': FAST, 'src/cart.service.ts': defaulted }, analog);
+    const [finding] = findings;
 
+    expect(findings).toHaveLength(1);
     expect(finding).toMatchObject({ check: 'analog-fast-compile-ctor-injection', details: ['src/cart.service.ts: CartService'] });
     expect(finding?.message).toContain(
-      '1 class takes a constructor parameter with a default value: @analogjs/vite-plugin-angular 3.0.1 emits',
+      `1 class takes a constructor parameter with a default value: @analogjs/vite-plugin-angular ${analog} emits`,
     );
     expect(finding?.fix).toContain('analogjs/analog#2821');
   });
 
-  it.each(['2.7.5', '2.8.1', '2.9.0', '2.9.8', '3.0.1', '3.1.0-beta.18'])(
+  it.each(['3.1.0-beta.18', '3.1.0', '3.2.0'])('on %s explains the typed-default fix without assuming a runtime token', (analog) => {
+    const classToken = 'class TaxService {}';
+    const typed = 'tax: TaxService = inject(TaxService)';
+    const inferred = 'tax = inject(TaxService)';
+    const component = (declaration: string, parameter: string): string =>
+      `${declaration}\n${COMPONENT.replace('tax: TaxService', parameter)}`;
+    const service = (parameter: string): string => `${classToken}\n${CART.replace('private readonly tax: TaxService', parameter)}`;
+    const findings = findingsIn(
+      {
+        'vite.config.ts': FAST,
+        'src/component-inferred.ts': component(classToken, inferred),
+        'src/component-typed.ts': component(classToken, typed),
+        'src/interface.ts': component('interface TaxService {}', 'tax: TaxService = {}'),
+        'src/service-inferred.ts': service(inferred),
+        'src/service-optional.ts': service(`@Optional() ${typed}`),
+        'src/type-import.ts': component("import type { TaxService } from './tax';", 'tax: TaxService = fallback'),
+        'src/value-import.ts': component("import { TaxService } from './tax';", 'tax: TaxService = fallback'),
+      },
+      analog,
+    );
+
+    const [finding] = findings;
+
+    expect(findings).toHaveLength(1);
+    expect(finding).toMatchObject({ check: 'analog-fast-compile-ctor-injection', severity: 'warning', file: 'vite.config.ts' });
+    expect(finding?.message).toContain(`@analogjs/vite-plugin-angular ${analog} is installed.`);
+    expect(finding?.details).toEqual([
+      'src/component-inferred.ts: CartComponent',
+      'src/component-typed.ts: CartComponent',
+      'src/interface.ts: CartComponent',
+      'src/service-inferred.ts: CartService',
+      'src/service-optional.ts: CartService',
+      'src/type-import.ts: CartComponent',
+      'src/value-import.ts: CartComponent',
+    ]);
+    expect(finding?.message).toContain(
+      'With Angular 22.2.0, Analog 3.1.0 preserves runtime class tokens for typed defaults in components and `@Optional()` service parameters.',
+    );
+    expect(finding?.message).toContain(
+      'Inferred defaults such as `dep = inject(Dependency)` still lack a token and can cause NG0202 in both.',
+    );
+    expect(finding?.message).toContain('This scan cannot tell whether an annotation supplies a runtime DI token.');
+    expect(finding?.fix).toContain('If the parameter causes NG0202');
+    expect(finding?.fix).toContain('analogjs/analog#2821');
+  });
+
+  it.each(['2.7.5', '2.8.1', '2.9.0', '2.9.8', '3.0.1', '3.1.0-beta.18', '3.1.0'])(
     'on %s reports a defaulted component parameter only when no explicit token is present',
     (analog) => {
       const findings = findingsIn(

@@ -739,6 +739,8 @@ It is Vitest's spy mode (`vi.mock(path, { spy: true })`) for one object, on ever
 calling `vi.spyOn` on each method in turn. Only `createSpyFromInstance` has it: a class factory has no
 instance, so there is no real method to run.
 
+To record reads without stubbing the real getter, use [`passthroughGetters`](/core/passthrough#a-class-instance).
+
 Use `passthrough: 'unmatched'` to stub specific arguments and run the real method for other arguments:
 
 ```ts

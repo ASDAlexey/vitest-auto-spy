@@ -348,16 +348,126 @@ describe('checkOrphanRunnerConfig', () => {
     expect(checks(checkOrphanRunnerConfig(profile, buildGraph(profile))).sort()).toEqual(['dead-runner-config', 'orphan-runner-file']);
   });
 
+  it('reports a stale Jest block in the root package.json', () => {
+    const root = createTempRepo({
+      'package.json': JSON.stringify({ scripts: { test: 'vitest run' }, jest: { testEnvironment: 'node' } }),
+    });
+    const findings = runDoctor(readProfile(root)).filter((finding) => finding.check === 'dead-runner-config');
+
+    expect(findings).toEqual([
+      {
+        check: 'dead-runner-config',
+        severity: 'warning',
+        file: 'package.json',
+        message: 'Doctor found a "jest" block but could not confirm that Jest is in use.',
+        fix: 'Check whether local or CI test commands use this block. If none do, remove only the "jest" block from package.json.',
+      },
+    ]);
+  });
+
   it('stays quiet when the runner is still installed, by dependency or by script', () => {
+    const jest = { testEnvironment: 'node' };
     const byDependency = readProfile(
-      createTempRepo({ 'package.json': JSON.stringify({ devDependencies: { jest: '^29' } }), 'jest.config.js': '' }),
+      createTempRepo({ 'package.json': JSON.stringify({ devDependencies: { jest: '^29' }, jest }), 'jest.config.js': '' }),
     );
     const byScript = readProfile(
-      createTempRepo({ 'package.json': JSON.stringify({ scripts: { test: 'jest --ci' } }), 'jest.config.js': '' }),
+      createTempRepo({
+        'package.json': JSON.stringify({ scripts: { test: 'vitest run', legacy: 'jest --ci' }, jest }),
+        'jest.config.js': '',
+      }),
     );
 
     expect(checkOrphanRunnerConfig(byDependency, buildGraph(byDependency))).toEqual([]);
     expect(checkOrphanRunnerConfig(byScript, buildGraph(byScript))).toEqual([]);
+  });
+
+  it('keeps the inline block when Jest is installed locally but not declared', () => {
+    const profile = readProfile(
+      createTempRepo({
+        'package.json': '{"jest":{}}',
+        'node_modules/jest/package.json': '{"name":"jest","version":"30.0.0"}',
+      }),
+    );
+
+    expect(checkOrphanRunnerConfig(profile, buildGraph(profile))).toEqual([]);
+  });
+
+  it('keeps the inline block when Jest is declared as an optional dependency but not installed', () => {
+    const profile = readProfile(createTempRepo({ 'package.json': '{"jest":{},"optionalDependencies":{"jest":"^30"}}' }));
+
+    expect(checkOrphanRunnerConfig(profile, buildGraph(profile))).toEqual([]);
+  });
+
+  it.each([
+    'jest --ci',
+    'npm exec -- jest --ci',
+    'npm exec --yes --package=jest -- jest --ci',
+    'npm exec --package jest -- jest --ci',
+    'npm exec --package="jest@30" -- jest --ci',
+    'npm exec --package=jest --package ts-node -- jest --ci',
+    "npm exec --package 'jest' -- jest --ci",
+    'npx --yes jest@30',
+    'pnpm exec jest',
+    'pnpm dlx jest',
+    'pnpm jest',
+    'bunx jest',
+    'vitest run && CI=1 jest',
+    'printf %s tag#value && jest --ci',
+    'printf %s tag\\ #value && jest --ci',
+  ])('keeps the inline block when a script invokes Jest: %s', (test) => {
+    const profile = readProfile(createTempRepo({ 'package.json': JSON.stringify({ scripts: { test }, jest: {} }) }));
+
+    expect(checkOrphanRunnerConfig(profile, buildGraph(profile))).toEqual([]);
+  });
+
+  it.each([
+    'vitest run --exclude "src/jest/**"',
+    'vitest run --exclude=src/jest/**',
+    'vitest run --exclude "src/legacy; jest/**"',
+    "npm exec --package='jest' -- vitest --exclude 'src/jest/**'",
+    'npm exec --package=jest -- jest-helper',
+    'npm exec --package jest vitest -- jest --ci',
+    "echo 'legacy && jest --watch' && vitest run",
+    'vitest run # formerly: npm exec -- vitest && jest --ci',
+    'vitest run \\\n# formerly && jest --ci',
+  ])('still reports the inline block when a script only mentions Jest: %s', (test) => {
+    const profile = readProfile(
+      createTempRepo({
+        'package.json': JSON.stringify({ scripts: { test }, jest: {} }),
+        'jest.config.js': 'module.exports = {};',
+      }),
+    );
+
+    expect(checkOrphanRunnerConfig(profile, buildGraph(profile)).map(({ check, file }) => [check, file])).toEqual([
+      ['dead-runner-config', 'package.json'],
+    ]);
+  });
+
+  it('ignores Jest properties outside the root package.json block', () => {
+    const profile = readProfile(
+      createTempRepo({
+        'package.json': '{"tool":{"jest":{}}}',
+        'packages/app/package.json': '{"jest":{}}',
+        'src/options.ts': 'export const options = { jest: { testEnvironment: "node" } };',
+      }),
+    );
+
+    expect(checkOrphanRunnerConfig(profile, buildGraph(profile))).toEqual([]);
+  });
+
+  it.each(['{"jest":{}} trailing', '{"jest":{},}', '[{"jest":{}}]', '{"jest":null}', '{"jest":[]}', '{"jest":"./setup.ts"}'])(
+    'ignores a manifest without a valid Jest block: %s',
+    (manifest) => {
+      const profile = readProfile(createTempRepo({ 'package.json': manifest }));
+
+      expect(checkOrphanRunnerConfig(profile, buildGraph(profile))).toEqual([]);
+    },
+  );
+
+  it('stays quiet without a root package.json', () => {
+    const profile = readProfile(createTempRepo({}));
+
+    expect(checkOrphanRunnerConfig(profile, buildGraph(profile))).toEqual([]);
   });
 
   it('does not call a file orphaned when the live config or another module still uses it', () => {

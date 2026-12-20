@@ -227,6 +227,7 @@ export const EXPORTED_BY: Readonly<Record<string, string>> = {
   getMockRegistrySize: '23',
   getPackageCopies: '0 1 2 3 4 20 21 22 23',
   getSpyEngine: '23',
+  GetterPassthroughConfiguration: '0 1 2 3 4 20 21 22',
   getTestBedTiming: '13',
   getWatchedTimerGlobals: '23',
   GlobalPatchReaction: '23',

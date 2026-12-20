@@ -8,9 +8,10 @@
 import { join } from 'node:path';
 
 import { captures, readTextFile } from '../fs-scan';
-import type { Profile } from '../profile';
+import { type Profile, isRecord } from '../profile';
 import type { Finding } from '../report';
 import type { SourceGraph } from './graph';
+import { installedVersionOf } from './vitest-5-facts';
 
 interface ConfigKind {
   readonly pattern: RegExp;
@@ -35,10 +36,48 @@ const CONFIG_KINDS: readonly ConfigKind[] = [
   },
 ];
 
-function isRunnerInstalled(kind: ConfigKind, profile: Profile): boolean {
-  const inScripts = Object.values(profile.scripts).some((script) => kind.binary.test(script));
+// Keep words together so a hash inside one cannot hide the next command as a comment.
+const SCRIPT_COMMANDS = /(?:#[^\n\r]*|[\t ]+|(?:\\[\S\s]|'[^']*'|"(?:[^"\\]|\\[\S\s])*"|[^\s"&';\\|])+)+/g;
+const ENV_PREFIX = /^(?:[A-Z_a-z]\w*=(?:'[^']*'|"[^"\\]*"|[^\s"'])*\s+)+/;
+const JEST_COMMAND = /^(?:\.\/node_modules\/\.bin\/)?jest(?=\s|$|[<>])/;
+const JEST_EXEC =
+  /^(?:npm\s+exec|npx|pnpm(?:\s+(?:exec|dlx))?|bunx|bun\s+x)\s+(?:(?:--|-y|--yes|--no|--no-install)\s+)*jest(?:@[\w*+.^~-]+)?(?=\s|$|[<>])/;
+const NPM_EXEC_WITH_PACKAGES = /^npm\s+exec\s+(?:(?:-y|--yes|--package(?:=|\s+)(?:"[^"]+"|'[^']+'|[^\s"']+))\s+)+--\s+jest(?=\s|$|[<>])/;
 
-  return inScripts || kind.packages.some((name) => profile.dependencies[name] !== undefined);
+function invokesJest(script: string): boolean {
+  for (const [segment] of script.replace(/\\\r?\n/g, '').matchAll(SCRIPT_COMMANDS)) {
+    const command = segment.trimStart().replace(ENV_PREFIX, '');
+
+    if (JEST_COMMAND.test(command) || JEST_EXEC.test(command) || NPM_EXEC_WITH_PACKAGES.test(command)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function hasDeadInlineJestConfig(cwd: string): boolean {
+  const text = readTextFile(join(cwd, 'package.json'));
+
+  if (text === undefined) {
+    return false;
+  }
+
+  let manifest: unknown;
+
+  try {
+    manifest = JSON.parse(text);
+  } catch {
+    return false;
+  }
+
+  if (!isRecord(manifest) || !isRecord(manifest['jest'])) {
+    return false;
+  }
+
+  const optional = manifest['optionalDependencies'];
+
+  return !(isRecord(optional) && typeof optional['jest'] === 'string') && installedVersionOf(cwd, 'jest') === undefined;
 }
 
 /** Quoted paths a config file names — `<rootDir>/` prefixes stripped, bare specifiers dropped. */
@@ -71,9 +110,24 @@ function orphanFindings(config: string, text: string, profile: Profile, graph: S
 
 export function checkOrphanRunnerConfig(profile: Profile, graph: SourceGraph): Finding[] {
   const findings: Finding[] = [];
+  const scripts = Object.values(profile.scripts);
 
   for (const kind of CONFIG_KINDS) {
-    if (isRunnerInstalled(kind, profile)) {
+    if (kind.packages.some((name) => profile.dependencies[name] !== undefined)) {
+      continue;
+    }
+
+    if (kind.runner === 'jest' && !scripts.some(invokesJest) && hasDeadInlineJestConfig(profile.cwd)) {
+      findings.push({
+        check: 'dead-runner-config',
+        severity: 'warning',
+        file: 'package.json',
+        message: 'Doctor found a "jest" block but could not confirm that Jest is in use.',
+        fix: 'Check whether local or CI test commands use this block. If none do, remove only the "jest" block from package.json.',
+      });
+    }
+
+    if (scripts.some((script) => kind.binary.test(script))) {
       continue;
     }
 
