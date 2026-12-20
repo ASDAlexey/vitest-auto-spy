@@ -1,6 +1,7 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createAccessorsSpies } from './accessor-spy';
+import { createSpyFromClass } from './create-spy-from-class';
 import { registerMockAdapter } from './mock-adapter';
 import { vitestMockAdapter } from './vitest-adapter';
 
@@ -32,5 +33,27 @@ describe('the accessorSpies bag', () => {
 
     expect(Object.keys(double)).toEqual([]);
     expect(double['accessorSpies']).toEqual({ getters: {}, setters: {} });
+  });
+
+  it.each(['level', '__proto__'] as const)('records writes to the non-enumerable standalone setter %s', (name) => {
+    const original = vi.fn<(value: number) => void>();
+    class Sink {
+      set [name](value: number) {
+        original(value);
+      }
+    }
+
+    const double = createSpyFromClass(Sink, { settersToSpyOn: [name] });
+    const setter = double.accessorSpies.setters[name];
+
+    expect(Object.getOwnPropertyDescriptor(double, name)).toMatchObject({
+      set: setter,
+      configurable: true,
+      enumerable: false,
+    });
+    expect(setter).not.toHaveBeenCalled();
+    double[name] = 8;
+    expect(setter).toHaveBeenCalledExactlyOnceWith(8);
+    expect(original).not.toHaveBeenCalled();
   });
 });

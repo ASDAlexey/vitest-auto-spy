@@ -1,9 +1,9 @@
 /**
  * Getter / setter spies.
  *
- * Installs empty, configurable accessors on the auto-spy and wraps them with the
+ * Installs configurable accessors on the auto-spy and wraps them with the
  * active {@link MockAdapter}'s accessor spy, exposing the resulting mocks under
- * `accessorSpies`.
+ * `accessorSpies`. A named instance getter can use its original implementation.
  */
 import { getJasmineSupport } from './jasmine-support';
 import { type MockFn, getMockAdapter } from './mock-adapter';
@@ -35,15 +35,48 @@ function defineWithEmptyAccessors(obj: Record<string, unknown>, prop: string, ge
   Object.defineProperty(obj, prop, { get: getter, set: NOOP_SETTER, configurable: true });
 }
 
-function spyOnAccessor(autoSpy: Record<string, unknown>, accessorName: string, accessorType: AccessorType): MockFn {
+function getterScaffold(get: () => unknown): () => unknown {
+  if (Reflect.get(get, '_isMockFunction') !== true) {
+    return get;
+  }
+
+  // A runner may return an existing mock unchanged instead of wrapping it again.
+  return function read(this: unknown): unknown {
+    return Reflect.apply(get, this, NO_ARGUMENTS);
+  };
+}
+
+function spyOnAccessor(autoSpy: Record<string, unknown>, accessorName: string, accessorType: AccessorType, scaffold?: Func): MockFn {
   const adapter = getMockAdapter();
   const mock = accessorType === 'setter' ? adapter.spyOnSetter(autoSpy, accessorName) : adapter.spyOnGetter(autoSpy, accessorName);
-  markAsMock(mock);
+  markAsMock(
+    mock,
+    scaffold
+      ? {
+          clear: NOOP_GETTER,
+          // Some runners drop even the creation-time implementation on reset.
+          reset: (): void => adapter.restoreImplementation(mock, scaffold),
+        }
+      : true,
+  );
   // `spy.accessorSpies.getters.name.and.returnValue(…)` is how a `jasmine-auto-spies` suite
   // configures a getter, so an accessor spy gets the namespaces too — see `jasmine-support.ts`.
   getJasmineSupport()?.addToAccessorSpy(mock);
 
   return mock;
+}
+
+function recordAccessorSpy(
+  spies: Record<string, MockFn>,
+  name: string,
+  mock: MockFn,
+  getterScaffolds: ReadonlyMap<string, PropertyDescriptor> | undefined,
+): void {
+  if (name === '__proto__' && getterScaffolds?.has(name)) {
+    Object.defineProperty(spies, name, { value: mock, configurable: true, enumerable: true, writable: true });
+  } else {
+    spies[name] = mock;
+  }
 }
 
 /**
@@ -75,6 +108,7 @@ export function createAccessorsSpies(
   gettersToSpyOn: string[],
   settersToSpyOn: string[],
   reads?: ReadGuard,
+  getterScaffolds?: ReadonlyMap<string, PropertyDescriptor>,
 ): void {
   const accessorSpies: AccessorSpies =
     gettersToSpyOn.length === 0 && settersToSpyOn.length === 0
@@ -85,8 +119,21 @@ export function createAccessorsSpies(
   Object.defineProperty(autoSpy, 'accessorSpies', { value: accessorSpies, writable: true, configurable: true, enumerable: false });
 
   gettersToSpyOn.forEach((getterName) => {
-    defineWithEmptyAccessors(autoSpy, getterName, reads && unconfiguredGetter(reads, getterName));
-    accessorSpies.getters[getterName] = spyOnAccessor(autoSpy, getterName, 'getter');
+    const original = getterScaffolds?.get(getterName);
+    const scaffold = original?.get && getterScaffold(original.get);
+
+    if (scaffold) {
+      Object.defineProperty(autoSpy, getterName, {
+        ...original,
+        get: scaffold,
+        configurable: true,
+        ...(settersToSpyOn.includes(getterName) && { set: NOOP_SETTER }),
+      });
+    } else {
+      defineWithEmptyAccessors(autoSpy, getterName, reads && unconfiguredGetter(reads, getterName));
+    }
+
+    recordAccessorSpy(accessorSpies.getters, getterName, spyOnAccessor(autoSpy, getterName, 'getter', scaffold), getterScaffolds);
   });
 
   settersToSpyOn.forEach((setterName) => {
@@ -94,6 +141,6 @@ export function createAccessorsSpies(
       defineWithEmptyAccessors(autoSpy, setterName);
     }
 
-    accessorSpies.setters[setterName] = spyOnAccessor(autoSpy, setterName, 'setter');
+    recordAccessorSpy(accessorSpies.setters, setterName, spyOnAccessor(autoSpy, setterName, 'setter'), getterScaffolds);
   });
 }
