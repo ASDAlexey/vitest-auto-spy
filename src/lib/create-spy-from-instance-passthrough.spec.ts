@@ -3,17 +3,21 @@
  * and strict mode's refusal, so most of what is pinned here is precedence: which answer wins when
  * more than one is in play, and that the two that contradict each other on one call are refused.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type Observable, of } from 'rxjs';
+import { afterAll, afterEach, assert, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createSpyFromInstance, restoreSpiedInstance } from './create-spy-from-instance';
 import { enableJasmineCompat } from './enable-jasmine';
 import { setDefaultStrictMode, takeStrictViolations } from './function-spy';
 import { resetJasmineSupport } from './jasmine-support';
 import type { JasmineMethodSpy } from './jasmine-types';
-import { registerMockAdapter } from './mock-adapter';
+import { getMockAdapter, registerMockAdapter } from './mock-adapter';
+import { assertNamedGetterPassthrough } from './mock-adapter-contract';
+import { countMockedProps, mockAccessorsProp, restoreMockedProps } from './prop-mock';
 import { clearAutoSpy, resetAutoSpy } from './reset-auto-spy';
 import { clearAutoSpyDefaults, registerAutoSpyDefaults } from './spy-defaults';
-import type { InstanceSpyConfiguration, OnlyMethodKeysOf, Spy } from './types';
+import { setSpyEngine } from './spy-engine';
+import type { GetterPassthroughConfiguration, InstanceSpyConfiguration, OnlyMethodKeysOf } from './types';
 import { vitestMockAdapter } from './vitest-adapter';
 
 beforeAll(() => {
@@ -69,7 +73,10 @@ class PhantomStore extends CartStore {
 
 const spied: object[] = [];
 
-function spyOn<T extends object>(instance: T, config?: InstanceSpyConfiguration<T> | OnlyMethodKeysOf<T>[]): Spy<T> {
+function spyOn<T extends object>(
+  instance: T,
+  config?: GetterPassthroughConfiguration<T> | OnlyMethodKeysOf<T>[],
+): ReturnType<typeof createSpyFromInstance<T>> {
   spied.push(instance);
 
   return createSpyFromInstance(instance, config);
@@ -252,6 +259,423 @@ describe('createSpyFromInstance — passthrough', () => {
   it('is off for the array form and for passthrough: false', () => {
     expect(spyOn(new CartStore(), ['label']).count()).toBeUndefined();
     expect(spyOn(new CartStore(), { passthrough: false }).count()).toBeUndefined();
+  });
+});
+
+class Counter {
+  #value = 5;
+
+  get value(): number {
+    return this.#value;
+  }
+
+  set value(next: number) {
+    this.#value = next;
+  }
+
+  get doubled(): number {
+    return this.#value * 2;
+  }
+
+  read(): number {
+    return this.#value;
+  }
+}
+
+describe('createSpyFromInstance — named getter passthrough', () => {
+  it('preserves an adapter already registered when checking the runner contract', () => {
+    assertNamedGetterPassthrough({ ...vitestMockAdapter });
+
+    expect(getMockAdapter()).toBe(vitestMockAdapter);
+  });
+
+  it('records reads without calling the getter during setup and forwards the read receiver', () => {
+    const get = vi.fn(function (this: { label: string }): string {
+      return this.label;
+    });
+    const target = {
+      label: 'target',
+      get value(): string {
+        return get.call(this);
+      },
+    };
+    const original = Object.getOwnPropertyDescriptor(target, 'value');
+    const spy = spyOn(target, { passthroughGetters: ['value'] });
+    const getter = spy.accessorSpies.getters.value;
+
+    expect(get).not.toHaveBeenCalled();
+    expect(spy.value).toBe('target');
+    const name = 'value' satisfies keyof typeof target;
+    expect(Reflect.get(spy, name, { label: 'other' })).toBe('other');
+    expect(getter).toHaveBeenCalledTimes(2);
+    expect(get).toHaveBeenCalledTimes(2);
+
+    restoreSpiedInstance(spy);
+
+    expect(Object.getOwnPropertyDescriptor(target, 'value')).toEqual(original);
+    expect(target.value).toBe('target');
+    expect(getter).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears calls, preserves stubs until reset, and restores the inherited descriptor', () => {
+    const target = new Counter();
+    const spy = spyOn(target, { passthroughGetters: ['value', 'value'] });
+    const getter = spy.accessorSpies.getters.value;
+
+    expect(spy.value).toBe(5);
+    expect(spy.read()).toBeUndefined();
+    expect(spy.doubled).toBe(10);
+    expect(Object.keys(spy.accessorSpies.getters)).toEqual(['value']);
+    expect(Object.keys(spy.accessorSpies.setters)).toEqual([]);
+    expect(Object.getOwnPropertyDescriptor(spy, 'value')?.set).toBe(Object.getOwnPropertyDescriptor(Counter.prototype, 'value')?.set);
+
+    getter.mockReturnValue(99);
+    clearAutoSpy(spy);
+
+    expect(getter).not.toHaveBeenCalled();
+    expect(spy.value).toBe(99);
+    spy.value = 7;
+
+    resetAutoSpy(spy);
+
+    expect(getter).not.toHaveBeenCalled();
+    expect(spy.value).toBe(7);
+    expect(getter).toHaveBeenCalledOnce();
+
+    restoreSpiedInstance(spy);
+
+    expect(Object.hasOwn(target, 'value')).toBe(false);
+    expect(target.value).toBe(7);
+  });
+
+  it('records an own __proto__ getter without reading it at setup', () => {
+    const get = vi.fn(() => 5);
+    const target = {
+      get __proto__(): number {
+        return get();
+      },
+    };
+    const spy = spyOn(target, { passthroughGetters: ['__proto__'] });
+    const getter = spy.accessorSpies.getters.__proto__;
+
+    expect(get).not.toHaveBeenCalled();
+    expect(Object.getOwnPropertyDescriptor(spy.accessorSpies.getters, '__proto__')).toEqual({
+      value: getter,
+      configurable: true,
+      enumerable: true,
+      writable: true,
+    });
+    expect(spy.__proto__).toBe(5);
+    expect(getter).toHaveBeenCalledOnce();
+    getter.mockReturnValue(9);
+    expect(spy.__proto__).toBe(9);
+
+    resetAutoSpy(spy);
+
+    expect(getter).not.toHaveBeenCalled();
+    expect(spy.__proto__).toBe(5);
+    expect(getter).toHaveBeenCalledOnce();
+  });
+
+  it('handles an explicit __proto__ setter as an own mock', () => {
+    const set = vi.fn();
+    const target = {
+      get __proto__(): number {
+        return 5;
+      },
+      set __proto__(value: number) {
+        set(value);
+      },
+    };
+    const spy = spyOn(target, { passthroughGetters: ['__proto__'], settersToSpyOn: ['__proto__'] });
+    const setter = spy.accessorSpies.setters.__proto__;
+    assert.isDefined(setter);
+
+    spy.__proto__ = 9;
+
+    expect(Object.getOwnPropertyDescriptor(spy.accessorSpies.setters, '__proto__')).toEqual({
+      value: setter,
+      configurable: true,
+      enumerable: true,
+      writable: true,
+    });
+    expect(setter).toHaveBeenCalledWith(9);
+    expect(set).not.toHaveBeenCalled();
+    expect(spy.__proto__).toBe(5);
+
+    resetAutoSpy(spy);
+
+    expect(setter).not.toHaveBeenCalled();
+
+    spy.__proto__ = 11;
+
+    expect(setter).toHaveBeenCalledWith(11);
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it('keeps a pre-existing getter mock independent with the runner engine', () => {
+    const target = new Counter();
+    const original = vi.fn(() => 20);
+    Object.defineProperty(target, 'value', { get: original, configurable: true });
+    const restoreEngine = setSpyEngine('runner');
+
+    try {
+      const spy = spyOn(target, { passthroughGetters: ['value'] });
+      const getter = spy.accessorSpies.getters.value;
+
+      expect(getter).not.toBe(original);
+      expect(spy.value).toBe(20);
+      expect(original).toHaveBeenLastCalledWith();
+      getter.mockReturnValue(30);
+      expect(spy.value).toBe(30);
+
+      resetAutoSpy(spy);
+
+      expect(getter).not.toHaveBeenCalled();
+      expect(spy.value).toBe(20);
+      expect(original).toHaveBeenCalledTimes(2);
+    } finally {
+      restoreEngine();
+    }
+  });
+
+  it('keeps an unpaired getter read-only', () => {
+    const spy = spyOn(new Counter(), { passthroughGetters: ['doubled'] });
+
+    expect(spy.doubled).toBe(10);
+    expect(() => Object.assign(spy, { doubled: 40 })).toThrow(TypeError);
+  });
+
+  it.each([{ gettersToSpyOn: ['value'] }, { autoSpyAccessors: true }] satisfies InstanceSpyConfiguration<Counter>[])(
+    'prefers the named getter and leaves a setter selected only implicitly real (%j)',
+    (config) => {
+      const spy = spyOn(new Counter(), { ...config, passthroughGetters: ['value'] });
+
+      spy.value = 12;
+
+      expect(spy.value).toBe(12);
+      expect(spy.accessorSpies.getters.value).toHaveBeenCalledOnce();
+      expect(Object.hasOwn(spy.accessorSpies.setters, 'value')).toBe(false);
+    },
+  );
+
+  it('keeps explicit setter spies and unrelated ordinary accessors as no-op doubles', () => {
+    const spy = spyOn(new Counter(), {
+      passthrough: true,
+      passthroughGetters: ['value'],
+      gettersToSpyOn: ['doubled'],
+      settersToSpyOn: ['value'],
+    });
+
+    spy.value = 9;
+
+    expect(spy.accessorSpies.setters.value).toHaveBeenCalledWith(9);
+    expect(spy.value).toBe(5);
+    expect(spy.accessorSpies.getters.value).toHaveBeenCalledOnce();
+    expect(spy.read()).toBe(5);
+    expect(spy.doubled).toBeUndefined();
+    expect(spy.accessorSpies.getters.doubled).toHaveBeenCalledOnce();
+  });
+
+  it.each(['accessorSpies', 'constructor', 'addEventListener'] as const)('rejects reserved %s without reading or patching it', (name) => {
+    const get = vi.fn(() => 5);
+    const target: Record<string, unknown> = {
+      get value(): number {
+        return 2;
+      },
+      read(): number {
+        return 1;
+      },
+    };
+    Object.defineProperty(target, name, { get, configurable: true });
+    const before = Object.getOwnPropertyDescriptors(target);
+    const patches = countMockedProps();
+
+    expect(() => spyOn(target, { passthroughGetters: ['value', name] })).toThrow(
+      `passthroughGetters cannot name reserved member '${name}'`,
+    );
+    expect(get).not.toHaveBeenCalled();
+    expect(Object.getOwnPropertyDescriptors(target)).toEqual(before);
+    expect(countMockedProps()).toBe(patches);
+  });
+
+  it.each(['targeted restore', 'journal sweep'] as const)('rejects re-layering until %s removes the active marker', (mode) => {
+    const target = new Counter();
+    const before = Object.getOwnPropertyDescriptors(target);
+    const spy = spyOn(target, { passthroughGetters: ['value'] });
+    const getter = spy.accessorSpies.getters.value;
+    const patched = Object.getOwnPropertyDescriptors(target);
+    const patches = countMockedProps();
+
+    expect(() => spyOn(target)).toThrow(/active passthrough getter spies.*restoreSpiedInstance/);
+    expect(() => spyOn(target, { passthroughGetters: ['doubled'] })).toThrow(/active passthrough getter spies/);
+    expect(Object.getOwnPropertySymbols(target).some((name) => Object.getOwnPropertyDescriptor(target, name)?.value === true)).toBe(true);
+    expect(Object.getOwnPropertyDescriptors(target)).toEqual(patched);
+    expect(countMockedProps()).toBe(patches);
+
+    getter.mockReturnValue(19);
+    resetAutoSpy(spy);
+    expect(spy.value).toBe(5);
+
+    if (mode === 'targeted restore') {
+      restoreSpiedInstance(target);
+    } else {
+      restoreMockedProps();
+    }
+
+    expect(Object.getOwnPropertyDescriptors(target)).toEqual(before);
+    expect(spyOn(target, { passthroughGetters: ['value'] }).value).toBe(5);
+  });
+
+  it('spies the effective journaled getter and restores prior layers newest first', () => {
+    const original = vi.fn(() => 1);
+    const get = vi.fn(() => 2);
+    const target = {
+      get value(): number {
+        return original();
+      },
+    };
+    const realDescriptor = Object.getOwnPropertyDescriptor(target, 'value');
+    const restoreOverlay = mockAccessorsProp(target, 'value', { get });
+    const overlayDescriptor = Object.getOwnPropertyDescriptor(target, 'value');
+
+    try {
+      const spy = spyOn(target, { passthroughGetters: ['value'] });
+      const getter = spy.accessorSpies.getters.value;
+
+      expect(get).not.toHaveBeenCalled();
+      expect(spy.value).toBe(2);
+      expect(get).toHaveBeenCalledOnce();
+      expect(original).not.toHaveBeenCalled();
+      expect(getter).toHaveBeenCalledOnce();
+      getter.mockReturnValue(3);
+
+      resetAutoSpy(spy);
+
+      expect(spy.value).toBe(2);
+      expect(get).toHaveBeenCalledTimes(2);
+
+      restoreSpiedInstance(target);
+      expect(Object.getOwnPropertyDescriptor(target, 'value')).toEqual(overlayDescriptor);
+      expect(target.value).toBe(2);
+      expect(get).toHaveBeenCalledTimes(3);
+    } finally {
+      restoreSpiedInstance(target);
+      restoreOverlay();
+    }
+
+    expect(Object.getOwnPropertyDescriptor(target, 'value')).toEqual(realDescriptor);
+    expect(target.value).toBe(1);
+    expect(original).toHaveBeenCalledOnce();
+  });
+
+  it('rejects re-layering a retained instance after the factory module reloads', async () => {
+    const target = new Counter();
+    const spy = spyOn(target, { passthroughGetters: ['value'] });
+    const getter = spy.accessorSpies.getters.value;
+    getter.mockReturnValue(19);
+
+    vi.resetModules();
+    const reloaded = await import('./create-spy-from-instance');
+
+    expect(reloaded.createSpyFromInstance).not.toBe(createSpyFromInstance);
+    expect(() => reloaded.createSpyFromInstance(target)).toThrow(/active passthrough getter spies/);
+    resetAutoSpy(spy);
+    expect(spy.value).toBe(5);
+  });
+
+  it('rejects selecting an existing library getter spy', () => {
+    const target = new Counter();
+    const spy = spyOn(target, { gettersToSpyOn: ['value'] });
+    const getter = spy.accessorSpies.getters.value;
+    getter.mockReturnValue(30);
+    const before = Object.getOwnPropertyDescriptors(target);
+    const patches = countMockedProps();
+
+    expect(() => spyOn(target, { passthroughGetters: ['doubled', 'value'] })).toThrow(
+      /getter already spied by this library.*restoreSpiedInstance/,
+    );
+    expect(Object.getOwnPropertyDescriptors(target)).toEqual(before);
+    expect(countMockedProps()).toBe(patches);
+    expect(getter).not.toHaveBeenCalled();
+    expect(spy.value).toBe(30);
+
+    restoreSpiedInstance(target);
+
+    expect(spyOn(target, { passthroughGetters: ['value'] }).value).toBe(5);
+  });
+
+  it.each(['the call', 'class defaults'] as const)('rejects observable overlap from %s before patching', (source) => {
+    const get = vi.fn(() => of(1));
+    class Feed {
+      get updates(): Observable<number> {
+        return get();
+      }
+
+      read(): number {
+        return 1;
+      }
+    }
+
+    const target = new Feed();
+    const before = Object.getOwnPropertyDescriptors(target);
+    const patches = countMockedProps();
+    const call = (): object => {
+      if (source === 'class defaults') {
+        registerAutoSpyDefaults(Feed, { observablePropsToSpyOn: ['updates'] });
+        const widened: { updates: unknown } = target;
+
+        return spyOn(widened, { passthroughGetters: ['updates'] });
+      }
+
+      // @ts-expect-error -- JavaScript callers can pass both options for an observable getter.
+      return spyOn(target, { observablePropsToSpyOn: ['updates'], passthroughGetters: ['updates'] });
+    };
+
+    expect(call).toThrow(/'updates' is in both passthroughGetters and observablePropsToSpyOn/);
+    expect(get).not.toHaveBeenCalled();
+    expect(Object.getOwnPropertyDescriptors(target)).toEqual(before);
+    expect(countMockedProps()).toBe(patches);
+  });
+
+  it.each([true, false])('rejects an override of a selected getter before patching (enumerable: %s)', (enumerable) => {
+    const target = new Counter();
+    const before = Object.getOwnPropertyDescriptors(target);
+    const overrides = Object.defineProperty({ value: 0 }, 'value', { enumerable });
+
+    expect(() => spyOn(target, { passthroughGetters: ['value'], overrides })).toThrow(
+      /'value' is in both passthroughGetters and overrides/,
+    );
+    expect(Object.getOwnPropertyDescriptors(target)).toEqual(before);
+  });
+
+  it('keeps a selected getter alongside unrelated string and symbol overrides', () => {
+    const key = Symbol('fee');
+    const target = Object.assign(new Counter(), { label: 'original', [key]: 1 });
+    const spy = spyOn(target, { passthroughGetters: ['value'], overrides: { label: 'changed', [key]: 2 } });
+
+    expect(spy.value).toBe(5);
+    expect(spy.accessorSpies.getters.value).toHaveBeenCalledOnce();
+    expect(spy.label).toBe('changed');
+    expect(spy[key]).toBe(2);
+  });
+
+  it.each(['missing', 'value', 'read', 'writeOnly'] as const)('rejects %s before patching any member', (name) => {
+    const target = new Counter();
+    const widened: { doubled: number; value: number; read: unknown; missing?: number; writeOnly?: number } = target;
+    Object.defineProperties(target, {
+      value: { value: 8, configurable: true },
+      writeOnly: { set: vi.fn(), configurable: true },
+    });
+    const before = Object.getOwnPropertyDescriptors(target);
+    const patches = countMockedProps();
+
+    expect(() => spyOn(widened, { passthroughGetters: ['doubled', name] })).toThrow(
+      `passthroughGetters names '${name}', which has no getter`,
+    );
+    expect(Object.getOwnPropertyDescriptors(target)).toEqual(before);
+    expect(target.read()).toBe(5);
+    expect(countMockedProps()).toBe(patches);
   });
 });
 
