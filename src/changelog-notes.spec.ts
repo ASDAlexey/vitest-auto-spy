@@ -34,6 +34,18 @@ describe('pendingChangelog', () => {
   });
 });
 
+it('does not use later release notes to explain growth in the version being stamped', () => {
+  const text = changelog.replace('- pending', '- root entry: 300 B\n\n## [2.2.0]\n\n- /angular: 700 B');
+
+  const current = pendingChangelog(text, '2.1.0', { exact: true });
+  const future = pendingChangelog(text, '2.2.0', { exact: true });
+
+  expect(current).toContain('- current major');
+  expect(hasSizeNote(current, '.')).toBe(false);
+  expect(hasSizeNote(current, './angular')).toBe(false);
+  expect(hasSizeNote(future, './angular')).toBe(true);
+});
+
 describe('hasSizeNote', () => {
   const pending = [
     '- `vitest-auto-spy/angular` on its own weighs +2.7 kB min+gzip',
