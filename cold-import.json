@@ -1,5 +1,5 @@
 {
-  "measuredOn": "2026-12-18",
+  "measuredOn": "2026-12-20",
   "node": "v26.13.0",
   "tolerance": {
     "ratio": 0.02,
@@ -8,11 +8,11 @@
   "entries": {
     ".": {
       "modules": 2,
-      "bytes": 217550
+      "bytes": 221591
     },
     "./angular": {
       "modules": 3,
-      "bytes": 293733
+      "bytes": 297774
     },
     "./angular-http": {
       "modules": 11,
@@ -24,11 +24,11 @@
     },
     "./angular/diagnostics": {
       "modules": 14,
-      "bytes": 174556
+      "bytes": 175703
     },
     "./angular/doubles": {
       "modules": 17,
-      "bytes": 200092
+      "bytes": 201239
     },
     "./angular/matchers": {
       "modules": 6,
@@ -36,11 +36,11 @@
     },
     "./bun": {
       "modules": 15,
-      "bytes": 213460
+      "bytes": 217501
     },
     "./bun-angular": {
       "modules": 20,
-      "bytes": 268299
+      "bytes": 272340
     },
     "./console": {
       "modules": 2,
@@ -56,11 +56,11 @@
     },
     "./eslint-plugin": {
       "modules": 2,
-      "bytes": 213329
+      "bytes": 213667
     },
     "./jasmine": {
       "modules": 3,
-      "bytes": 239654
+      "bytes": 243695
     },
     "./jasmine-compat": {
       "modules": 4,
@@ -68,11 +68,11 @@
     },
     "./nestjs": {
       "modules": 2,
-      "bytes": 154193
+      "bytes": 154387
     },
     "./node": {
       "modules": 2,
-      "bytes": 202237
+      "bytes": 206282
     },
     "./observer-spy": {
       "modules": 4,
@@ -84,11 +84,11 @@
     },
     "./react": {
       "modules": 3,
-      "bytes": 218749
+      "bytes": 222790
     },
     "./rstest": {
       "modules": 15,
-      "bytes": 227601
+      "bytes": 231642
     },
     "./rxjs": {
       "modules": 6,
@@ -104,11 +104,11 @@
     },
     "./svelte": {
       "modules": 3,
-      "bytes": 218750
+      "bytes": 222791
     },
     "./vue": {
       "modules": 3,
-      "bytes": 218965
+      "bytes": 223006
     },
     "./zone": {
       "modules": 3,
