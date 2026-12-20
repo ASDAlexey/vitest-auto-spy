@@ -547,6 +547,7 @@ The second argument of `createSpyFromClass`, `createSpyFromInstance` and `provid
 | `lazySpies`                                    | `boolean \| 'proxy'`     | When method spies are built (`'proxy'`: one proxy object builds them on first use); unset, the number of methods decides                                                                                                           |
 | `strict`, `onUnstubbedCall`, `onUnstubbedRead` | see below                | [Strict mode](/core/strict-mode)                                                                                                                                                                                                   |
 | `passthrough`                                  | `boolean \| 'unmatched'` | For `createSpyFromInstance`. Default: `false`. `true` runs unconfigured methods as-is; [`'unmatched'`](#modules-and-the-event-loop) also runs the original on `calledWith` misses without a default.                               |
+| `passthroughGetters`                           | getter names             | Records [real getter reads](/core/passthrough#a-class-instance) on an existing instance. Unset by default.                                                                                                                         |
 
 `createAutoMock`, `autoMocked` and `provideAutoSpyForToken` take an `AutoMockConfiguration` as the
 last argument: `observablePropsToSpyOn`, `returns`, `returnsUndefined`, `returnsClass`, `selfReturning`,

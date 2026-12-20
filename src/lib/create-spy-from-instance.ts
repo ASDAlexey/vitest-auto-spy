@@ -35,7 +35,15 @@ import { redefineFailure } from './redefine-failure';
 import { ownerOf, warnOnAccessorNamingAMethod, warnOnUnknownMethods } from './spy-config-warnings';
 import { mergeAutoSpyDefaults } from './spy-defaults';
 import { isMarkedMock } from './spy-mark';
-import type { ClassSpyConfiguration, ClassType, InstanceSpyConfiguration, OnlyMethodKeysOf, Spy, SpyOptions } from './types';
+import type {
+  ClassSpyConfiguration,
+  ClassType,
+  GetterPassthroughConfiguration,
+  InstanceSpyConfiguration,
+  OnlyMethodKeysOf,
+  Spy,
+  SpyOptions,
+} from './types';
 import { type ReadGuard, createTrackedPropSpy, resolveReadGuard } from './unconfigured-reads';
 
 /**
@@ -47,6 +55,7 @@ import { type ReadGuard, createTrackedPropSpy, resolveReadGuard } from './unconf
  * back in the order it was applied.
  */
 const installedSpies = new WeakMap<object, RestoreProp[]>();
+const ACTIVE_GETTER_PASSTHROUGH = Symbol.for('vitest-auto-spy.activeGetterPassthrough');
 
 /** The class this object came from, for the strict-mode message — `undefined` for a bare object. */
 function constructorName(instance: object): string | undefined {
@@ -240,6 +249,52 @@ function installMember(instance: object, name: PropertyKey, value: unknown, rest
   Object.defineProperty(instance, name, { enumerable: true });
 }
 
+function effectiveDescriptor(instance: object, name: string): PropertyDescriptor | undefined {
+  for (let level: object | null = instance; level !== null; level = Reflect.getPrototypeOf(level)) {
+    const descriptor = Object.getOwnPropertyDescriptor(level, name);
+
+    if (descriptor) {
+      return descriptor;
+    }
+  }
+
+  return undefined;
+}
+
+function captureGetterScaffolds(
+  instance: object,
+  names: readonly string[] | undefined,
+): ReadonlyMap<string, PropertyDescriptor> | undefined {
+  if (!names?.length) {
+    return undefined;
+  }
+
+  const originals = new Map<string, PropertyDescriptor>();
+
+  for (const name of names) {
+    if (name === 'accessorSpies' || name === 'constructor' || name === 'addEventListener') {
+      throw new Error(`[vitest-auto-spy] createSpyFromInstance: passthroughGetters cannot name reserved member '${name}'.`);
+    }
+
+    const descriptor = effectiveDescriptor(instance, name);
+
+    if (!descriptor?.get) {
+      throw new Error(`[vitest-auto-spy] createSpyFromInstance: passthroughGetters names '${name}', which has no getter.`);
+    }
+
+    if (isMarkedMock(descriptor.get)) {
+      throw new Error(
+        `[vitest-auto-spy] createSpyFromInstance: passthroughGetters names '${name}', a getter already spied by this library. ` +
+          'Call restoreSpiedInstance() before selecting it again.',
+      );
+    }
+
+    originals.set(name, descriptor);
+  }
+
+  return originals;
+}
+
 /**
  * Install the spied accessors and the `accessorSpies` bag that goes with them.
  *
@@ -252,14 +307,24 @@ function installAccessorSpies(
   config: ResolvedSpyConfiguration,
   restores: RestoreProp[],
   reads: ReadGuard | undefined,
+  getterScaffolds: ReadonlyMap<string, PropertyDescriptor> | undefined,
 ): void {
   const { getters, setters } = resolveAccessors(instance, config);
+  const getterNames = getterScaffolds ? [...new Set([...getters, ...getterScaffolds.keys()])] : getters;
+  // Only an explicit setter selection overrides the real setter of a passthrough getter.
+  const setterNames = getterScaffolds
+    ? setters.filter((name) => !getterScaffolds.has(name) || config.settersToSpyOn.includes(name))
+    : setters;
 
-  [...new Set([...getters, ...setters])].forEach((name) => restores.push(mockAccessorsProp(instance, name)));
+  if (getterScaffolds) {
+    restores.push(mockValueProp(instance, ACTIVE_GETTER_PASSTHROUGH, true));
+  }
+
+  [...new Set([...getterNames, ...setterNames])].forEach((name) => restores.push(mockAccessorsProp(instance, name)));
   restores.push(mockValueProp(instance, 'accessorSpies', undefined));
 
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the shared accessor factory writes string keys onto whatever object it is given; the instance's own type says nothing about the keys being installed.
-  createAccessorsSpies(instance as Record<string, unknown>, getters, setters, reads);
+  createAccessorsSpies(instance as Record<string, unknown>, getterNames, setterNames, reads, getterScaffolds);
 }
 
 /**
@@ -286,18 +351,20 @@ function installOverrides(
 }
 
 /** `passthrough` split off the rest, which is the class factory's configuration unchanged. */
-function splitPassthrough<T>(
-  config: InstanceSpyConfiguration<T> | OnlyMethodKeysOf<T>[] | undefined,
+function splitPassthrough<T, Options extends SpyOptions>(
+  config: GetterPassthroughConfiguration<T, Options> | OnlyMethodKeysOf<T>[] | undefined,
   instance: object,
 ): {
   passthrough: boolean | 'unmatched';
+  getterScaffolds: ReadonlyMap<string, PropertyDescriptor> | undefined;
   rest: ClassSpyConfiguration<T> | OnlyMethodKeysOf<T>[] | undefined;
 } {
   if (config === undefined || Array.isArray(config)) {
-    return { passthrough: false, rest: config };
+    return { passthrough: false, getterScaffolds: undefined, rest: config };
   }
 
-  const { passthrough, ...rest } = config;
+  const { passthrough, passthroughGetters, ...rest } = config;
+  const getterScaffolds = captureGetterScaffolds(instance, passthroughGetters);
 
   if (passthrough && (rest.strict === true || rest.onUnstubbedCall !== undefined)) {
     throw new Error(
@@ -310,7 +377,7 @@ function splitPassthrough<T>(
     );
   }
 
-  return { passthrough: passthrough ?? false, rest };
+  return { passthrough: passthrough ?? false, getterScaffolds, rest };
 }
 
 /**
@@ -371,6 +438,27 @@ export function restoreSpiedInstance(instance: object): void {
   [...restores].reverse().forEach((restore) => restore());
 }
 
+function assertCanPatchInstance(instance: object): void {
+  if (Object.hasOwn(instance, ACTIVE_GETTER_PASSTHROUGH)) {
+    throw new Error(
+      '[vitest-auto-spy] createSpyFromInstance: this instance has active passthrough getter spies. Call restoreSpiedInstance() before spying on it again.',
+    );
+  }
+
+  // Adding a new own property to a sealed or frozen object fails outside the journal's redefine diagnostic.
+  if (!Object.isExtensible(instance)) {
+    throw redefineFailure(
+      'Cannot spy on this instance in place: it is not extensible, so its members cannot be replaced.',
+      instance,
+      undefined,
+    );
+  }
+}
+
+type WithOptionalSetterSpies<S> = S extends { accessorSpies: infer Bag extends { setters: object } }
+  ? Omit<S, 'accessorSpies'> & { accessorSpies: Omit<Bag, 'setters'> & { setters: Partial<Bag['setters']> } }
+  : S;
+
 /**
  * Replace an existing object's methods with this library's spies, in place, and hand it back typed
  * as a double.
@@ -407,26 +495,41 @@ export function restoreSpiedInstance(instance: object): void {
  */
 export function createSpyFromInstance<T extends object, Options extends SpyOptions = SpyOptions>(
   instance: T,
-  methodsToSpyOnOrConfig?: FromClassOnly<T, InstanceSpyConfiguration<T> | OnlyMethodKeysOf<T>[]>,
+  methodsToSpyOnOrConfig?: FromClassOnly<T, OnlyMethodKeysOf<T>[] | (InstanceSpyConfiguration<T> & { passthroughGetters?: never })>,
+): Spy<T, Options>;
+export function createSpyFromInstance<T extends object, Options extends SpyOptions = SpyOptions>(
+  instance: T,
+  methodsToSpyOnOrConfig: FromClassOnly<T, GetterPassthroughConfiguration<T, Options> | OnlyMethodKeysOf<T>[] | undefined>,
+): WithOptionalSetterSpies<Spy<T, Options>>;
+export function createSpyFromInstance<T extends object, Options extends SpyOptions = SpyOptions>(
+  instance: T,
+  methodsToSpyOnOrConfig?: FromClassOnly<T, GetterPassthroughConfiguration<T, Options> | OnlyMethodKeysOf<T>[]>,
 ): Spy<T, Options> {
-  // A sealed or frozen object rejects a *new* own property with "object is not extensible", which is
-  // a different sentence from the "Cannot redefine property" the journal translates — so the same
-  // explanation has to be raised here, before the first define.
-  if (!Object.isExtensible(instance)) {
-    throw redefineFailure(
-      'Cannot spy on this instance in place: it is not extensible, so its members cannot be replaced.',
-      instance,
-      undefined,
-    );
-  }
+  assertCanPatchInstance(instance);
 
   // The class's registration first, the caller's own configuration merged over it — the same order
   // the class factory merges in, keyed by the class the instance's constructor names.
-  const { passthrough, rest } = splitPassthrough(methodsToSpyOnOrConfig, instance);
+  const { passthrough, getterScaffolds, rest } = splitPassthrough(methodsToSpyOnOrConfig, instance);
   const registeredFor = registeredDefaultsKey(instance);
   const config = resolveConfiguration(
     registeredFor === undefined ? rest : mergeAutoSpyDefaults(registeredFor, rest, onlyMethodsWritten(rest)),
   );
+  const observableConflict = getterScaffolds && config.observablePropsToSpyOn.find((name) => getterScaffolds.has(name));
+
+  if (observableConflict !== undefined) {
+    throw new Error(
+      `[vitest-auto-spy] createSpyFromInstance: '${observableConflict}' is in both passthroughGetters and observablePropsToSpyOn.`,
+    );
+  }
+
+  const accessorOverride =
+    getterScaffolds &&
+    Reflect.ownKeys(config.overrides).find((name): name is string => typeof name === 'string' && getterScaffolds.has(name));
+
+  if (accessorOverride !== undefined) {
+    throw new Error(`[vitest-auto-spy] createSpyFromInstance: '${accessorOverride}' is in both passthroughGetters and overrides.`);
+  }
+
   const className = constructorName(instance);
   const unstubbed = resolveUnstubbedGuard(className, config);
   const reads = resolveReadGuard(className, config);
@@ -451,7 +554,7 @@ export function createSpyFromInstance<T extends object, Options extends SpyOptio
   });
   config.observablePropsToSpyOn.forEach((name) => installMember(instance, name, createTrackedPropSpy(name, reads), restores));
 
-  installAccessorSpies(instance, config, restores, reads);
+  installAccessorSpies(instance, config, restores, reads, getterScaffolds);
   const label = `createSpyFromInstance(${className ?? 'object'})`;
 
   const applied = withoutRealMembers(instance, label, config);
