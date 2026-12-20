@@ -8,9 +8,10 @@
  * Imported from `lib/` rather than from the barrel: the export line for `src/auto-spy.ts` is handed
  * to the maintainer with this change and is not written here.
  */
+import { type Observable, of } from 'rxjs';
 import { describe, expectTypeOf, it } from 'vitest';
 
-import type { InstanceSpyConfiguration, Spy } from '../auto-spy';
+import type { GetterPassthroughConfiguration, InstanceSpyConfiguration, Spy } from '../auto-spy';
 import { createSpyFromClass } from '../lib/create-spy-from-class';
 import { createSpyFromInstance, restoreSpiedInstance } from '../lib/create-spy-from-instance';
 
@@ -25,6 +26,14 @@ class PaymentsClient {
 
   get fees(): number {
     return 0;
+  }
+
+  get feeCalculator(): (amount: number) => number {
+    return (amount) => amount * 0.02;
+  }
+
+  get feeUpdates(): Observable<number> {
+    return of(1);
   }
 }
 
@@ -95,6 +104,66 @@ describe('createSpyFromInstance', () => {
   it('is Disposable, so `using` restores the object at the end of the block', () => {
     expectTypeOf<ReturnType<typeof createSpyFromInstance<PaymentsClient>>>().toExtend<Disposable>();
   });
+});
+
+it('takes named getter passthrough without method passthrough', () => {
+  const spy = createSpyFromInstance(new PaymentsClient(), { passthroughGetters: ['fees'] });
+
+  expectTypeOf(spy.fees).toEqualTypeOf<number>();
+  expectTypeOf(spy.accessorSpies.getters.fees()).toEqualTypeOf<number>();
+
+  // @ts-expect-error -- `missing` is not a member
+  createSpyFromInstance(new PaymentsClient(), { passthroughGetters: ['missing'] });
+  // @ts-expect-error -- the real callable getter does not carry method-spy helpers
+  createSpyFromInstance(new PaymentsClient(), { passthroughGetters: ['feeCalculator'] });
+  // @ts-expect-error -- the real observable getter does not carry observable-spy helpers
+  createSpyFromInstance(new PaymentsClient(), { passthroughGetters: ['feeUpdates'] });
+  // @ts-expect-error -- a class double has no real instance to read from
+  createSpyFromClass(PaymentsClient, { passthroughGetters: ['fees'] });
+});
+
+it('requires named passthrough getters to appear in a pinned accessor bag', () => {
+  const target = new PaymentsClient();
+  const spy = createSpyFromInstance<PaymentsClient, { gettersToSpyOn: ['fees'] }>(target, { passthroughGetters: ['fees'] });
+
+  expectTypeOf<keyof typeof spy.accessorSpies.getters>().toEqualTypeOf<'fees'>();
+  expectTypeOf(spy.accessorSpies.getters.fees()).toEqualTypeOf<number>();
+  expectTypeOf(spy.accessorSpies.setters.fees).toEqualTypeOf<Spy<PaymentsClient>['accessorSpies']['setters']['fees'] | undefined>();
+
+  // @ts-expect-error -- `fees` would not appear in this explicitly narrowed bag
+  createSpyFromInstance<PaymentsClient, { gettersToSpyOn: [] }>(target, { passthroughGetters: ['fees'] });
+});
+
+it('keeps setter mocks optional when an instance config may select passthrough getters', () => {
+  const config: GetterPassthroughConfiguration<PaymentsClient> = { passthroughGetters: ['fees'] };
+  const spy = createSpyFromInstance(new PaymentsClient(), config);
+
+  expectTypeOf(spy.accessorSpies.setters.fees).extract<undefined>().toEqualTypeOf<undefined>();
+});
+
+it('keeps the previous accessor bag type without a named passthrough option', () => {
+  type Options = { gettersToSpyOn: ['fees'] };
+  const config: InstanceSpyConfiguration<PaymentsClient> = { settersToSpyOn: ['fees'] };
+  const spy = createSpyFromInstance<PaymentsClient, Options>(new PaymentsClient(), config);
+
+  expectTypeOf(spy).toEqualTypeOf<Spy<PaymentsClient, Options>>();
+  expectTypeOf(spy.accessorSpies.setters.fees.mockClear).toBeFunction();
+});
+
+it('preserves discriminated union members when opting in', () => {
+  type Client = { kind: 'local'; fees: number; save(): void } | { kind: 'remote'; fees: number; load(): string };
+
+  function check(client: Client): void {
+    const spy = createSpyFromInstance(client, { passthroughGetters: ['fees'] });
+
+    if (spy.kind === 'remote') {
+      expectTypeOf(spy.load()).toEqualTypeOf<string>();
+    } else {
+      expectTypeOf(spy.save()).toEqualTypeOf<void>();
+    }
+  }
+
+  expectTypeOf(check).parameter(0).toEqualTypeOf<Client>();
 });
 
 describe('restoreSpiedInstance', () => {
