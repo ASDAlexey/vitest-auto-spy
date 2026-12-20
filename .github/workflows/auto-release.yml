@@ -217,6 +217,7 @@ jobs:
             git commit -m 'chore(readme): sync minzip badge with the built bundle [skip ci]' -- README.md
           fi
 
+      # The version lifecycle builds and measures the same dist/ that npm pack will use.
       - name: Bump version, commit and tag
         if: steps.bump.outputs.bump != 'none'
         id: version
@@ -227,12 +228,6 @@ jobs:
           npm version ${{ steps.bump.outputs.bump }} -m 'chore(release): %s [skip ci]'
           NEW_VERSION="v$(node -p "require('./package.json').version")"
           echo "version=${NEW_VERSION}" >> "$GITHUB_OUTPUT"
-
-      # The `version` script rewrites `src/lib/eslint/plugin-version.ts`, which the build above
-      # already inlined; without this 5.68.0 shipped `meta.version: '5.67.0'`.
-      - name: Rebuild with the bumped version
-        if: steps.bump.outputs.bump != 'none'
-        run: npm run build
 
       - name: Pack tarball, release objects and metadata
         if: steps.bump.outputs.bump != 'none'
