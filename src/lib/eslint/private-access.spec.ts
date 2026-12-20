@@ -88,6 +88,17 @@ describe('no-private-member-access — the shapes it must report', () => {
     expect(message?.message).toMatch(new RegExp(`^\`\\w+\\['${name}'\\]\` reaches a \`${accessibility}\` member`));
   });
 
+  it('reports bracket and cast access when every union constituent hides the member', () => {
+    const messages = lintTyped('union-hidden.spec.ts');
+
+    expect(messages).toMatchObject([
+      { line: 4, column: 6 },
+      { line: 5, column: 6 },
+    ]);
+    expect(messages[0]?.message).toContain('a `private` member');
+    expect(messages[1]?.message).toContain('the `protected` check');
+  });
+
   it('resolves a key parked in a const, because the name comes from the type and not the source', () => {
     expect(lintTyped('const-key.spec.ts').map((message) => /reaches a `\w+` member/.exec(message.message)?.[0])).toEqual([
       'reaches a `private` member',
@@ -140,6 +151,7 @@ describe('no-private-member-access — the shapes it must report', () => {
 describe('no-private-member-access — the shapes it must not report', () => {
   it.each([
     ['public-member.spec.ts'],
+    ['union-mixed.spec.ts'],
     ['dynamic-key.spec.ts'],
     ['index-signatures.spec.ts'],
     ['indexed-access-type.spec.ts'],

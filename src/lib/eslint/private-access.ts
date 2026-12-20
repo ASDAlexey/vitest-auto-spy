@@ -61,13 +61,16 @@ interface HiddenMember {
   name: string;
 }
 
+interface MemberType {
+  getProperty(name: string): { readonly declarations?: readonly TsNode[] } | undefined;
+  isUnion?(): this is { readonly types: readonly MemberType[] };
+  readonly value?: unknown;
+}
+
 /** The parser's type-aware services, once both of them are known to be there. */
 interface TypeServices {
   checker: {
-    getTypeAtLocation(node: TsNode): {
-      getProperty(name: string): { readonly declarations?: readonly TsNode[] } | undefined;
-      readonly value?: unknown;
-    };
+    getTypeAtLocation(node: TsNode): MemberType;
   };
   toTs: EsToTsMap;
 }
@@ -160,6 +163,35 @@ function accessedName(services: TypeServices, node: EsMemberExpression): string 
   return isCast(node.object) && isIdentifier(node.property) ? node.property.name : undefined;
 }
 
+function memberVisibility(type: MemberType, name: string, uniform = false): string | undefined {
+  const declarations = type.getProperty(name)?.declarations;
+
+  if (declarations === undefined) {
+    return undefined;
+  }
+
+  if (!uniform) {
+    return hiddenBy(declarations);
+  }
+
+  const visibility = hiddenBy(declarations.slice(0, 1));
+
+  return visibility !== undefined && declarations.every((declaration, index) => index === 0 || hiddenBy([declaration]) === visibility)
+    ? visibility
+    : undefined;
+}
+
+function unionVisibility(types: readonly MemberType[], name: string): string | undefined {
+  let first: string | undefined;
+  const uniform = types.every((part) => {
+    const visibility = memberVisibility(part, name, true);
+    first ??= visibility;
+    return visibility !== undefined && visibility === first;
+  });
+
+  return uniform ? first : undefined;
+}
+
 /** The member `node` reads, once the checker has resolved it. */
 function resolveHiddenMember(services: TypeServices, node: EsMemberExpression): HiddenMember | undefined {
   const name = accessedName(services, node);
@@ -169,9 +201,8 @@ function resolveHiddenMember(services: TypeServices, node: EsMemberExpression): 
   }
 
   const target = services.toTs.get(underlying(node.object));
-  const declarations = services.checker.getTypeAtLocation(target).getProperty(name)?.declarations;
-  const accessibility = declarations && hiddenBy(declarations);
-
+  const type = services.checker.getTypeAtLocation(target);
+  const accessibility = type.isUnion?.() ? unionVisibility(type.types, name) : memberVisibility(type, name);
   return accessibility === undefined ? undefined : { accessibility, name };
 }
 

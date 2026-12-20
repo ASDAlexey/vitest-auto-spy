@@ -19,6 +19,28 @@ export const FIXTURES: Record<string, string> = {
   'private-method.spec.ts': "import { Card } from './card';\ndeclare const card: Card;\nvoid card['hide']();\n",
   'parameter-property.spec.ts': "import { Card } from './card';\ndeclare const card: Card;\nvoid card['http'];\n",
   'const-key.spec.ts': "import { Card } from './card';\ndeclare const card: Card;\nconst KEY = 'secret';\nvoid card[KEY];\n",
+  'union-card.ts': `
+class DetailCardBase {
+  private secret = 1;
+  protected shielded = 2;
+  public open = 3;
+}
+export class DetailCard extends DetailCardBase {}
+export class PublicCard {
+  public secret = 1;
+}
+export class ProtectedCard {
+  protected secret = 1;
+}
+`,
+  'union-hidden.spec.ts':
+    "import { Card } from './card';\nimport { DetailCard } from './union-card';\ndeclare const card: Card | DetailCard;\nvoid card['secret'];\nvoid (card as any).shielded;\nvoid card['open'];\n",
+  'union-mixed.spec.ts':
+    "import { Card } from './card';\nimport { DetailCard, ProtectedCard, PublicCard } from './union-card';\n" +
+    'declare const mixed: Card | PublicCard;\ndeclare const missing: Card | { open: number };\n' +
+    'declare const indexed: Card | Record<string, number>;\ndeclare const differentModifiers: Card | ProtectedCard;\n' +
+    'declare const widened: (Card & { shielded: number }) | DetailCard;\n' +
+    "void mixed['secret'];\nvoid missing['secret'];\nvoid indexed['secret'];\nvoid differentModifiers['secret'];\nvoid widened['shielded'];\n",
   'public-member.spec.ts': "import { Card } from './card';\ndeclare const card: Card;\nvoid card['open'];\n",
   'dynamic-key.spec.ts': "import { Card } from './card';\ndeclare const card: Card;\ndeclare const key: string;\nvoid card[key];\n",
   'index-signatures.spec.ts':

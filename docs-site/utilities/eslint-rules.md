@@ -4531,7 +4531,9 @@ expect(component.total()).toBe(3); // ✅ and the effect it has
 ```
 
 **Options.** None. Two of the three forms need type information: `parserOptions.project` or
-`projectService`.
+`projectService`. For bracket or cast access on a union, each member type must declare or inherit the
+property with the same non-public modifier. A public declaration, a missing property, or an index
+signature alone is not enough.
 
 **How to fix.** Drive the member through the public API that uses it, and assert the effect.
 
