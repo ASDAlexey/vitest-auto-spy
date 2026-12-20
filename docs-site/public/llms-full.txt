@@ -1845,6 +1845,8 @@ It is Vitest's spy mode (`vi.mock(path, { spy: true })`) for one object, on ever
 calling `vi.spyOn` on each method in turn. Only `createSpyFromInstance` has it: a class factory has no
 instance, so there is no real method to run.
 
+To record reads without stubbing the real getter, use [`passthroughGetters`](https://asdalexey.github.io/vitest-auto-spy/core/passthrough#a-class-instance).
+
 Use `passthrough: 'unmatched'` to stub specific arguments and run the real method for other arguments:
 
 ```ts
@@ -2756,6 +2758,46 @@ prices.price.calledWith('sale').mockReturnValue(0);
 prices.price('sale'); // 0
 prices.price('apple'); // 5 from PriceService.price
 ```
+
+**Record reads of a real getter.** Pass `passthroughGetters` to name the properties to wrap. The real
+getter runs until you stub it. `resetAutoSpy` removes the stub and returns to the real read.
+
+```ts
+import { expect } from 'vitest';
+import { createSpyFromInstance, resetAutoSpy } from 'vitest-auto-spy';
+
+const cart = createSpyFromInstance(
+  {
+    subtotal: 20,
+    get total(): number {
+      return this.subtotal * 1.2;
+    },
+  },
+  { passthroughGetters: ['total'] },
+);
+
+expect(cart.total).toBe(24);
+expect(cart.accessorSpies.getters.total).toHaveBeenCalledOnce();
+cart.accessorSpies.getters.total.mockReturnValue(30);
+cart.total; // 30
+resetAutoSpy(cart);
+cart.total; // 24 again
+```
+
+`passthroughGetters` does not require `gettersToSpyOn` or enable method passthrough. If a getter
+calls methods that must stay real, enable method passthrough too. A paired setter stays real unless
+you explicitly list it in `settersToSpyOn`.
+
+Use this option for getters that return ordinary values, not functions or Observables. It does not
+accept `constructor`, `addEventListener`, or `accessorSpies`. Select all passthrough getters in one
+call. Before spying on the instance again, call `restoreSpiedInstance`. If you store the
+configuration in a typed variable, use `GetterPassthroughConfiguration<T>`.
+If you explicitly narrow `Options`, its typed getter list must include the selected getter.
+
+After reset, the next read calls the getter that was installed when you created the spy. To return to the getter that
+existed before another patch, undo that patch with its own restore function before creating the spy.
+For example, use `mockRestore()` for a Vitest spy. `restoreSpiedInstance` only removes patches
+from `createSpyFromInstance`.
 
 `createSpyFromClass` has no `passthrough` option. It builds a double without an instance, so there is no original to call. Create the instance yourself and pass it to `createSpyFromInstance`.
 
@@ -6220,25 +6262,25 @@ nothing.
 
 ## Bundle size
 
-The badge says 32.8 kB min+gzip, and that is the whole core entry bundled together. Each subpath is
+The badge says 33.3 kB min+gzip, and that is the whole core entry bundled together. Each subpath is
 a separate entry, and a project pays only for the ones it imports:
 
-| Imported                                      |    min+gzip |
-| --------------------------------------------- | ----------: |
-| `.` — the core entry, what the badge measures | **32.8 kB** |
-| `vitest-auto-spy/angular` on its own          |     42.2 kB |
-| `vitest-auto-spy/angular/doubles`             |     27.0 kB |
-| `vitest-auto-spy/angular/diagnostics`         |      8.2 kB |
-| `vitest-auto-spy/angular/matchers`            |      3.2 kB |
-| `vitest-auto-spy/react` / `/vue` / `/svelte`  |     32.8 kB |
-| `vitest-auto-spy/setup`                       |     32.8 kB |
-| `vitest-auto-spy/node`                        |     32.1 kB |
-| `vitest-auto-spy/dom-stubs`                   |     13.6 kB |
-| `vitest-auto-spy/rxjs`                        |      3.2 kB |
-| `vitest-auto-spy/angular-router`              |     12.7 kB |
-| `vitest-auto-spy/angular-http`                |      4.4 kB |
-| `vitest-auto-spy/signal-forms`                |      1.3 kB |
-| `vitest-auto-spy/zone`                        |      1.2 kB |
+| Imported                                      |     min+gzip |
+| --------------------------------------------- | -----------: |
+| `.` — the core entry, what the badge measures |  **33.3 kB** |
+| `vitest-auto-spy/angular` on its own          |      42.3 kB |
+| `vitest-auto-spy/angular/doubles`             |      27.2 kB |
+| `vitest-auto-spy/angular/diagnostics`         |       8.2 kB |
+| `vitest-auto-spy/angular/matchers`            |       3.2 kB |
+| `vitest-auto-spy/react` / `/vue` / `/svelte`  | 33.3–33.4 kB |
+| `vitest-auto-spy/setup`                       |      32.8 kB |
+| `vitest-auto-spy/node`                        |      32.6 kB |
+| `vitest-auto-spy/dom-stubs`                   |      13.6 kB |
+| `vitest-auto-spy/rxjs`                        |       3.2 kB |
+| `vitest-auto-spy/angular-router`              |      12.7 kB |
+| `vitest-auto-spy/angular-http`                |       4.4 kB |
+| `vitest-auto-spy/signal-forms`                |       1.3 kB |
+| `vitest-auto-spy/zone`                        |       1.2 kB |
 
 None of this reaches a production bundle: the package is a devDependency.
 
@@ -6254,7 +6296,7 @@ None of this reaches a production bundle: the package is a devDependency.
   re-exports of the root (`/vue` adds `provideAutoSpy`). A process that loads the root next to one
   of them loads the core once.
 
-Every figure is the committed size baseline, which the badge also reads. The repository's gate fails
+The table and badge figures come from the built `dist/`. The repository's gate fails
 when a row stops matching it. Growth of more than 3 % over the last release fails the size check
 until the changelog says what the bytes are for. A separate check prints all twenty-six entries
 against the baseline. An entry that quietly gains a second copy of the core fails it.
@@ -21592,7 +21634,9 @@ expect(component.total()).toBe(3); // ✅ and the effect it has
 ```
 
 **Options.** None. Two of the three forms need type information: `parserOptions.project` or
-`projectService`.
+`projectService`. For bracket or cast access on a union, each member type must declare or inherit the
+property with the same non-public modifier. A public declaration, a missing property, or an index
+signature alone is not enough.
 
 **How to fix.** Drive the member through the public API that uses it, and assert the effect.
 
@@ -23590,11 +23634,13 @@ export const aUser = { id: 1, name: 'Ada' };
 
 #### `dead-runner-config`
 
-**Reports** `jest.config.*` or `karma.conf.*` for a runner that is not installed. Warning.
+**Reports** unused Jest or Karma config files when the repository no longer installs or runs that
+runner. For Jest, this warning also covers a top-level `"jest"` object in the root `package.json`.
 
-**Why it matters:** it is the first file a newcomer, or a coding agent, reads to learn how tests run.
+**Why it matters:** The old config can look like it still controls how tests run.
 
-**Fix:** delete it.
+**Fix:** Verify that local and CI commands no longer use the configuration. Remove the unused file,
+or remove only the `"jest"` block from `package.json`.
 
 #### `orphan-runner-file`
 
@@ -23783,8 +23829,11 @@ parameters. From 2.9.0 it checks defaulted `@Injectable` parameters. It checks d
 parameters on both sides of that boundary.
 
 **Why it matters:** without a token Angular can throw `NG0202` when it creates the service or
-component. Upgrading to 2.9.0 fixes only the service parameters known by type. See
-[Analog #2821](https://github.com/analogjs/analog/issues/2821) for defaults.
+component. Analog 2.9.0 restores metadata for service parameters without defaults. With Angular
+22.2.0, Analog 3.1.0 also preserves runtime class tokens for typed defaults in components and
+`@Optional()` service parameters ([Analog #2821](https://github.com/analogjs/analog/issues/2821)).
+Inferred defaults such as `dep = inject(Dependency)` can still fail in components and services. The scan cannot prove
+that an annotation resolves to a runtime token, so it still reports defaults without an explicit one.
 
 **Fix:** use one of these:
 
@@ -35911,6 +35960,7 @@ The second argument of `createSpyFromClass`, `createSpyFromInstance` and `provid
 | `lazySpies`                                    | `boolean \| 'proxy'`     | When method spies are built (`'proxy'`: one proxy object builds them on first use); unset, the number of methods decides                                                                                                           |
 | `strict`, `onUnstubbedCall`, `onUnstubbedRead` | see below                | [Strict mode](https://asdalexey.github.io/vitest-auto-spy/core/strict-mode)                                                                                                                                                                                                   |
 | `passthrough`                                  | `boolean \| 'unmatched'` | For `createSpyFromInstance`. Default: `false`. `true` runs unconfigured methods as-is; [`'unmatched'`](#modules-and-the-event-loop) also runs the original on `calledWith` misses without a default.                               |
+| `passthroughGetters`                           | getter names             | Records [real getter reads](https://asdalexey.github.io/vitest-auto-spy/core/passthrough#a-class-instance) on an existing instance. Unset by default.                                                                                                                         |
 
 `createAutoMock`, `autoMocked` and `provideAutoSpyForToken` take an `AutoMockConfiguration` as the
 last argument: `observablePropsToSpyOn`, `returns`, `returnsUndefined`, `returnsClass`, `selfReturning`,
