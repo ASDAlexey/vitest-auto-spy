@@ -68,8 +68,11 @@ without `errorOnUnknownElements` / `errorOnUnknownProperties`, which the builder
 `analog-fast-compile-ctor-injection` warns about missing constructor injection tokens under Analog
 `fastCompile` in JIT mode. It reports defaulted parameters on `@Component` without `@Inject(X)`.
 On `@Injectable`, it reports type-only and defaulted `@Optional()` parameters below 2.9.0, or
-any defaulted parameter without `@Inject(X)` from 2.9.0. The 2.9.0 upgrade fixes only the type-only
-case; see [Analog #2821](https://github.com/analogjs/analog/issues/2821) for defaulted parameters.
+any defaulted parameter without an explicit token from 2.9.0. With Angular 22.2.0, Analog 3.1.0
+preserves runtime class tokens for typed defaults in components and `@Optional()` service parameters
+([Analog #2821](https://github.com/analogjs/analog/issues/2821)). Inferred `= inject(Dependency)`
+defaults can still fail. The scan cannot prove which annotations
+resolve to runtime tokens, so the warning remains conservative.
 `mock-reset-config-unread` notes a
 `no-redundant-mock-reset` whose `configFile` names a config built by a factory or `mergeConfig`,
 with no flag beside it: the rule cannot see the flags that call sets.

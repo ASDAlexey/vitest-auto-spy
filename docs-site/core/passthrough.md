@@ -39,6 +39,46 @@ prices.price('sale'); // 0
 prices.price('apple'); // 5 from PriceService.price
 ```
 
+**Record reads of a real getter.** Pass `passthroughGetters` to name the properties to wrap. The real
+getter runs until you stub it. `resetAutoSpy` removes the stub and returns to the real read.
+
+```ts
+import { expect } from 'vitest';
+import { createSpyFromInstance, resetAutoSpy } from 'vitest-auto-spy';
+
+const cart = createSpyFromInstance(
+  {
+    subtotal: 20,
+    get total(): number {
+      return this.subtotal * 1.2;
+    },
+  },
+  { passthroughGetters: ['total'] },
+);
+
+expect(cart.total).toBe(24);
+expect(cart.accessorSpies.getters.total).toHaveBeenCalledOnce();
+cart.accessorSpies.getters.total.mockReturnValue(30);
+cart.total; // 30
+resetAutoSpy(cart);
+cart.total; // 24 again
+```
+
+`passthroughGetters` does not require `gettersToSpyOn` or enable method passthrough. If a getter
+calls methods that must stay real, enable method passthrough too. A paired setter stays real unless
+you explicitly list it in `settersToSpyOn`.
+
+Use this option for getters that return ordinary values, not functions or Observables. It does not
+accept `constructor`, `addEventListener`, or `accessorSpies`. Select all passthrough getters in one
+call. Before spying on the instance again, call `restoreSpiedInstance`. If you store the
+configuration in a typed variable, use `GetterPassthroughConfiguration<T>`.
+If you explicitly narrow `Options`, its typed getter list must include the selected getter.
+
+After reset, the next read calls the getter that was installed when you created the spy. To return to the getter that
+existed before another patch, undo that patch with its own restore function before creating the spy.
+For example, use `mockRestore()` for a Vitest spy. `restoreSpiedInstance` only removes patches
+from `createSpyFromInstance`.
+
 `createSpyFromClass` has no `passthrough` option. It builds a double without an instance, so there is no original to call. Create the instance yourself and pass it to `createSpyFromInstance`.
 
 ## Runner mocks and modules

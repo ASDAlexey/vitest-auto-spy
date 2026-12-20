@@ -51,7 +51,7 @@ features:
     details: 'findDirective returns the directive instance from a Vitest or Bun fixture and throws if it finds zero or multiple matches.'
     link: /adapters/angular#a-host-for-a-directive-under-test
   - title: Stub one call without replacing the whole method
-    details: 'Use passthrough: "unmatched" to call the original when no calledWith rule matches and no default answer is set.'
+    details: 'Call the real method when no argument match applies. Record real getter reads with passthroughGetters.'
     link: /core/passthrough
   - title: Lint rules and a codemod
     details: 'Flag unsafe stubs, choose Angular template checks by folder, allow setup calls in vitest/require-hook, and preview jest-auto-spies migrations.'

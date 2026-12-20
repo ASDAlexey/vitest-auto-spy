@@ -2678,6 +2678,22 @@ one walker, six of them need a mechanical refactor off esquery selectors onto ba
 visitors plus predicates — the pattern `rules.ts` already uses three times. **v1 ships read-only,
 with no `--fix` at all**: trust before edit rights.
 
+## Keep the event-loop utilisation probe experimental — 2026-12-20
+
+An Angular/Vitest 5.1 consumer passed the same 124 tests in 17 files, with two workers, in five
+interleaved probe-off/on pairs. The probe emitted no samples. One callback took 26.2 ms while its
+Vitest test duration was 247.1 ms; test duration includes work the probe does not measure. The
+median paired wall-time change was −0.8% (−2.2% to +4.2%). With no eligible callbacks, that spread
+does not establish overhead when the probe collects samples. Do not ship a public runner option or
+gate finding on this evidence. Revisit with callbacks measured above the 100 ms floor and a
+reproducible case where the extra signal changes the diagnosis.
+
+A three-scaled-MAD band fit on the first three probe-off runs flagged one unchanged observation
+across the two held-out runs. Only two of 34 held-out observations met the default
+`--baseline-floor-ms` cutoff of 500 ms, and the trial introduced no known slowdown. It does not
+establish which rule produces fewer false alarms on eligible files. Keep `--gate-margin`; measure
+both false alarms and missed regressions before adopting a per-file historical band.
+
 ## Invariants
 
 - **`zone.js` is a devDependency and only a devDependency.** Never a dependency, never a peer, not

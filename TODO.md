@@ -7,60 +7,34 @@ which is where this file's `[~]` entries went on 2026-09-10 — a decision is no
 ## Documentation and adoption
 
 - [ ] **Try the Angular 22 exercise with human readers.** The failure and one-line fix run on Angular 22. Two first-time agent readers solved the EN and RU tasks in two pages each. Repeat with developers before treating this as a usability result.
-- [ ] **Verify accessibility in the rendered site.** Check keyboard navigation, screen-reader announcements, zoom and the narrow layout in both languages. Confirm whether the theme's sidebar and appearance controls still produce the issues detected in the static HTML. The 2026-12-06 HTML check still reports 24 unnamed switches and 60 nested interactive elements on 12 pages.
-- [ ] **Measure Markdown discovery after deployment.** Local copies for installation, factory choice and strict-mode errors use 78–83% fewer uncompressed bytes than the corresponding HTML files. Check whether assistants actually follow the links and answer correctly on the deployed site.
-
-## Lint rules
-
-- [ ] **Two forms `no-private-member-access` cannot see.** A member reached through a variable
-      holding a **union** of classes, and a `#private` field — the second is unreachable by bracket
-      access, by a cast and by `Object.getPrototypeOf` alike, so there is nothing to report for it.
-      The union case is the one worth building, and it is worth building when a suite produces it.
-- [ ] **Derive `vitest/require-hook` helper lists at generation time.** The plugin now ships
-      `hookRegisteringHelpers`, `matcherRegisteringHelpers` and `installOnceHelpers`, with source
-      drift tests. Only move derivation into `export-map:check` if it replaces, rather than doubles,
-      those checks.
+- [ ] **Verify accessibility in the rendered site.** Check keyboard navigation, screen-reader announcements, zoom and the narrow layout in both languages. A 2026-12-20 unfiltered scan of 12 built pages found no unnamed appearance switches and 60 nested interactive sidebar elements. Check whether those sidebar issues persist after hydration.
 
 ## Mocking follow-ups, 2026-09-19
 
-- [ ] **Passthrough, on demand only:** a named getter passed through to the real read (needs the
-      accessor spy to take the original getter as its scaffold, so a reset returns to it), and
-      lifecycle hooks recorded while still running for real. The shared `ANGULAR_LIFECYCLE_HOOKS` list
-      already exists; wait for a consumer example that needs to capture the framework’s call.
+- [ ] **Record framework-driven lifecycle calls when a consumer needs them.** Angular view hooks can
+      be captured from the component prototype, so an instance spy cannot record them generally.
+      Start with the actual framework trigger. Keep real cleanup or other side effects running.
 
-## `doctor` — the catalogue is partly built
+## `doctor` — remaining diagnostics
 
-`npx vitest-auto-spy doctor` ships, and what every check has in common is that **nothing consumes the
-result**: the run is green, and the only reader of a `tsconfig.spec.json` after Jest is gone is
-somebody's editor. A full pass produced **52 checks** in five groups — 15 replaceable patterns, 10
-silent-pass bugs, 10 repository-level ones, 18 configuration/perf hints and 5 deprecation checks
-against this package's own history. The catalogue is a design record, not a count of current finding
-IDs: the Vitest 5, coverage and Angular-builder checks came later.
+The design catalogue in [DECISIONS.md](./DECISIONS.md) includes checks that shipped as diagnostics,
+ESLint rules, or codemods, and ideas that still need a proven signal. Start with narrow,
+read-only checks that can explain their finding from the project's files.
 
-- [ ] **The rest of the sharpened catalogue.** The two that are worth naming, because they
-      are the ones a per-file linter can never do, are already shipped: `helper-from-wrong-entry` and
-      `no-unawaited-helper`, both driven by `scripts/generate-export-map.mjs`. The rest is a long tail
-      to take a few at a time, read-only like the rest of `doctor` — trust before edit rights.
-
-- [ ] **Recheck Analog #2821 when a fix ships.** `analog-fast-compile-ctor-injection` now reports
-      defaulted `@Component` parameters and legacy defaulted `@Optional()` service parameters.
-      Move the relevant bound only after the [upstream fix](https://github.com/analogjs/analog/issues/2821)
-      passes a real TestBed case.
+- [ ] **Find Vitest-only entries in non-Vitest specs.** A mixed workspace can have Vitest installed
+      and still import a Vitest-only entry in a Bun or `node:test` spec. Require direct runner
+      imports as evidence and keep this distinct from the missing-Vitest diagnostic.
+- [ ] **Detect missing RxJS setup when the wiring is known.** A non-empty literal `observablePropsToSpyOn`
+      list on a library factory requires RxJS support. Follow the test's imports and setup before
+      reporting; skip projects whose registration path cannot be resolved.
 
 ## `perf` — the gate can tell whose a finding is, not yet what kind
 
-- [ ] **Decide whether to ship the event-loop utilisation probe.** The local opt-in runner records
-      `eventLoopUtilization` for successful callbacks of at least 100 ms, excluding concurrent
-      files, retries and repeats. A synchronous wait also reads high, so this is not a CPU-versus-I/O
-      classifier. Validate with real consumer suites before offering it as a public runner or gate
-      finding.
-- [ ] **A per-file noise model as a possible successor of `--gate-margin`.** `--gate-margin` is one
-      factor for every file, so it is either too loose for a steady file or too tight for a noisy
-      one. A `.jsonl` history already holds each file's share over up to 30 runs; the median and the
-      median absolute deviation (MAD) of those shares give each file its own band, and a reading
-      outside the band is news where one inside it is the runner. Open before it replaces the flag:
-      how many recorded runs a file needs before its band is trusted (the regression check asks for
-      three), and what a file new to the history gets meanwhile.
+- [ ] **Evaluate per-file noise for historical regression findings.** Compare a median absolute
+      deviation band with the current gate on held-out, like-for-like runs and known slowdowns.
+      The first trial had too few files above the `--baseline-floor-ms` default of 500 ms and no
+      known regression. Keep `--gate-margin` for fixed budgets and define how new, sparse, and
+      zero-MAD files fall back to it.
 
 ## Official plugin directory — maintainer submission
 

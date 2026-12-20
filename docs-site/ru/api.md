@@ -547,6 +547,7 @@ Angular `TestBed` под `bun test`. Реэкспортирует `/bun` (всё
 | `lazySpies`                                    | `boolean \| 'proxy'`     | Когда собираются спаи методов (`'proxy'`: один прокси-объект собирает их при первом обращении); если не задано, решает число методов                                                                                                             |
 | `strict`, `onUnstubbedCall`, `onUnstubbedRead` | см. ниже                 | [Строгий режим](/ru/core/strict-mode)                                                                                                                                                                                                            |
 | `passthrough`                                  | `boolean \| 'unmatched'` | Для `createSpyFromInstance`. По умолчанию `false`. При `true` ненастроенные методы работают как раньше. При [`'unmatched'`](#modules-and-the-event-loop) оригинал вызывается и тогда, когда `calledWith` не подошёл и нет ответа по умолчанию.   |
+| `passthroughGetters`                           | getter names             | Записывает чтения [исходных геттеров](/ru/core/passthrough#a-class-instance) реального объекта. По умолчанию не задано.                                                                                                                          |
 
 `createAutoMock`, `autoMocked` и `provideAutoSpyForToken` последним аргументом принимают
 `AutoMockConfiguration`: `observablePropsToSpyOn`, `returns`, `returnsUndefined`, `returnsClass`,

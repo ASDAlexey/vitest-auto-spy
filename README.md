@@ -14,7 +14,7 @@ Use `createSpyFromClass()` instead of writing a `vi.fn()` for each method. Set a
 [![downloads per month](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.npmjs.org%2Fdownloads%2Fpoint%2Flast-month%2Fvitest-auto-spy&query=%24.downloads&color=brightgreen&logo=npm&label=downloads%2Fmonth)](https://www.npmjs.com/package/vitest-auto-spy)
 [![downloads over 18 months](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.npmjs.org%2Fdownloads%2Fpoint%2F2026-06-21%3A2030-01-01%2Fvitest-auto-spy&query=%24.downloads&color=brightgreen&logo=npm&label=downloads%2F18mo)](https://www.npmjs.com/package/vitest-auto-spy)
 [![CI](https://github.com/ASDAlexey/vitest-auto-spy/actions/workflows/ci.yml/badge.svg)](https://github.com/ASDAlexey/vitest-auto-spy/actions/workflows/ci.yml)
-[![minzipped size](https://img.shields.io/badge/minzip-32.8%20kB-brightgreen)](#install)
+[![minzipped size](https://img.shields.io/badge/minzip-33.3%20kB-brightgreen)](#install)
 [![types](https://img.shields.io/npm/types/vitest-auto-spy?logo=typescript&logoColor=white)](https://www.npmjs.com/package/vitest-auto-spy)
 [![coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/ASDAlexey/vitest-auto-spy/actions/workflows/ci.yml)
 [![license](https://img.shields.io/npm/l/vitest-auto-spy?color=blue)](./LICENSE)
@@ -42,7 +42,7 @@ Use `createSpyFromClass()` instead of writing a `vi.fn()` for each method. Set a
 - **A spy of every method from a class**, typed, with helpers that match each return type:
   `resolveWith` for a `Promise`, `nextWith` for an `Observable`, `mockReturnValue` for the rest.
   `createDeferred<T>()` keeps an awaited collaborator pending until the test releases it.
-- **Answers per argument list**: `calledWith(1).mockReturnValue(...)`. When spying on a real implementation, use `passthrough: 'unmatched'` to keep it for other arguments.
+- **Answers per argument list**: `calledWith(1).mockReturnValue(...)`. When spying on a real implementation, use `passthrough: 'unmatched'` to keep it for other arguments. Use `passthroughGetters` to record real getter reads.
 - **A spy from a type alone**: `createAutoMock<T>()` and `mockDeep<T>()`.
 - **Typed global replacements with cleanup**: `spyOnGlobal('fetch')` replaces the function without calling the network.
 - **Angular `TestBed` in one line**: `provideAutoSpy(ApiService)`, then `injectSpy(ApiService)`. Use `findDirective(fixture, Directive)` from `/angular` or `/bun-angular` to get a rendered directive.
@@ -437,6 +437,7 @@ restoreSpiedInstance(client); // client.charge is the real method again
 - With `{ passthrough: true }`, each method keeps running its real code and records its calls, until
   you configure that method: `createSpyFromInstance(TestBed.inject(CartService), { passthrough: true })`.
 - To stub one argument list and keep the original for others, pass `{ passthrough: 'unmatched' }` to `createSpyFromInstance`, `adoptMock` or `moduleNamespace`. A configured default still wins; `mustBeCalledWith` still rejects misses.
+- To record a real getter, pass `{ passthroughGetters: ['total'] }` and assert on `spy.accessorSpies.getters.total`. `resetAutoSpy(spy)` resets every mock on the instance and resumes calling the getter. See the [getter example](https://asdalexey.github.io/vitest-auto-spy/core/passthrough#a-class-instance).
 - To undo: `restoreSpiedInstance(instance)`, `restoreMockedProps()`, or `using spy = …`.
 
 [Details](https://asdalexey.github.io/vitest-auto-spy/core/create-spy-from-class#passthrough)
@@ -1338,7 +1339,7 @@ error  tsconfig-glob-matches-nothing libs/users/tsconfig.spec.json
 | `spec-imported-by-non-spec`            | A production module importing a `*.spec.ts`                                                                                                             |
 | `spec-exports-fixture`                 | A spec importing another spec, whose hooks then run in the wrong file                                                                                   |
 | `foreign-runner-pragma`                | `@jest-config` or a bare `@jest-environment` that no runner here reads                                                                                  |
-| `dead-runner-config`                   | `jest.config.*` / `karma.conf.*` for a runner that is not installed                                                                                     |
+| `dead-runner-config`                   | Unused `jest.config.*`, `karma.conf.*`, or a root `package.json` Jest block                                                                             |
 | `orphan-runner-file`                   | A setup file that only the dead config referenced                                                                                                       |
 | `angular-build-splitting-off`          | `@angular/build` in `[22.1.5, 22.1.7)`, which runs out of memory under `--coverage`                                                                     |
 | `angular-build-splitting-deprecated`   | `"splitting"` on a unit-test target under `@angular/build` 22.2+, which deprecates it                                                                   |

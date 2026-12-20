@@ -10,6 +10,16 @@ The latest released version here must always match the one published on
 
 ## [Unreleased]
 
+### Added
+
+- `createSpyFromInstance`: set `passthroughGetters` to record reads while calling the real getter. `resetAutoSpy` clears the stub and resumes calling the original while still recording reads.
+
+### Fixed
+
+- `/eslint-plugin`: `no-private-member-access` now detects bracket and cast access when every union constituent declares or inherits the accessed member with the same modifier: `private` or `protected`.
+- `doctor`: `dead-runner-config` detects an unused top-level `jest` block in `package.json` and recommends removing only that block.
+- `doctor`: the Analog JIT warning explains which typed defaults Analog 3.1.0 fixes with Angular 22.2.0 and why inferred defaults can still fail.
+
 ## [5.76.1] - 2026-12-19
 
 ### Fixed

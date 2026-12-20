@@ -633,7 +633,7 @@ In [`agent-docs/test-design.md`](./agent-docs/test-design.md). Read it before ch
 
 ## 22. Call the original on a `calledWith` miss
 
-In [`agent-docs/passthrough.md`](./agent-docs/passthrough.md). Use it to stub one argument list and run the original for others.
+In [`agent-docs/passthrough.md`](./agent-docs/passthrough.md). Use it to keep real methods for other arguments and record real getter reads with `passthroughGetters`.
 
 <!-- agents-outline: agent-docs/passthrough.md -->
 <!-- /agents-outline -->

@@ -17,3 +17,4 @@ prices.price('apple'); // 5, from the original
 - Set the option on first adoption or when building the namespace. Use `adoptMock(namespace.price)` to configure an already wrapped export.
 - `passthrough: true` (instance or namespace) and adoption without options retain the existing behavior: configuring a `calledWith` rule switches off the original for that method.
 - On `createSpyFromInstance`, do not combine passthrough with `strict: true` or `onUnstubbedCall`. Each would decide how to handle an unconfigured call.
+- To record real getter reads, pass `{ passthroughGetters: ['total'] }` to `createSpyFromInstance`. Stub through `spy.accessorSpies.getters.total`; `resetAutoSpy(spy)` resumes calling the original. A paired setter stays real unless selected in `settersToSpyOn`. Method passthrough stays independent.

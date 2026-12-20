@@ -51,7 +51,7 @@ features:
     details: 'findDirective возвращает экземпляр директивы из фикстуры Vitest или Bun и бросает ошибку, если совпадений нет или их несколько.'
     link: /ru/adapters/angular#a-host-for-a-directive-under-test
   - title: Подмените один вызов, а не весь метод
-    details: 'Режим passthrough: "unmatched" вызывает исходный метод, если нет подходящего правила calledWith и ответа по умолчанию.'
+    details: 'Вызывайте настоящий метод, если аргументы не совпали. Записывайте чтения реальных геттеров с passthroughGetters.'
     link: /ru/core/passthrough
   - title: Правила линтера и кодмод
     details: 'Находите небезопасные стабы, выбирайте проверки шаблонов Angular по папкам, разрешайте вызовы настройки в vitest/require-hook и смотрите правки перед миграцией с jest-auto-spies.'

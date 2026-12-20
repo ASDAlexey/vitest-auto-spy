@@ -315,6 +315,10 @@ of the last release in a `released` block that only the `version` script moves. 
 section has a line that names the entry (`` `/angular` ``, `vitest-auto-spy/angular`, "the root
 entry", or "every entry") and says what the bytes buy.
 
+For a release, the `version` script builds `dist/` with the new version. It checks bundle and graph
+growth against the previous release and the notes for the version being shipped. It records fresh
+min+gzip sizes and module graphs in both `entries` and `released`; `npm pack` uses that same build.
+
 **The docs quote `dist/`, not the record.** `size:entries:check` lets an entry drift 2 % (at least
 200 B) from `size-entries.json` before it fails, and warns past 1 % that the record wants
 `npm run size:entries:update`. The "Bundle size" table in `docs-site/core/performance.md` and its
