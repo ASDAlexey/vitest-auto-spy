@@ -1208,10 +1208,19 @@ export interface ClassSpyConfiguration<T> extends StrictSpyConfiguration {
   lazySpies?: boolean | 'proxy';
 }
 
-/**
- * The configuration `createSpyFromInstance` takes: {@link ClassSpyConfiguration}, plus the one option
- * that only makes sense when a real object is being patched.
- */
+type PassthroughGetterKeys<T, Options extends SpyOptions> = Exclude<
+  Extract<
+    AccessorKeysOf<T>,
+    keyof AddAccessorsSpies<
+      T,
+      ConfiguredAccessorList<Options, 'gettersToSpyOn'>,
+      ConfiguredAccessorList<Options, 'settersToSpyOn'>
+    >['accessorSpies']['getters']
+  >,
+  OnlyMethodKeysOf<T> | OnlyObservablePropsOf<T> | 'accessorSpies' | 'addEventListener' | 'constructor'
+>;
+
+/** {@link ClassSpyConfiguration} plus method passthrough for the real instance. */
 export interface InstanceSpyConfiguration<T> extends ClassSpyConfiguration<T> {
   /**
    * Record every call, but run the real method until the test configures that method.
@@ -1232,4 +1241,12 @@ export interface InstanceSpyConfiguration<T> extends ClassSpyConfiguration<T> {
    * Use `'unmatched'` to keep calling the original on lenient `calledWith` misses without a configured default.
    */
   passthrough?: boolean | 'unmatched' | undefined;
+}
+
+export interface GetterPassthroughConfiguration<T, Options extends SpyOptions = SpyOptions> extends InstanceSpyConfiguration<T> {
+  /**
+   * Spy on these non-callable, non-Observable getters and call their originals until stubbed.
+   * A pinned accessor bag in `Options` must already include the name; descriptors are checked at runtime.
+   */
+  passthroughGetters?: PassthroughGetterKeys<T, Options>[];
 }
