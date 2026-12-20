@@ -7,7 +7,9 @@
  */
 import assert from 'node:assert/strict';
 
-import type { MockAdapter } from './mock-adapter';
+import { createSpyFromInstance, restoreSpiedInstance } from './create-spy-from-instance';
+import { type MockAdapter, getMockAdapter, hasMockAdapter, registerMockAdapter, resetMockAdapter } from './mock-adapter';
+import { clearAutoSpy, resetAutoSpy } from './reset-auto-spy';
 import { type SpyEngine, setSpyEngine } from './spy-engine';
 
 /** The two registration functions the contract needs from a runner. */
@@ -34,10 +36,11 @@ function accessorTarget(): Accessors {
   let backing = 5;
   let reads = 0;
   const target = {
+    offset: 0,
     get value(): number {
       reads += 1;
 
-      return backing;
+      return backing + this.offset;
     },
     set value(next: number) {
       backing = next;
@@ -45,6 +48,50 @@ function accessorTarget(): Accessors {
   };
 
   return { target, reads: () => reads, backing: () => backing };
+}
+
+export function assertNamedGetterPassthrough(adapter: MockAdapter): void {
+  const previous = hasMockAdapter() ? getMockAdapter() : undefined;
+  const { target, reads, backing } = accessorTarget();
+  const descriptor = Object.getOwnPropertyDescriptor(target, 'value');
+  registerMockAdapter(adapter);
+
+  try {
+    const spy = createSpyFromInstance(target, { passthroughGetters: ['value'] });
+    const getter = spy.accessorSpies.getters.value;
+
+    assert.equal(reads(), 0);
+    assert.equal(spy.value, 5);
+    const name = 'value' satisfies keyof typeof target;
+    assert.equal(Reflect.get(spy, name, { offset: 3 }), 8);
+    assert.deepEqual(adapter.getCalls(getter), [[], []]);
+
+    adapter.restoreImplementation(getter, () => 99);
+    clearAutoSpy(spy);
+    assert.deepEqual(adapter.getCalls(getter), []);
+    assert.equal(spy.value, 99);
+    spy.value = 7;
+    assert.equal(backing(), 7);
+
+    resetAutoSpy(spy);
+    assert.deepEqual(adapter.getCalls(getter), []);
+    assert.equal(spy.value, 7);
+    assert.equal(reads(), 3);
+    assert.deepEqual(adapter.getCalls(getter), [[]]);
+
+    restoreSpiedInstance(target);
+    assert.deepEqual(Object.getOwnPropertyDescriptor(target, 'value'), descriptor);
+  } finally {
+    try {
+      restoreSpiedInstance(target);
+    } finally {
+      if (previous) {
+        registerMockAdapter(previous);
+      } else {
+        resetMockAdapter();
+      }
+    }
+  }
 }
 
 const CASES: Record<string, (adapter: MockAdapter) => void> = {
@@ -123,6 +170,7 @@ const CASES: Record<string, (adapter: MockAdapter) => void> = {
     assert.deepEqual(adapter.getCalls(getter), [[]]);
   },
 
+  'named getter passthrough survives a clear, an override and a library reset': assertNamedGetterPassthrough,
   'spyOnSetter records each write, calls through, and leaves the getter in place': (adapter) => {
     const { target, backing } = accessorTarget();
     const setter = adapter.spyOnSetter(target, 'value');
