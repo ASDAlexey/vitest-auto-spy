@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Generate `src/cli/checks/export-map.generated.ts` from this package's **own** `exports` map.
+ * Generate the CLI export map and ESLint helper lists from this package's public entry points.
  *
  * Two `doctor` checks need to know which entry point exports which name: `helper-from-wrong-entry`
  * ("`provideAutoSpy` is imported from the root, which does not export it") and
@@ -16,12 +16,12 @@
  * program answers the second question: which of those exports have call signatures that *all*
  * return a promise. That set is `AWAITABLE_HELPERS`; nothing about it is a judgement call.
  *
- * The generated file ships in the same tarball as the CLI, so it always describes the version that
+ * The CLI table ships in the same tarball as the CLI, so it always describes the version that
  * is running. Drift against the consumer's *installed* version is handled at check time, not here.
  *
  * Usage:
- *   node scripts/generate-export-map.mjs           # rewrite the generated file
- *   node scripts/generate-export-map.mjs --check    # fail if the committed file is stale
+ *   node scripts/generate-export-map.mjs           # rewrite the generated files
+ *   node scripts/generate-export-map.mjs --check    # fail if a generated file is stale
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -29,7 +29,17 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const OUTPUT = join(REPO, 'src/cli/checks/export-map.generated.ts');
+const EXPORT_MAP = 'src/cli/checks/export-map.generated.ts';
+const HOOK_HELPERS = 'src/lib/eslint/hook-registering-helpers.generated.ts';
+const SOURCE_PREFIX = `${join(REPO, 'src').replaceAll('\\', '/')}/`;
+const HOOKS = new Set(['beforeEach', 'afterEach', 'beforeAll', 'afterAll']);
+const INSTALL_ONCE_HELPERS = [
+  'enableJasmineCompat',
+  'registerAutoSpyDefaults',
+  'trackStrayListeners',
+  'trackStrayRejections',
+  'trackStrayTimers',
+];
 const require = createRequire(import.meta.url);
 
 function fail(message) {
@@ -62,6 +72,17 @@ function entrySources(packageJson) {
   return entries;
 }
 
+function runtimeSources(packageJson) {
+  return new Set(
+    Object.values(packageJson.exports).flatMap((entry) => {
+      const target = typeof entry === 'string' ? entry : typeof entry.import === 'string' ? entry.import : entry.import?.default;
+      const match = /^\.\/dist\/(.+)\.js$/.exec(target ?? '');
+
+      return match ? [join('src', `${match[1]}.ts`)] : [];
+    }),
+  );
+}
+
 function buildProgram(ts, sources) {
   return ts.createProgram(
     sources.map((source) => resolve(REPO, source)),
@@ -91,12 +112,77 @@ function isAwaitable(ts, checker, symbol) {
   );
 }
 
-function collect(ts, entries) {
-  const program = buildProgram(ts, [...entries.values()]);
+function functionBody(ts, symbol) {
+  for (const declaration of symbol?.declarations ?? []) {
+    if ((ts.isFunctionDeclaration(declaration) || ts.isMethodDeclaration(declaration)) && declaration.body !== undefined) {
+      return declaration.body;
+    }
+
+    if (ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined) {
+      const fn = declaration.initializer;
+
+      if (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) {
+        return fn.body;
+      }
+    }
+  }
+
+  return undefined;
+}
+
+function classifySetupExport(ts, checker, exported, { hooks, matchers, patchedInstallers }) {
+  const unalias = (symbol) => (symbol !== undefined && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol);
+  const name = exported.getName();
+  const installOnce = INSTALL_ONCE_HELPERS.includes(name);
+  const seen = new Set();
+  const visit = (node) => {
+    if (seen.has(node)) {
+      return;
+    }
+
+    seen.add(node);
+
+    if (ts.isCallExpression(node)) {
+      const callee = node.expression;
+      const member = ts.isPropertyAccessExpression(callee);
+      const identifier = member ? callee.name : callee;
+      const target = unalias(checker.getSymbolAtLocation(identifier));
+
+      if (ts.isIdentifier(identifier) && HOOKS.has(identifier.text)) {
+        hooks.add(name);
+      }
+
+      if (member && callee.name.text === 'extend' && ts.isIdentifier(callee.expression) && callee.expression.text === 'expect') {
+        matchers.add(name);
+      }
+
+      if (installOnce && target?.getName() === 'mockValueProp') {
+        patchedInstallers.add(name);
+      }
+
+      const body = functionBody(ts, target);
+
+      if (body?.getSourceFile().fileName.startsWith(SOURCE_PREFIX)) {
+        visit(body);
+      }
+    }
+
+    ts.forEachChild(node, visit);
+  };
+  const body = functionBody(ts, unalias(exported));
+
+  if (body !== undefined) {
+    visit(body);
+  }
+}
+
+function collect(ts, entries, runtime) {
+  const program = buildProgram(ts, [...new Set([...entries.values(), ...runtime])]);
   const checker = program.getTypeChecker();
   const specifiers = [...entries.keys()];
   const exportedBy = new Map();
   const awaitable = new Set();
+  const setup = { hooks: new Set(), matchers: new Set(), patchedInstallers: new Set() };
 
   specifiers.forEach((specifier, index) => {
     const source = program.getSourceFile(resolve(REPO, entries.get(specifier)));
@@ -117,7 +203,24 @@ function collect(ts, entries) {
     }
   });
 
-  return { specifiers, exportedBy, awaitable };
+  for (const path of runtime) {
+    const source = program.getSourceFile(resolve(REPO, path));
+    const module = source && checker.getSymbolAtLocation(source);
+
+    if (module === undefined) {
+      fail(`could not find the runtime entry ${path}`);
+    }
+
+    for (const symbol of checker.getExportsOfModule(module)) {
+      classifySetupExport(ts, checker, symbol, setup);
+    }
+  }
+
+  if (setup.patchedInstallers.size > 0) {
+    fail(`install-once helpers must not call mockValueProp: ${[...setup.patchedInstallers].sort().join(', ')}`);
+  }
+
+  return { specifiers, exportedBy, awaitable, setup };
 }
 
 const HEADER = `/**
@@ -155,35 +258,60 @@ function render({ specifiers, exportedBy, awaitable }, version) {
   ].join('\n');
 }
 
+function renderHookHelpers({ hooks, matchers }) {
+  const lists = { hookRegisteringHelpers: hooks, matcherRegisteringHelpers: matchers, installOnceHelpers: INSTALL_ONCE_HELPERS };
+  const declarations = Object.entries(lists).map(
+    ([name, helpers]) => `export const ${name}: readonly string[] = Object.freeze(${JSON.stringify([...helpers].sort())});`,
+  );
+
+  return ['// Run `npm run export-map` to regenerate these lists.', ...declarations, ''].join('\n');
+}
+
+function checkOutput(path, file, content) {
+  let current;
+
+  try {
+    current = readFileSync(path, 'utf8');
+  } catch (error) {
+    if (error?.code !== 'ENOENT') {
+      throw error;
+    }
+    fail(`${file} is missing — run \`npm run export-map\``);
+  }
+
+  if (current !== content) {
+    fail(`${file} is stale — run \`npm run export-map\``);
+  }
+}
+
 async function main() {
   const check = process.argv.includes('--check');
   const packageJson = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8'));
   const ts = require('typescript');
   const prettier = await import('prettier');
-  const collected = collect(ts, entrySources(packageJson));
-  const options = await prettier.resolveConfig(OUTPUT);
-  const content = await prettier.format(render(collected, packageJson.version), { ...options, filepath: OUTPUT });
+  const collected = collect(ts, entrySources(packageJson), runtimeSources(packageJson));
+  const outputs = [
+    [EXPORT_MAP, render(collected, packageJson.version)],
+    [HOOK_HELPERS, renderHookHelpers(collected.setup)],
+  ];
 
-  if (!check) {
-    writeFileSync(OUTPUT, content);
-    process.stdout.write(`generate-export-map: wrote ${collected.exportedBy.size} names over ${collected.specifiers.length} entries\n`);
+  for (const [file, source] of outputs) {
+    const filepath = join(REPO, file);
+    const options = await prettier.resolveConfig(filepath);
+    const content = await prettier.format(source, { ...options, filepath });
 
-    return;
+    if (check) {
+      checkOutput(filepath, file, content);
+    } else {
+      writeFileSync(filepath, content);
+    }
   }
 
-  let current = '';
-
-  try {
-    current = readFileSync(OUTPUT, 'utf8');
-  } catch {
-    fail('src/cli/checks/export-map.generated.ts is missing — run `npm run export-map`');
-  }
-
-  if (current !== content) {
-    fail('src/cli/checks/export-map.generated.ts is stale — run `npm run export-map`');
-  }
-
-  process.stdout.write('generate-export-map: up to date\n');
+  process.stdout.write(
+    check
+      ? 'generate-export-map: up to date\n'
+      : `generate-export-map: wrote ${collected.exportedBy.size} names over ${collected.specifiers.length} entries and the ESLint helper lists\n`,
+  );
 }
 
 await main();
