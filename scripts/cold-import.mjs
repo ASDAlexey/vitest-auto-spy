@@ -18,7 +18,8 @@
 //   node scripts/cold-import.mjs               measure and print both tables
 //   node scripts/cold-import.mjs --check       compare part A against the baseline, exit 1 on drift
 //   node scripts/cold-import.mjs --update      rewrite the baseline from this run
-//   node scripts/cold-import.mjs --release     mark the recorded graph as the release baseline
+//   node scripts/cold-import.mjs --release     measure and record the release graph, without timing
+//   node scripts/cold-import.mjs --check-release  check release growth without writing
 //   node scripts/cold-import.mjs --no-timing   part A only, no child processes (fast, for CI)
 //   node scripts/cold-import.mjs --runs <n>    timing runs per entry (default 7)
 //   node scripts/cold-import.mjs --markdown    render the tables as markdown
@@ -51,7 +52,7 @@ function usage() {
   stdout.write(
     readFileSync(new URL(import.meta.url), 'utf8')
       .split('\n')
-      .slice(1, 24)
+      .slice(1, 25)
       .join('\n')
       .replace(/^\/\/ ?/gm, ''),
   );
@@ -238,50 +239,49 @@ function readBaseline() {
   }
 }
 
-function writeBaseline(measurements) {
+function baselineFrom(measurements) {
   const entries = {};
 
   for (const { subpath, modules, bytes } of [...measurements].sort((left, right) => left.subpath.localeCompare(right.subpath))) {
     entries[subpath] = { modules, bytes };
   }
 
-  const baseline = {
+  return {
     measuredOn: new Date().toISOString().slice(0, 10),
     node: version,
     tolerance: { ratio: TOLERANCE_RATIO, minModuleSlack: MIN_MODULE_SLACK },
     entries,
-    released: readBaseline()?.released,
   };
+}
+
+function writeBaseline(measurements) {
+  const baseline = { ...baselineFrom(measurements), released: readBaseline()?.released };
 
   writeFileSync(BASELINE, `${JSON.stringify(baseline, undefined, 2)}\n`);
 }
 
-// Run by the `version` script, without measuring: the recorded graph becomes the release baseline.
-function markReleased() {
-  const baseline = readBaseline();
-
-  if (!baseline?.entries) {
-    fail('no cold-import.json to mark as released.');
-  }
-
+function markReleased(measurements) {
   const pkg = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8'));
-
-  writeFileSync(
-    BASELINE,
-    `${JSON.stringify({ ...baseline, released: { version: pkg.version, entries: baseline.entries } }, undefined, 2)}\n`,
+  const tool = spawnSync(
+    'cargo',
+    ['run', '--quiet', '--locked', '--manifest-path', 'tools/release-checks/Cargo.toml', '--', 'graph-release-baseline', pkg.version],
+    { cwd: REPO, input: JSON.stringify(baselineFrom(measurements)), stdio: ['pipe', 'inherit', 'inherit'] },
   );
-  stdout.write(`cold-import: the recorded graph is now the ${pkg.version} release baseline\n`);
+
+  if (tool.status !== 0) {
+    fail(tool.error?.message ?? 'could not record the measured release baseline.');
+  }
 }
 
 /** The size gate's rule applied to the module graph — see scripts/changelog-notes.mjs. */
-function unexplainedGrowth(measurements, baseline) {
+function unexplainedGrowth(measurements, baseline, stamping = false) {
   const released = baseline.released;
 
   if (!released?.entries) {
     return ['cold-import.json has no `released` block — run `node scripts/cold-import.mjs --release` once.'];
   }
 
-  const { pending } = readPendingChangelog(REPO);
+  const { pending } = readPendingChangelog(REPO, { exact: stamping });
 
   return measurements.flatMap(({ subpath, modules, bytes }) => {
     const before = released.entries[subpath];
@@ -398,18 +398,14 @@ async function main() {
 
   const check = argv.includes('--check');
   const update = argv.includes('--update');
-  const timing = !argv.includes('--no-timing') && !check;
+  const release = argv.includes('--release');
+  const checkRelease = argv.includes('--check-release');
+  const timing = !argv.includes('--no-timing') && !check && !release && !checkRelease;
   const runsFlag = argv.indexOf('--runs');
   const runs = runsFlag === -1 ? DEFAULT_RUNS : Number(argv[runsFlag + 1]);
 
   if (!Number.isInteger(runs) || runs < 1) {
     fail('--runs needs a positive integer');
-  }
-
-  if (argv.includes('--release')) {
-    markReleased();
-
-    return;
   }
 
   const entries = readEntries();
@@ -432,6 +428,26 @@ async function main() {
 
   for (const entry of entries) {
     measurements.push({ ...entry, ...(await measureGraph(entry)) });
+  }
+
+  if (release || checkRelease) {
+    const baseline = readBaseline();
+
+    if (!baseline?.entries) {
+      fail('no readable cold-import.json to use for the release baseline.');
+    }
+
+    const unexplained = baseline.released?.entries ? unexplainedGrowth(measurements, baseline, true) : [];
+
+    if (unexplained.length > 0) {
+      fail(`explain graph growth in CHANGELOG.md before recording the release baseline:\n${unexplained.join('\n')}`);
+    }
+
+    if (release) {
+      markReleased(measurements);
+    }
+
+    return;
   }
 
   if (update) {
