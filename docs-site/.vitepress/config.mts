@@ -354,7 +354,7 @@ export default defineConfig({
           'assert all console output in one expect, rxjs unhandled error after test ended, ' +
           'ignore third-party timers in leak check, test angular http interceptor with HttpTestingController, ' +
           'stray timer after test ended, strict mock error what to configure, ' +
-          'why did my mock return undefined, calledWith not matching, which calledWith matched, ' +
+          'why did my mock return undefined, calledWith not matching, which calledWith matched, spy on a real getter without stubbing it, record getter reads, ' +
           'spy called with wrong arguments, mock called but returned default, explainSpy, ' +
           'spy an existing object vitest, vi.mockObject alternative, sinon createStubInstance vitest, ' +
           'mock a real service instance, td.replace equivalent, createSpyFromInstance, ' +
