@@ -18,11 +18,12 @@
 //   node scripts/size-entries.mjs            # measure every entry and print the table
 //   node scripts/size-entries.mjs --check    # exit 1 when an entry moved past tolerance (CI)
 //   node scripts/size-entries.mjs --update   # rewrite size-entries.json from this measurement
-//   node scripts/size-entries.mjs --release  # mark the recorded sizes as the release baseline
+//   node scripts/size-entries.mjs --release  # record fresh dist sizes as the release baseline
 //   node scripts/size-entries.mjs --markdown # print the table as markdown
 //
 // `--check` also fails when an entry is more than 3 % above the last release (`released`) and the
 // pending CHANGELOG section has no note on that entry's size — see scripts/changelog-notes.mjs.
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { argv, exit, stderr, stdout } from 'node:process';
@@ -191,29 +192,34 @@ function writeBaseline(measurements) {
   writeBaselineFile(Object.fromEntries(measurements.map((row) => [row.name, row.bytes])), readBaselineFile()?.released);
 }
 
-// No measurement: it runs in the `version` script, where `dist/` may predate the bump.
-function markReleased() {
-  const parsed = readBaselineFile();
+function markReleased(measurements) {
+  const { version } = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
+  const problems = readBaselineFile()?.released?.entries ? unexplainedGrowth(measurements, true) : [];
 
-  if (!parsed?.entries) {
-    fail('no size-entries.json to mark as released.');
+  if (problems.length > 0) {
+    fail(problems.join('\n'));
   }
 
-  const { version } = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
+  const tool = spawnSync(
+    'cargo',
+    ['run', '--quiet', '--locked', '--manifest-path', 'tools/release-checks/Cargo.toml', '--', 'size-release-baseline', version, NOTE],
+    { cwd: repoRoot, input: JSON.stringify(measurements), stdio: ['pipe', 'inherit', 'inherit'] },
+  );
 
-  writeBaselineFile(parsed.entries, { version, entries: parsed.entries });
-  stdout.write(`size-entries: the recorded sizes are now the ${version} release baseline\n`);
+  if (tool.status !== 0) {
+    fail(tool.error?.message ?? 'could not record the measured release baseline.');
+  }
 }
 
 /** Entries more than `NOTE_RATIO` above the last release that the pending CHANGELOG does not explain. */
-function unexplainedGrowth(measurements) {
+function unexplainedGrowth(measurements, stamping = false) {
   const released = readBaselineFile()?.released;
 
   if (!released?.entries) {
     return ['size-entries.json has no `released` block — run `node scripts/size-entries.mjs --release` once.'];
   }
 
-  const { pending } = readPendingChangelog(repoRoot);
+  const { pending } = readPendingChangelog(repoRoot, { exact: stamping });
 
   return measurements.flatMap(({ name, bytes }) => {
     const before = released.entries[name];
@@ -290,13 +296,13 @@ async function main() {
   const check = argv.includes('--check');
   const update = argv.includes('--update');
 
+  const measurements = await measureDist();
+
   if (argv.includes('--release')) {
-    markReleased();
+    markReleased(measurements);
 
     return;
   }
-
-  const measurements = await measureDist();
 
   // Read before writing, so `--update` still shows what it is about to record over.
   const baseline = readBaseline();
