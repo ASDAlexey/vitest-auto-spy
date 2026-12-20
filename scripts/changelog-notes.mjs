@@ -28,9 +28,10 @@ function compareVersions(left, right) {
 
 /**
  * The CHANGELOG text not yet released: `## [Unreleased]` plus any section stamped with a version
- * above the one in `package.json` (a release section written ahead of the bump).
+ * above the one in `package.json` (a release section written ahead of the bump). When stamping,
+ * read only the section for the exact version being released.
  */
-export function pendingChangelog(text, releasedVersion) {
+export function pendingChangelog(text, versionToRead, { exact = false } = {}) {
   const pending = [];
   let keep = false;
 
@@ -40,7 +41,7 @@ export function pendingChangelog(text, releasedVersion) {
     if (heading) {
       const { version } = heading.groups;
 
-      keep = version === 'Unreleased' || compareVersions(version, releasedVersion) > 0;
+      keep = exact ? version === versionToRead : version === 'Unreleased' || compareVersions(version, versionToRead) > 0;
       continue;
     }
 
@@ -82,8 +83,8 @@ export function hasSizeNote(pending, subpath) {
   return notes(pending).some((note) => SIZE_WORDS.test(note) && (EVERY_ENTRY.test(note) || names.test(note)));
 }
 
-export function readPendingChangelog(repoRoot) {
+export function readPendingChangelog(repoRoot, options) {
   const { version } = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
 
-  return { version, pending: pendingChangelog(readFileSync(join(repoRoot, 'CHANGELOG.md'), 'utf8'), version) };
+  return { version, pending: pendingChangelog(readFileSync(join(repoRoot, 'CHANGELOG.md'), 'utf8'), version, options) };
 }
